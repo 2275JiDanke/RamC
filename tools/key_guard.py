@@ -165,6 +165,34 @@ def restrict_private_file(path: Path) -> None:
             raw = result.stderr or result.stdout or b""
             detail = raw.decode("mbcs", "replace").strip() if os.name == "nt" else raw.decode("utf-8", "replace").strip()
             raise OSError(f"收紧私钥权限失败：{detail or result.returncode}")
+        # 某些 Windows 配置（如标准用户配置目录）下 /inheritance:r 会把继承 ACE 复制为显式条目，
+        # /grant:r 只替换当前用户那条，SYSTEM / Administrators 等仍会残留；逐条移除其它 SID 再复核。
+        try:
+            _owner_now, _protected_now, entries = safe_fs.query_windows_dacl(target)
+        except (OSError, ValueError) as exc:
+            raise OSError(f"无法复核私钥文件 ACL：{exc}") from exc
+        extra_sids: list[str] = []
+        for _ace_type, _flags, ace_sid, _mask in entries:
+            if ace_sid.casefold() != sid.casefold() and ace_sid not in extra_sids:
+                extra_sids.append(ace_sid)
+        if extra_sids:
+            remove_args = [exe, str(target)]
+            for other in extra_sids:
+                remove_args.extend(["/remove", f"*{other}"])
+            try:
+                removed = subprocess.run(
+                    remove_args,
+                    capture_output=True,
+                    timeout=20,
+                    creationflags=creationflags,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise OSError(f"清理私钥文件多余 ACL 条目失败：{exc}") from exc
+            if removed.returncode != 0:
+                raw = removed.stderr or removed.stdout or b""
+                detail = raw.decode("mbcs", "replace").strip() if os.name == "nt" else raw.decode("utf-8", "replace").strip()
+                raise OSError(f"清理私钥文件多余 ACL 条目失败：{detail or removed.returncode}")
         _assert_private_acl(target, sid)
         return
     os.chmod(target, 0o600)

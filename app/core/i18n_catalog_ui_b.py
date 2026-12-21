@@ -30,6 +30,7 @@ ROWS: Tuple[Rows, ...] = (
     ("ramc:// 规则包链接", "ramc:// 規則包連結", "ramc:// rule pack links", "ramc:// ルールパックリンク"),
     ("仅开机自动启动生效；手动双击仍显示主窗口", "僅開機自動啟動生效；手動雙擊仍顯示主視窗", "Applies only to autostart; manual launch still shows the window", "自動起動時のみ有効。手動起動ではメインウィンドウを表示します"),
     ("深度清理（L2）要修改其它进程的工作集，需要管理员权限", "深度清理（L2）要修改其它處理程式的工作集，需要管理員許可權", "Deep cleanup (L2) changes other processes' working sets and needs admin rights", "ディープクリーン（L2）は他プロセスのワーキングセットを変更するため管理者権限が必要です"),
+    ("当前已是管理员权限，L2 深度清理可用", "目前已具管理員許可權，L2 深度清理可用", "Running with administrator rights; deep cleanup (L2) is available", "現在は管理者権限で実行中です。ディープクリーン（L2）が利用できます"),
     ("· 当前系统不支持 ramc:// 协议注册", "· 當前系統不支援 ramc:// 協議註冊", "· This system does not support ramc:// registration", "· このシステムは ramc:// の登録に対応していません"),
     ("· 未注册：规则包仍可在「规则 → 导入规则包」手动选择", "· 未註冊：規則包仍可在「規則 → 匯入規則包」手動選擇", "· Not registered: rule packs can still be imported via Rules → Import rule pack", "· 未登録：ルールパックは「ルール → ルールパックを読み込む」から手動で選択できます"),
     ("通过 UAC 重新启动程序，之后可对其它进程做 L2 清理", "透過 UAC 重新啟動程式，之後可對其它處理程式做 L2 清理", "Restart via UAC to enable L2 cleanup for other processes", "UAC で再起動すると、他プロセスの L2 クリーンが可能になります"),
