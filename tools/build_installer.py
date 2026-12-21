@@ -28,6 +28,12 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from app.core.console import ensure_utf8_stdio  # noqa: E402
+
+ensure_utf8_stdio()
+
 DIST = ROOT / "dist"
 PAYLOAD = DIST / "RamC"
 SPEC = ROOT / "RamC.spec"

@@ -124,6 +124,27 @@ def restrict_private_file(path: Path) -> None:
         except OSError as exc:
             raise OSError(f"无法定位受信 icacls.exe：{exc}") from exc
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        # Windows 上进程默认属主可能是 Administrators 组（尤其提权终端 / 组策略），
+        # 仅 /grant 不会改变属主；若属主不是当前用户，先 /setowner，后续 _assert_private_acl 再兜底。
+        try:
+            owner, _protected, _entries = safe_fs.query_windows_dacl(target)
+        except (OSError, ValueError) as exc:
+            raise OSError(f"无法读取私钥临时文件属主：{exc}") from exc
+        if owner.casefold() != sid.casefold():
+            try:
+                owner_result = subprocess.run(
+                    [exe, str(target), "/setowner", f"*{sid}"],
+                    capture_output=True,
+                    timeout=20,
+                    creationflags=creationflags,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise OSError(f"无法把私钥文件属主改为当前用户：{exc}") from exc
+            if owner_result.returncode != 0:
+                raise OSError(
+                    f"无法把私钥文件属主改为当前用户（icacls 退出码 {owner_result.returncode}）：{target}"
+                )
         try:
             result = subprocess.run(
                 [

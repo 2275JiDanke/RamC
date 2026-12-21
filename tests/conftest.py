@@ -31,7 +31,35 @@ def sandbox(tmp_path_factory):
     local.mkdir()
     os.environ["APPDATA"] = str(roaming)
     os.environ["LOCALAPPDATA"] = str(local)
+    # 辅助功能偏好与会话语言固定，避免英文 CI runner 的“关闭动画”设置影响动效用例
+    os.environ["RAMC_A11Y_REDUCE_MOTION"] = "0"
+    os.environ["RAMC_A11Y_HIGH_CONTRAST"] = "0"
+    from app.core import a11y_prefs
+
+    a11y_prefs.reset_cache()
     yield base
+
+
+@pytest.fixture(autouse=True)
+def deterministic_runtime_defaults(monkeypatch):
+    """让各用例的默认前提固定，不受运行机器语言 / 是否提权影响。
+
+    - 简体中文是测试文案的基准语言；需要其他语言的用例会在正文里主动 set_language；
+    - 提权分支（eco / update / scene_snapshot / disk_clean）在真实管理员终端才会触发，
+      用例默认按普通用户行为断言，专项提权用例可在正文里再 monkeypatch 为 True。
+    """
+    from app.core import disk_clean, eco, i18n, scene_snapshot, update
+
+    # 有些用例会调用 i18n.reset()，因此连“系统语言”也固定为简体中文
+    i18n.set_system_locale_override("zh_CN")
+    i18n.set_language("zh-CN")
+    monkeypatch.setattr(eco, "is_elevated", lambda: False)
+    monkeypatch.setattr(update, "is_elevated", lambda: False)
+    monkeypatch.setattr(scene_snapshot, "_is_elevated", lambda: False)
+    monkeypatch.setattr(disk_clean.DiskCleanScanner, "_is_elevated", lambda self: False)
+    yield
+    i18n.set_language("zh-CN")
+    i18n.set_system_locale_override(None)
 
 
 @pytest.fixture(autouse=True)

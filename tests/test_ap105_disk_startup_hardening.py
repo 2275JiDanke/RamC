@@ -504,3 +504,22 @@ def test_scan_ignores_forged_manifest_original_outside_folder(tmp_path: Path):
     assert all(item.name != "evil.lnk" for item in scan.items)
     # 非法原始路径应产生记录忽略/读取警告，而不是访问 UNC
     assert any("非法" in warning for warning in scan.warnings)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows ACL 属主语义")
+def test_elevated_scanner_accepts_administrators_owned_user_temp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """提权实例创建的临时目录属主是 BUILTIN\\Administrators，不应因此被误跳过。"""
+    from app.core import safe_fs
+
+    scanner = DiskCleanScanner(root_overrides={"user_temp": [tmp_path]})
+    monkeypatch.setattr(
+        safe_fs, "query_windows_dacl", lambda _path: ("S-1-5-32-544", True, [])
+    )
+    monkeypatch.setattr(safe_fs, "current_user_sid", lambda: "S-1-5-21-1-1001")
+    monkeypatch.setattr(DiskCleanScanner, "_is_elevated", lambda self: True)
+    assert scanner._root_owned_by_current_user(tmp_path) is True
+
+    monkeypatch.setattr(DiskCleanScanner, "_is_elevated", lambda self: False)
+    assert scanner._root_owned_by_current_user(tmp_path) is False

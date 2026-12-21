@@ -25,6 +25,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# 英文 Windows / CI 管道默认 cp1252，子进程 Python 打印中文会 UnicodeEncodeError；
+# 发布链里所有 Python 工具统一 UTF-8，本地与 CI 表现一致。
+$previousPythonUtf8 = $env:PYTHONUTF8
+$env:PYTHONUTF8 = '1'
+
 # 模块路径自愈：从 IDE / conda / 沙箱启动时，PSModulePath 可能把 PowerShell 7 的模块目录
 # 排在前面；Windows PowerShell 5.1 命中那些目录会加载失败，第 9 步的验收脚本就会报
 # 「Get-FileHash 无法识别」。这里先把系统模块目录提到最前，再继续干活。
@@ -175,5 +180,6 @@ try {
     exit 0
 }
 finally {
+    $env:PYTHONUTF8 = $previousPythonUtf8
     Pop-Location
 }

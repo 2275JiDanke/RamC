@@ -81,6 +81,9 @@ def collect_metrics() -> dict[str, float]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from app.core.console import ensure_utf8_stdio
+
+    ensure_utf8_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", default=str(DEFAULT_BASELINE))
     parser.add_argument("--update-baseline", action="store_true")

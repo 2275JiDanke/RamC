@@ -11,6 +11,9 @@ import sys
 
 
 def main() -> int:
+    from app.core.console import ensure_utf8_stdio
+
+    ensure_utf8_stdio()
     print("=" * 56)
     print("RamC 自检")
     print("=" * 56)

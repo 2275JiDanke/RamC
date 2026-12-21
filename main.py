@@ -169,6 +169,9 @@ def _is_primary_instance(name: str, message: bytes = b"activate") -> bool:
 
 
 def main() -> None:
+    from app.core.console import ensure_utf8_stdio
+
+    ensure_utf8_stdio()
     if _handle_cli(sys.argv):
         return
 

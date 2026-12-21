@@ -7,13 +7,15 @@
 - 二进制清单范围：`none`
 - 漏洞扫描状态：未执行本次漏洞库查询（未提供本地报告），不声明“0 漏洞”
 
-## Python 组件（26）
+## Python 组件（29）
 
 | 组件 | 版本 | 类别 | SHA-256（wheel） |
 |---|---|---|---|
 | altgraph | 0.17.5 | build | f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597 |
 | ast_serialize | 0.13.1 | dev | ddf7cbc9c8abf70102c4a088efe154bb86bfb825b0a10e556d2b15972cf99bd7 |
+| cffi | 2.1.1 | dev | 1aa5645c30469b09530c4ebca77ebf8f17618293c58f8549cb1a543a50236e7d |
 | colorama | 0.4.6 | runtime | 4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6 |
+| cryptography | 50.0.2 | dev | 7afa5a6602a9f29af1f3a2965f831bae7c9d5d597b7cbb716d41ab3b7d89879c |
 | iniconfig | 2.3.1 | dev | 9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7 |
 | librt | 0.17.0 | dev | 0025ba147ad6b9fce960fd1cdbd6874fc2b6b2b423deeee16e1ed4319b490bde |
 | mypy | 2.4.1 | dev | acdd82cb3a2eb10720e87706a128d75785d005a8c47e36a4973221524f41fc56 |
@@ -24,6 +26,7 @@
 | pillow | 13.0.0 | dev | 9dda0788a9932776a75d8bcc020076edc308ce2508b51f6739a45e3158b3fc42 |
 | pluggy | 1.7.0 | dev | 7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec |
 | psutil | 7.2.2 | runtime | eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988 |
+| pycparser | 3.11 | dev | 51d5a8ba2be0bbe440b99d2112604c95bbbc3c2748a64260186c541e1729cd80 |
 | Pygments | 2.21.0 | dev | 2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9 |
 | pyinstaller | 6.22.3 | build | 500bd58c7bf7e584a8435adccbd763a0b918d5c12b08d74ff50fd79b2915458b |
 | pyinstaller-hooks-contrib | 2026.11 | build | 20709535dc4e30d19b1767097ce622f40e12c3112b88d084a1289d01f1183f1b |

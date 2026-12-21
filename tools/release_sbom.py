@@ -27,7 +27,6 @@ import contextlib
 import hashlib
 import json
 import os
-import platform
 import re
 import stat
 import sys
@@ -37,6 +36,26 @@ from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "requirements.lock"
+
+# 逻辑与 app.core.console.ensure_utf8_stdio 相同；工具脚本不依赖 app 包也能单独运行。
+for _stream in (sys.stdout, sys.stderr):
+    if _stream is None:
+        continue
+    _reconfigure = getattr(_stream, "reconfigure", None)
+    if _reconfigure is None:
+        continue
+    try:
+        if bool(getattr(_stream, "isatty", lambda: False)()):
+            _reconfigure(errors="replace")
+        else:
+            _reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError, ValueError):
+        pass
+
+# SBOM 面向发布目标平台生成，不记录生成机的 Python 补丁号 / Windows 版本，
+# 否则本地与 CI 生成结果不同，`--check` 在换机器后会误报“已过期”。
+_TARGET_PYTHON = "3.13"
+_TARGET_PLATFORM = "Windows amd64"
 
 _RUNTIME = {"psutil", "pyside6_essentials", "shiboken6", "pywin32", "colorama"}
 _BUILD = {
@@ -63,6 +82,9 @@ _DEV = {
     "typing_extensions",
     "ast_serialize",
     "pywin32-ctypes",
+    "cryptography",
+    "cffi",
+    "pycparser",
 }
 
 _LINE_RE = re.compile(r"^([A-Za-z0-9_.\-]+)==([^\s\\]+)\s*\\?$")
@@ -564,8 +586,8 @@ def build_sbom(
 
     metadata_properties: list[dict[str, str]] = [
         {"name": "ramc:lockfile", "value": lock_path.name},
-        {"name": "ramc:python", "value": platform.python_version()},
-        {"name": "ramc:platform", "value": platform.platform()},
+        {"name": "ramc:python", "value": _TARGET_PYTHON},
+        {"name": "ramc:platform", "value": _TARGET_PLATFORM},
         {
             "name": "ramc:note",
             "value": "离线由锁定文件与本地构建目录生成；未联网查询漏洞库",

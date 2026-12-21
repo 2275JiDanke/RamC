@@ -819,7 +819,14 @@ class DiskCleanScanner:
         try:
             owner_sid, _protected, _aces = safe_fs.query_windows_dacl(root)
             current_sid = safe_fs.current_user_sid()
-            return bool(owner_sid and current_sid and owner_sid.casefold() == current_sid.casefold())
+            if not (owner_sid and current_sid):
+                return False
+            owner = owner_sid.casefold()
+            if owner == current_sid.casefold():
+                return True
+            # 提权进程创建的目录属主通常是 BUILTIN\Administrators（S-1-5-32-544）；
+            # 当前实例本身已提权时，这类目录与当前用户目录同等可信，否则会误跳过用户临时目录。
+            return owner == "s-1-5-32-544" and self._is_elevated()
         except (OSError, ValueError):
             return False
 
