@@ -1,0 +1,102 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ramc"
+version = "0.0.1"
+description = "Windows 上 AI Agent 运行时内存清理与监控工具"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = [
+    "PySide6-Essentials>=6.6,<7",
+    "psutil>=5.9",
+    "Pillow>=10",
+    "pywin32>=306; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-qt>=4.4",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "types-psutil>=5.9",
+]
+
+[project.scripts]
+ramc = "main:main"
+
+[tool.setuptools]
+py-modules = ["main", "selftest"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [
+    "dist",
+    "build",
+    "docs",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle 错误
+    "F",    # pyflakes（未使用导入、未定义名称）
+    "I",    # import 排序
+    "B",    # bugbear，常见逻辑陷阱
+    "UP",   # pyupgrade
+    "SIM",  # 可简化的写法
+]
+ignore = [
+    "E501",  # 行宽交给格式化，不强拆字符串
+    "B008",  # Qt 里默认参数调用是常态
+    "SIM108",  # 三元表达式不总是更好读
+    # 项目统一用 typing.List/Dict + `from __future__ import annotations`，
+    # 迁到内置泛型（list[]/dict[]/X | None）会改动几百处注解，应该单独一轮做完再开这几条
+    "UP006",
+    "UP035",
+    "UP037",
+    "UP045",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011", "SIM117"]
+"selftest.py" = ["E402"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+# 查 core + services：这两层是纯逻辑与线程编排，值得用类型守住。
+# ui 也纳入，但把 attr-defined 关掉（见下方 overrides 的说明）。
+[tool.mypy]
+python_version = "3.11"
+files = ["app/core", "app/services", "app/ui"]
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_return_any = false
+ignore_missing_imports = true
+exclude = ["app/core/config/rules.py"]  # 纯数据表，逐条标注没有收益
+
+# PySide6 的类型存根按「限定枚举」建模（Qt.CursorShape.PointingHandCursor），
+# 而运行时同时支持非限定写法（Qt.PointingHandCursor），源码里用的就是后者；
+# Pillow 的 Image.BILINEAR 同理（存根只留 Image.Resampling.BILINEAR）。
+# 关掉 attr-defined 后，ui / resources 里剩下的 union-attr、arg-type 全部当真问题修掉了。
+[[tool.mypy.overrides]]
+module = ["app.ui.*", "app.resources.*"]
+disable_error_code = ["attr-defined"]

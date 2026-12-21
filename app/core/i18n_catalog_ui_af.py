@@ -1,0 +1,171 @@
+"""i18n_catalog_ui_af.py - 更新暂存 / 应用 / 回滚闭环与确认文案（AP97）。"""
+
+from __future__ import annotations
+
+from typing import Tuple
+
+ROWS: Tuple[Tuple[str, str, str, str], ...] = (
+    (
+        "发现已验签更新 {version}（{channel} 通道）；不会自动安装，请点击下方「暂存更新…」明确确认（CLI 等价：--stage-update {manifest} --apply-update）",
+        "發現已驗簽更新 {version}（{channel} 通道）；不會自動安裝，請點擊下方「暫存更新…」明確確認（CLI 等價：--stage-update {manifest} --apply-update）",
+        "Verified update {version} found ({channel} channel); it will not install automatically. Click Stage update… below to confirm explicitly (CLI equivalent: --stage-update {manifest} --apply-update)",
+        "署名検証済みの更新 {version}（{channel} チャネル）が見つかりました。自動ではインストールされません。下の「更新をステージング…」をクリックして明示的に確認してください（CLI 同等：--stage-update {manifest} --apply-update）",
+    ),
+    ("暂存更新…", "暫存更新…", "Stage update…", "更新をステージング…"),
+    (
+        "应用暂存更新…",
+        "套用暫存更新…",
+        "Apply staged update…",
+        "ステージング済み更新を適用…",
+    ),
+    (
+        "回滚上次备份…",
+        "回溯上次備份…",
+        "Roll back last backup…",
+        "前回のバックアップへ戻す…",
+    ),
+    ("更新操作", "更新操作", "Update actions", "更新操作"),
+    (
+        "暂存、应用与回滚均需明确确认；程序不会自动下载、自动安装或静默重启",
+        "暫存、套用與回溯均需明確確認；程式不會自動下載、自動安裝或靜默重新啟動",
+        "Staging, applying and rolling back all require explicit confirmation; the app never downloads, installs or restarts silently",
+        "ステージング、適用、ロールバックはいずれも明示的な確認が必要です。自動ダウンロード、自動インストール、サイレント再起動は行いません",
+    ),
+    (
+        "请先检查更新并选择通过验签的候选，再点击「暂存更新…」",
+        "請先檢查更新並選擇通過驗簽的候選，再點擊「暫存更新…」",
+        "Check for updates first and select a candidate that passed signature verification, then click Stage update…",
+        "先に更新を確認し、署名検証に合格した候補を選んでから「更新をステージング…」をクリックしてください",
+    ),
+    (
+        "当前为源码运行，无法定位要替换的 exe；请使用 --target-exe 命令或打包版",
+        "目前為原始碼執行，無法定位要替換的 exe；請使用 --target-exe 命令或打包版",
+        "Running from source, so the target exe cannot be located; use the --target-exe command or the packaged build",
+        "ソースから実行中のため置換対象の exe を特定できません。--target-exe コマンドまたはパッケージ版を使用してください",
+    ),
+    ("无法暂存更新", "無法暫存更新", "Cannot stage update", "更新をステージングできません"),
+    (
+        "将暂存更新 v{version}（通道：{channel}）",
+        "將暫存更新 v{version}（通道：{channel}）",
+        "Stage update v{version} (channel: {channel})",
+        "更新 v{version} をステージングします（チャネル：{channel}）",
+    ),
+    (
+        "公钥指纹：{fingerprint}",
+        "公鑰指紋：{fingerprint}",
+        "Public key fingerprint: {fingerprint}",
+        "公開鍵のフィンガープリント：{fingerprint}",
+    ),
+    (
+        "资产 SHA-256：{sha256}",
+        "資產 SHA-256：{sha256}",
+        "Asset SHA-256: {sha256}",
+        "資産の SHA-256：{sha256}",
+    ),
+    (
+        "目标程序：{target}",
+        "目標程式：{target}",
+        "Target program: {target}",
+        "対象プログラム：{target}",
+    ),
+    (
+        "暂存只写入更新目录，不会自动安装或替换当前程序；应用时需要退出当前程序。",
+        "暫存只寫入更新目錄，不會自動安裝或替換目前程式；套用時需要結束目前程式。",
+        "Staging only writes to the update folder and never installs or replaces the running program automatically; exit the program when applying.",
+        "ステージングは更新フォルダーへの書き込みのみで、自動的にインストールや現在のプログラムの置換は行いません。適用時は現在のプログラムを終了してください。",
+    ),
+    ("确认暂存更新", "確認暫存更新", "Confirm staging update", "更新のステージングを確認"),
+    ("未知公钥指纹", "未知公鑰指紋", "Unknown public key fingerprint", "不明な公開鍵フィンガープリント"),
+    (
+        "暂存更新失败：{error}",
+        "暫存更新失敗：{error}",
+        "Failed to stage update: {error}",
+        "更新のステージングに失敗しました：{error}",
+    ),
+    ("暂存更新失败", "暫存更新失敗", "Staging update failed", "更新のステージングに失敗"),
+    (
+        "已暂存更新 v{version}：{stage_dir}；尚未替换当前程序，点击「应用暂存更新…」后再退出当前程序完成替换",
+        "已暫存更新 v{version}：{stage_dir}；尚未替換目前程式，點擊「套用暫存更新…」後再結束目前程式完成替換",
+        "Staged update v{version} to {stage_dir}; the running program has not been replaced. Click Apply staged update… and then exit the program to finish.",
+        "更新 v{version} を {stage_dir} にステージングしました。現在のプログラムはまだ置換されていません。「ステージング済み更新を適用…」をクリックしてからプログラムを終了し、置換を完了してください。",
+    ),
+    ("无法应用暂存更新", "無法套用暫存更新", "Cannot apply staged update", "ステージング済み更新を適用できません"),
+    (
+        "没有找到可用的暂存更新，请先执行「暂存更新…」",
+        "找不到可用的暫存更新，請先執行「暫存更新…」",
+        "No usable staged update was found; click Stage update… first",
+        "利用可能なステージング済み更新が見つかりません。先に「更新をステージング…」を実行してください",
+    ),
+    (
+        "目标程序与当前程序路径不一致，已拒绝应用暂存更新",
+        "目標程式與目前程式路徑不一致，已拒絕套用暫存更新",
+        "The target program does not match the current program path; applying the staged update was refused",
+        "対象プログラムが現在のプログラムのパスと一致しないため、ステージング済み更新の適用を拒否しました",
+    ),
+    ("未记录", "未記錄", "Not recorded", "記録なし"),
+    (
+        "已暂存版本：v{version}（通道：{channel}）",
+        "已暫存版本：v{version}（通道：{channel}）",
+        "Staged version: v{version} (channel: {channel})",
+        "ステージング済みバージョン：v{version}（チャネル：{channel}）",
+    ),
+    (
+        "确认后将启动更新脚本；请在 60 秒内退出当前程序以完成替换，失败会自动还原，不会静默重启或自动安装。",
+        "確認後將啟動更新指令碼；請在 60 秒內結束目前程式以完成替換，失敗會自動還原，不會靜默重新啟動或自動安裝。",
+        "Confirming starts the update helper script; exit the current program within 60 seconds to complete the replacement. Failure restores the backup automatically; no silent restart or automatic installation occurs.",
+        "確認すると更新スクリプトを起動します。60 秒以内に現在のプログラムを終了して置換を完了してください。失敗時は自動で復元され、サイレント再起動や自動インストールは行いません。",
+    ),
+    ("确认应用暂存更新", "確認套用暫存更新", "Confirm applying staged update", "ステージング済み更新の適用を確認"),
+    (
+        "应用暂存更新失败：{error}",
+        "套用暫存更新失敗：{error}",
+        "Failed to apply staged update: {error}",
+        "ステージング済み更新の適用に失敗しました：{error}",
+    ),
+    ("应用暂存更新失败", "套用暫存更新失敗", "Applying staged update failed", "ステージング済み更新の適用に失敗"),
+    (
+        "已启动更新脚本（PID {pid}）；请在 60 秒内退出当前程序以完成替换，失败会自动还原。",
+        "已啟動更新指令碼（PID {pid}）；請在 60 秒內結束目前程式以完成替換，失敗會自動還原。",
+        "Started the update helper script (PID {pid}); exit the current program within 60 seconds to complete the replacement. Failure restores the backup automatically.",
+        "更新スクリプトを起動しました（PID {pid}）。60 秒以内に現在のプログラムを終了して置換を完了してください。失敗時は自動で復元されます。",
+    ),
+    ("无法回滚更新", "無法回溯更新", "Cannot roll back update", "更新をロールバックできません"),
+    (
+        "没有找到可用的更新备份，无法回滚",
+        "找不到可用的更新備份，無法回溯",
+        "No usable update backup was found, so rollback is unavailable",
+        "利用可能な更新バックアップが見つからないため、ロールバックできません",
+    ),
+    (
+        "将使用备份 {backup} 覆盖目标程序 {target}。",
+        "將使用備份 {backup} 覆蓋目標程式 {target}。",
+        "Backup {backup} will overwrite the target program {target}.",
+        "バックアップ {backup} で対象プログラム {target} を上書きします。",
+    ),
+    (
+        "回滚不会联网，也不会删除其他备份；此操作需要明确确认。",
+        "回溯不會連網，也不會刪除其他備份；此操作需要明確確認。",
+        "Rollback never uses the network and does not delete other backups; this action requires explicit confirmation.",
+        "ロールバックはネットワークを使用せず、他のバックアップも削除しません。この操作には明示的な確認が必要です。",
+    ),
+    ("确认回滚上次备份", "確認回溯上次備份", "Confirm rolling back last backup", "前回のバックアップへのロールバックを確認"),
+    (
+        "回滚失败：{error}",
+        "回溯失敗：{error}",
+        "Rollback failed: {error}",
+        "ロールバックに失敗しました：{error}",
+    ),
+    ("回滚失败", "回溯失敗", "Rollback failed", "ロールバックに失敗"),
+    (
+        "已回滚上一版本：{backup} → {target}",
+        "已回溯上一版本：{backup} → {target}",
+        "Rolled back to the previous version: {backup} → {target}",
+        "前のバージョンにロールバックしました：{backup} → {target}",
+    ),
+    (
+        "当前为管理员提权实例：已禁用用户目录的暂存、应用与回滚；请由管理员使用受保护的机器级更新流程",
+        "目前為管理員提權執行個體：已停用使用者目錄的暫存、套用與回溯；請由管理員使用受保護的機器級更新流程",
+        "This is an elevated administrator instance: user-directory staging, applying and rollback are disabled; use the protected machine-level update flow as administrator",
+        "現在は管理者の昇格インスタンスです。ユーザーディレクトリでのステージング、適用、ロールバックは無効です。管理者は保護されたマシン全体の更新フローを使用してください",
+    ),
+)

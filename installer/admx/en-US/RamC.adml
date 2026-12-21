@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName />
+  <description />
+  <resources>
+    <stringTable>
+      <string id="SUPPORTED_RAMC_59">RamC 0.59.0 or later (Windows 10 / 11)</string>
+      <string id="Category_RamC">RamC</string>
+      <string id="Category_RamC_Help">Machine-wide read-only policies for the local memory manager. Policies override user config.json and cannot be changed from the app or CLI.</string>
+      <string id="Category_General">General</string>
+      <string id="Category_General_Help">Startup and window close behavior.</string>
+      <string id="Category_Monitor">Monitoring and alerts</string>
+      <string id="Category_Monitor_Help">Background scanning, alert thresholds and per-agent limits.</string>
+      <string id="Category_Cleanup">Cleanup and schedule</string>
+      <string id="Category_Cleanup_Help">Scheduled cleanup, task backup and trigger times.</string>
+      <string id="Category_Integration">Ecosystem and integration</string>
+      <string id="Category_Integration_Help">Eco mode, local LLM management and notifications.</string>
+
+      <string id="Policy_RunAtStartup">Start RamC at logon</string>
+      <string id="Policy_RunAtStartup_Help">When enabled, register the per-user startup entry and wake watchdog task; when disabled, turn startup off.</string>
+      <string id="Policy_MinimizeToTray">Minimize to tray on close</string>
+      <string id="Policy_MinimizeToTray_Help">When enabled, closing the window keeps RamC running in the system tray.</string>
+      <string id="Policy_AutoScan">Enable automatic scan</string>
+      <string id="Policy_AutoScan_Help">When enabled, scan in the background at the configured interval; when disabled, only scan on manual refresh.</string>
+      <string id="Policy_ScanIntervalSec">Automatic scan interval (seconds)</string>
+      <string id="Policy_ScanIntervalSec_Help">Interval between background scans, range 2-120 seconds.</string>
+      <string id="Policy_AlertEnabled">Enable redundant-memory alerts</string>
+      <string id="Policy_AlertEnabled_Help">Notify when an agent uses a lot of memory while the CPU is idle. Disabling does not affect per-agent limit alerts.</string>
+      <string id="Policy_AlertThresholdMb">Redundant-memory threshold (MB)</string>
+      <string id="Policy_AlertThresholdMb_Help">Agents above this MB while idle trigger a redundant-memory alert, range 100-65536.</string>
+      <string id="Policy_SilentMode">Silent mode</string>
+      <string id="Policy_SilentMode_Help">When enabled, cleanup and scanning still run but alerts and system notifications are suppressed.</string>
+      <string id="Policy_AgentLimitEnabled">Enable per-agent limit alerts</string>
+      <string id="Policy_AgentLimitEnabled_Help">When enabled, notify and pop up whenever an agent exceeds its own limit.</string>
+      <string id="Policy_AgentLimitMb">Default per-agent limit (MB)</string>
+      <string id="Policy_AgentLimitMb_Help">Default limit for agents without an explicit per-agent limit, range 100-65536 MB.</string>
+      <string id="Policy_AgentLimitAutoClean">Auto-trim agent on limit exceeded</string>
+      <string id="Policy_AgentLimitAutoClean_Help">Trim idle working set when an agent exceeds its limit; may interrupt active work, enable with care.</string>
+      <string id="Policy_SystemAlertEnabled">Enable overall memory alert</string>
+      <string id="Policy_SystemAlertEnabled_Help">Notify when overall system memory usage exceeds the threshold.</string>
+      <string id="Policy_SystemAlertThresholdPct">Overall memory alert threshold (%)</string>
+      <string id="Policy_SystemAlertThresholdPct_Help">Alert when system memory usage exceeds this percentage, range 50-99.</string>
+      <string id="Policy_BaselineAlertEnabled">Enable time-slot baseline anomaly alerts</string>
+      <string id="Policy_BaselineAlertEnabled_Help">Learn per-agent memory baselines by local hour and alert only on significant deviations; can be turned off.</string>
+      <string id="Policy_BaselineCooldownSec">Time-slot baseline alert cooldown (seconds)</string>
+      <string id="Policy_BaselineCooldownSec_Help">Minimum interval between baseline anomaly alerts for the same agent, range 60-86400.</string>
+      <string id="Policy_ScheduleEnabled">Enable scheduled cleanup</string>
+      <string id="Policy_ScheduleEnabled_Help">When enabled, run one-click optimization at scheduled times automatically.</string>
+      <string id="Policy_ScheduleTaskBackup">Register scheduled task backup</string>
+      <string id="Policy_ScheduleTaskBackup_Help">When enabled, register a Windows scheduled task so cleanup can run while the GUI is closed.</string>
+      <string id="Policy_ScheduleTimes">Daily cleanup times</string>
+      <string id="Policy_ScheduleTimes_Help">Comma-separated 24-hour times such as 12:00,18:30, up to 6 entries.</string>
+      <string id="Policy_EcoEnabled">Enable eco memory mode</string>
+      <string id="Policy_EcoEnabled_Help">When enabled, further reduce background memory usage according to eco settings.</string>
+      <string id="Policy_LlmEnabled">Enable local LLM management</string>
+      <string id="Policy_LlmEnabled_Help">When enabled, scan and manage local model processes such as Ollama.</string>
+      <string id="Policy_NotificationsEnabled">Enable in-app notifications</string>
+      <string id="Policy_NotificationsEnabled_Help">When enabled, show cleanup and alert entries in the in-app notification center.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="ScanIntervalSecEdit">
+        <decimalTextBox refId="ScanIntervalSec" defaultValue="30" spin="true" spinStep="1">
+          <label>Automatic scan interval (seconds, 2-120)</label>
+        </decimalTextBox>
+      </presentation>
+      <presentation id="AlertThresholdMbEdit">
+        <decimalTextBox refId="AlertThresholdMb" defaultValue="500" spin="true" spinStep="50">
+          <label>Redundant-memory threshold (MB)</label>
+        </decimalTextBox>
+      </presentation>
+      <presentation id="AgentLimitMbEdit">
+        <decimalTextBox refId="AgentLimitMb" defaultValue="500" spin="true" spinStep="50">
+          <label>Default per-agent limit (MB)</label>
+        </decimalTextBox>
+      </presentation>
+      <presentation id="SystemAlertThresholdPctEdit">
+        <decimalTextBox refId="SystemAlertThresholdPct" defaultValue="85" spin="true" spinStep="1">
+          <label>Overall memory alert threshold (%)</label>
+        </decimalTextBox>
+      </presentation>
+      <presentation id="BaselineCooldownSecEdit">
+        <decimalTextBox refId="BaselineCooldownSec" defaultValue="1800" spin="true" spinStep="60">
+          <label>Time-slot baseline alert cooldown (seconds, 60-86400)</label>
+        </decimalTextBox>
+      </presentation>
+      <presentation id="ScheduleTimesEdit">
+        <textBox refId="ScheduleTimes">
+          <label>Daily cleanup times (24-hour, e.g. 12:00,18:30)</label>
+          <defaultValue>12:00</defaultValue>
+        </textBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

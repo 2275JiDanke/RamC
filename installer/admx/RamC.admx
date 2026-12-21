@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitions revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="ramc" namespace="RES.Cleaner.Policy" />
+    <using prefix="windows" namespace="Microsoft.Policies.Windows" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_RAMC_59" displayName="$(string.SUPPORTED_RAMC_59)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="RamC" displayName="$(string.Category_RamC)" explainText="$(string.Category_RamC_Help)">
+      <parentCategory ref="windows:WindowsComponents" />
+    </category>
+    <category name="RamC_General" displayName="$(string.Category_General)" explainText="$(string.Category_General_Help)">
+      <parentCategory ref="RamC" />
+    </category>
+    <category name="RamC_Monitor" displayName="$(string.Category_Monitor)" explainText="$(string.Category_Monitor_Help)">
+      <parentCategory ref="RamC" />
+    </category>
+    <category name="RamC_Cleanup" displayName="$(string.Category_Cleanup)" explainText="$(string.Category_Cleanup_Help)">
+      <parentCategory ref="RamC" />
+    </category>
+    <category name="RamC_Integration" displayName="$(string.Category_Integration)" explainText="$(string.Category_Integration_Help)">
+      <parentCategory ref="RamC" />
+    </category>
+  </categories>
+
+  <policies>
+    <policy name="RunAtStartup" class="Machine" displayName="$(string.Policy_RunAtStartup)" explainText="$(string.Policy_RunAtStartup_Help)" key="SOFTWARE\Policies\RamC" valueName="RunAtStartup">
+      <parentCategory ref="RamC_General" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <enabledValue><decimal valueName="RunAtStartup" value="1" /></enabledValue>
+      <disabledValue><decimal valueName="RunAtStartup" value="0" /></disabledValue>
+    </policy>
+    <policy name="MinimizeToTray" class="Machine" displayName="$(string.Policy_MinimizeToTray)" explainText="$(string.Policy_MinimizeToTray_Help)" key="SOFTWARE\Policies\RamC" valueName="MinimizeToTray">
+      <parentCategory ref="RamC_General" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <enabledValue><decimal valueName="MinimizeToTray" value="1" /></enabledValue>
+      <disabledValue><decimal valueName="MinimizeToTray" value="0" /></disabledValue>
+    </policy>
+
+    <policy name="AutoScan" class="Machine" displayName="$(string.Policy_AutoScan)" explainText="$(string.Policy_AutoScan_Help)" key="SOFTWARE\Policies\RamC" valueName="AutoScan">
+      <parentCategory ref="RamC_Monitor" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <enabledValue><decimal valueName="AutoScan" value="1" /></enabledValue>
+      <disabledValue><decimal valueName="AutoScan" value="0" /></disabledValue>
+    </policy>
+    <policy name="ScanIntervalSec" class="Machine" displayName="$(string.Policy_ScanIntervalSec)" explainText="$(string.Policy_ScanIntervalSec_Help)" key="SOFTWARE\Policies\RamC" valueName="ScanIntervalSec">
+      <parentCategory ref="RamC_Monitor" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <value><decimal valueName="ScanIntervalSec" /></value>
+      <presentation><decimalTextBox refId="ScanIntervalSecEdit" /></presentation>
+    </policy>
+    <policy name="AlertEnabled" class="Machine" displayName="$(string.Policy_AlertEnabled)" explainText="$(string.Policy_AlertEnabled_Help)" key="SOFTWARE\Policies\RamC" valueName="AlertEnabled">
+      <parentCategory ref="RamC_Monitor" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <enabledValue><decimal valueName="AlertEnabled" value="1" /></enabledValue>
+      <disabledValue><decimal valueName="AlertEnabled" value="0" /></disabledValue>
+    </policy>
+    <policy name="AlertThresholdMb" class="Machine" displayName="$(string.Policy_AlertThresholdMb)" explainText="$(string.Policy_AlertThresholdMb_Help)" key="SOFTWARE\Policies\RamC" valueName="AlertThresholdMb">
+      <parentCategory ref="RamC_Monitor" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <value><decimal valueName="AlertThresholdMb" /></value>
+      <presentation><decimalTextBox refId="AlertThresholdMbEdit" /></presentation>
+    </policy>
+    <policy name="SilentMode" class="Machine" displayName="$(string.Policy_SilentMode)" explainText="$(string.Policy_SilentMode_Help)" key="SOFTWARE\Policies\RamC" valueName="SilentMode">
+      <parentCategory ref="RamC_Monitor" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <enabledValue><decimal valueName="SilentMode" value="1" /></enabledValue>
+      <disabledValue><decimal valueName="SilentMode" value="0" /></disabledValue>
+    </policy>
+    <policy name="AgentLimitEnabled" class="Machine" displayName="$(string.Policy_AgentLimitEnabled)" explainText="$(string.Policy_AgentLimitEnabled_Help)" key="SOFTWARE\Policies\RamC" valueName="AgentLimitEnabled">
+      <parentCategory ref="RamC_Monitor" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <enabledValue><decimal valueName="AgentLimitEnabled" value="1" /></enabledValue>
+      <disabledValue><decimal valueName="AgentLimitEnabled" value="0" /></disabledValue>
+    </policy>
+    <policy name="AgentLimitMb" class="Machine" displayName="$(string.Policy_AgentLimitMb)" explainText="$(string.Policy_AgentLimitMb_Help)" key="SOFTWARE\Policies\RamC" valueName="AgentLimitMb">
+      <parentCategory ref="RamC_Monitor" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <value><decimal valueName="AgentLimitMb" /></value>
+      <presentation><decimalTextBox refId="AgentLimitMbEdit" /></presentation>
+    </policy>
+    <policy name="AgentLimitAutoClean" class="Machine" displayName="$(string.Policy_AgentLimitAutoClean)" explainText="$(string.Policy_AgentLimitAutoClean_Help)" key="SOFTWARE\Policies\RamC" valueName="AgentLimitAutoClean">
+      <parentCategory ref="RamC_Monitor" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <enabledValue><decimal valueName="AgentLimitAutoClean" value="1" /></enabledValue>
+      <disabledValue><decimal valueName="AgentLimitAutoClean" value="0" /></disabledValue>
+    </policy>
+    <policy name="SystemAlertEnabled" class="Machine" displayName="$(string.Policy_SystemAlertEnabled)" explainText="$(string.Policy_SystemAlertEnabled_Help)" key="SOFTWARE\Policies\RamC" valueName="SystemAlertEnabled">
+      <parentCategory ref="RamC_Monitor" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <enabledValue><decimal valueName="SystemAlertEnabled" value="1" /></enabledValue>
+      <disabledValue><decimal valueName="SystemAlertEnabled" value="0" /></disabledValue>
+    </policy>
+    <policy name="SystemAlertThresholdPct" class="Machine" displayName="$(string.Policy_SystemAlertThresholdPct)" explainText="$(string.Policy_SystemAlertThresholdPct_Help)" key="SOFTWARE\Policies\RamC" valueName="SystemAlertThresholdPct">
+      <parentCategory ref="RamC_Monitor" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <value><decimal valueName="SystemAlertThresholdPct" /></value>
+      <presentation><decimalTextBox refId="SystemAlertThresholdPctEdit" /></presentation>
+    </policy>
+
+    <policy name="BaselineAlertEnabled" class="Machine" displayName="$(string.Policy_BaselineAlertEnabled)" explainText="$(string.Policy_BaselineAlertEnabled_Help)" key="SOFTWARE\Policies\RamC" valueName="BaselineAlertEnabled">
+      <parentCategory ref="RamC_Monitor" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <enabledValue><decimal valueName="BaselineAlertEnabled" value="1" /></enabledValue>
+      <disabledValue><decimal valueName="BaselineAlertEnabled" value="0" /></disabledValue>
+    </policy>
+    <policy name="BaselineCooldownSec" class="Machine" displayName="$(string.Policy_BaselineCooldownSec)" explainText="$(string.Policy_BaselineCooldownSec_Help)" key="SOFTWARE\Policies\RamC" valueName="BaselineCooldownSec">
+      <parentCategory ref="RamC_Monitor" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <value><decimal valueName="BaselineCooldownSec" /></value>
+      <presentation><decimalTextBox refId="BaselineCooldownSecEdit" /></presentation>
+    </policy>
+
+    <policy name="ScheduleEnabled" class="Machine" displayName="$(string.Policy_ScheduleEnabled)" explainText="$(string.Policy_ScheduleEnabled_Help)" key="SOFTWARE\Policies\RamC" valueName="ScheduleEnabled">
+      <parentCategory ref="RamC_Cleanup" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <enabledValue><decimal valueName="ScheduleEnabled" value="1" /></enabledValue>
+      <disabledValue><decimal valueName="ScheduleEnabled" value="0" /></disabledValue>
+    </policy>
+    <policy name="ScheduleTaskBackup" class="Machine" displayName="$(string.Policy_ScheduleTaskBackup)" explainText="$(string.Policy_ScheduleTaskBackup_Help)" key="SOFTWARE\Policies\RamC" valueName="ScheduleTaskBackup">
+      <parentCategory ref="RamC_Cleanup" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <enabledValue><decimal valueName="ScheduleTaskBackup" value="1" /></enabledValue>
+      <disabledValue><decimal valueName="ScheduleTaskBackup" value="0" /></disabledValue>
+    </policy>
+    <policy name="ScheduleTimes" class="Machine" displayName="$(string.Policy_ScheduleTimes)" explainText="$(string.Policy_ScheduleTimes_Help)" key="SOFTWARE\Policies\RamC" valueName="ScheduleTimes">
+      <parentCategory ref="RamC_Cleanup" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <value><string valueName="ScheduleTimes" /></value>
+      <presentation><textBox refId="ScheduleTimesEdit" /></presentation>
+    </policy>
+
+    <policy name="EcoEnabled" class="Machine" displayName="$(string.Policy_EcoEnabled)" explainText="$(string.Policy_EcoEnabled_Help)" key="SOFTWARE\Policies\RamC" valueName="EcoEnabled">
+      <parentCategory ref="RamC_Integration" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <enabledValue><decimal valueName="EcoEnabled" value="1" /></enabledValue>
+      <disabledValue><decimal valueName="EcoEnabled" value="0" /></disabledValue>
+    </policy>
+    <policy name="LlmEnabled" class="Machine" displayName="$(string.Policy_LlmEnabled)" explainText="$(string.Policy_LlmEnabled_Help)" key="SOFTWARE\Policies\RamC" valueName="LlmEnabled">
+      <parentCategory ref="RamC_Integration" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <enabledValue><decimal valueName="LlmEnabled" value="1" /></enabledValue>
+      <disabledValue><decimal valueName="LlmEnabled" value="0" /></disabledValue>
+    </policy>
+    <policy name="NotificationsEnabled" class="Machine" displayName="$(string.Policy_NotificationsEnabled)" explainText="$(string.Policy_NotificationsEnabled_Help)" key="SOFTWARE\Policies\RamC" valueName="NotificationsEnabled">
+      <parentCategory ref="RamC_Integration" />
+      <supportedOn ref="SUPPORTED_RAMC_59" />
+      <enabledValue><decimal valueName="NotificationsEnabled" value="1" /></enabledValue>
+      <disabledValue><decimal valueName="NotificationsEnabled" value="0" /></disabledValue>
+    </policy>
+  </policies>
+
+</policyDefinitions>

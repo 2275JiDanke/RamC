@@ -1,0 +1,145 @@
+"""i18n_catalog_ui_ac.py - 消息框与业务动态提示补齐（AP91，v0.68.0）。"""
+
+from __future__ import annotations
+
+from typing import Tuple
+
+ROWS: Tuple[Tuple[str, str, str, str], ...] = (
+    (
+        "{count} 行扫描结果已写入：\n{saved}\n\n一行一个进程，未运行的 Agent 也会留一行；Excel 可直接打开。",
+        "{count} 行掃描結果已寫入：\n{saved}\n\n一行一個處理程序，未執行的 Agent 也會留一行；Excel 可直接開啟。",
+        "{count} scan rows written:\n{saved}\n\nOne process per row; inactive Agents keep a row too. Opens directly in Excel.",
+        "{count} 行のスキャン結果を書き込みました：\n{saved}\n\n1 行に 1 プロセス。停止中の Agent も 1 行残り、Excel でそのまま開けます。",
+    ),
+    ("无法导出", "無法匯出", "Cannot export", "エクスポートできません"),
+    ("导出完成", "匯出完成", "Export complete", "エクスポート完了"),
+    ("导出周报", "匯出週報", "Export weekly report", "週報をエクスポート"),
+    (
+        "当前筛选下没有可导出的自然周；切换时间范围后再试。",
+        "當前篩選下沒有可匯出的自然週；切換時間範圍後再試。",
+        "No exportable natural weeks match the current filter; change the time range and try again.",
+        "現在のフィルターにエクスポート可能な週がありません。期間を変更して再試行してください。",
+    ),
+    (
+        "当前筛选下没有可导出的明细记录；切换时间范围或点「显示全部」后再试。",
+        "當前篩選下沒有可匯出的明細記錄；切換時間範圍或點「顯示全部」後再試。",
+        "No exportable detail records match the current filter; change the time range or click Show all and try again.",
+        "現在のフィルターにエクスポート可能な明細がありません。期間を変更するか「すべて表示」を押して再試行してください。",
+    ),
+    ("确认清空", "確認清空", "Confirm clear", "クリアの確認"),
+    (
+        "确定清空全部清理历史？此操作不可撤销（配置与规则不受影响）。",
+        "確定清空全部清理歷史？此操作不可撤銷（設定與規則不受影響）。",
+        "Clear all cleanup history? This cannot be undone (settings and rules are unaffected).",
+        "クリーン履歴をすべて削除しますか？この操作は元に戻せません（設定とルールには影響しません）。",
+    ),
+    ("清空失败", "清空失敗", "Clear failed", "クリアに失敗しました"),
+    (
+        "会把明暗模式、主题色、界面字体、等宽字体、字号、密度与动效都还原为默认值。\n其它设置（清理、定时、规则）不受影响。是否继续？",
+        "會把明暗模式、主題色、介面字型、等寬字型、字號、密度與動效都還原為預設值。\n其它設定（清理、定時、規則）不受影響。是否繼續？",
+        "Light/dark mode, accent color, UI font, monospace font, font size, density and motion will all return to defaults.\nOther settings (cleanup, schedule, rules) are unaffected. Continue?",
+        "ライト/ダーク モード、アクセント カラー、UI フォント、等幅フォント、文字サイズ、密度、モーションをすべて既定値に戻します。\nその他の設定（クリーン、スケジュール、ルール）には影響しません。続行しますか？",
+    ),
+    ("导入完成", "匯入完成", "Import complete", "インポート完了"),
+    ("名单已满", "名單已滿", "List is full", "リストがいっぱいです"),
+    (
+        "最多保存 {count} 条忽略规则，请先移除旧的。",
+        "最多儲存 {count} 條忽略規則，請先移除舊的。",
+        "Up to {count} ignore rules can be saved; remove some first.",
+        "除外ルールは最大 {count} 件まで保存できます。先に古い項目を削除してください。",
+    ),
+    ("清空忽略名单", "清空忽略名單", "Clear ignore list", "除外リストをクリア"),
+    (
+        "将恢复全部未识别进程，确定继续？",
+        "將恢復全部未識別處理程序，確定繼續？",
+        "All unmatched processes will be restored. Continue?",
+        "認識されないプロセスをすべて復元します。続行しますか？",
+    ),
+    (
+        "{count} 条忽略规则已写入：\n{saved}",
+        "{count} 條忽略規則已寫入：\n{saved}",
+        "{count} ignore rules written:\n{saved}",
+        "{count} 件の除外ルールを書き込みました：\n{saved}",
+    ),
+    (
+        "文件里的 {count} 条都已存在，或被 {max} 条上限挡住。",
+        "檔案裡的 {count} 條都已存在，或被 {max} 條上限擋住。",
+        "All {count} entries in the file already exist or exceed the {max}-entry limit.",
+        "ファイル中の {count} 件はすでに存在するか、上限 {max} 件に達しているため追加できません。",
+    ),
+    (
+        "文件里的 {count} 条忽略规则全部是本机找不到的路径，已全部跳过。\n这类条目多半来自另一台机器，重新添加本机的路径即可。",
+        "檔案裡的 {count} 條忽略規則全部是本機找不到的路徑，已全部略過。\n這類條目多半來自另一台機器，重新新增本機的路徑即可。",
+        "All {count} ignore rules in the file point to paths that do not exist on this machine, so they were skipped.\nSuch entries usually come from another machine; add this machine's paths again.",
+        "ファイル中の {count} 件の除外ルールはすべてこの PC に存在しないパスのためスキップしました。\n別の PC で作成された項目の可能性があります。この PC のパスを追加し直してください。",
+    ),
+    ("没有新增", "沒有新增", "Nothing added", "追加はありません"),
+    ("没有可导入的条目", "沒有可匯入的條目", "No importable entries", "インポートできる項目がありません"),
+    (
+        "已写入：\n{saved}\n\n上次会话标记已放在 last_crash.json。",
+        "已寫入：\n{saved}\n\n上次工作階段標記已放在 last_crash.json。",
+        "Written:\n{saved}\n\nThe previous-session marker is stored in last_crash.json.",
+        "書き込みました：\n{saved}\n\n前回のセッション マーカーは last_crash.json にあります。",
+    ),
+    (
+        "将通过 UAC 重新启动 RamC。\n重启期间监控会中断几秒，窗口会重新打开。是否继续？",
+        "將透過 UAC 重新啟動 RamC。\n重啟期間監控會中斷幾秒，視窗會重新開啟。是否繼續？",
+        "RamC will restart through UAC.\nMonitoring pauses for a few seconds while the window reopens. Continue?",
+        "UAC 経由で RamC を再起動します。\n再起動中は数秒間監視が中断され、ウィンドウが再度開きます。続行しますか？",
+    ),
+    ("重启失败", "重啟失敗", "Restart failed", "再起動に失敗しました"),
+    (
+        "配置与规则已恢复到磁盘，但自动重启失败：{message}",
+        "設定與規則已恢復到磁碟，但自動重啟失敗：{message}",
+        "Settings and rules were restored to disk, but the automatic restart failed: {message}",
+        "設定とルールはディスクに復元されましたが、自動再起動に失敗しました：{message}",
+    ),
+    ("确认数据目录可信", "確認資料目錄可信", "Confirm trusted data directory", "データ ディレクトリを信頼するか確認"),
+    (
+        "当前数据目录不在你的用户目录下：\n{custom_dir}\n\n提权后的管理员实例会从该目录读取配置和规则。\n只有在你信任这个目录（例如自己的 U 盘 / 专用目录）时才继续。",
+        "目前資料目錄不在你的使用者目錄下：\n{custom_dir}\n\n提權後的管理員執行個體會從該目錄讀取設定與規則。\n只有在您信任這個目錄（例如自己的 USB 隨身碟 / 專用目錄）時才繼續。",
+        "The current data directory is outside your user profile:\n{custom_dir}\n\nAn elevated administrator instance will read settings and rules from this directory.\nContinue only if you trust this directory (for example your own USB drive or dedicated folder).",
+        "現在のデータ ディレクトリはユーザー フォルダー外にあります：\n{custom_dir}\n\n管理者権限で起動したインスタンスはこのディレクトリから設定とルールを読み込みます。\n信頼できるディレクトリ（自分の USB メモリや専用フォルダーなど）の場合のみ続行してください。",
+    ),
+    ("提权失败", "提權失敗", "Elevation failed", "昇格に失敗しました"),
+    ("规则可能重叠", "規則可能重疊", "Rules may overlap", "ルールが重複している可能性があります"),
+    (
+        "将把内置规则恢复为默认配置并重新启用；自定义规则会保留。确定继续？",
+        "將把內建規則恢復為預設設定並重新啟用；自訂規則會保留。確定繼續？",
+        "Built-in rules will be restored to defaults and re-enabled; custom rules are kept. Continue?",
+        "組み込みルールを既定の設定に戻して再度有効にします。カスタム ルールは保持されます。続行しますか？",
+    ),
+    ("覆盖 rules.json", "覆寫 rules.json", "Overwrite rules.json", "rules.json を上書き"),
+    (
+        "{target} 已存在。\n继续会覆盖当前文件（可能包含你手写的字段级覆盖），覆盖前会先备份为 {target_name}.bak。\n确定继续？",
+        "{target} 已存在。\n繼續會覆寫目前檔案（可能包含你手寫的欄位級覆寫），覆寫前會先備份為 {target_name}.bak。\n確定繼續？",
+        "{target} already exists.\nContinuing overwrites the current file (which may contain manual per-field overrides); a backup is saved as {target_name}.bak first.\nContinue?",
+        "{target} はすでに存在します。\n続行すると現在のファイル（手動で追加したフィールド単位の上書きを含む場合があります）を上書きします。上書き前に {target_name}.bak としてバックアップします。\n続行しますか？",
+    ),
+    ("没有可导出的规则", "沒有可匯出的規則", "No rules to export", "エクスポートできるルールがありません"),
+    (
+        "请先在表里选中一条规则，或先添加自定义规则。",
+        "請先在表裡選取一條規則，或先新增自訂規則。",
+        "Select a rule in the table first, or add a custom rule.",
+        "先に表からルールを 1 つ選択するか、カスタム ルールを追加してください。",
+    ),
+    ("没有新规则", "沒有新規則", "No new rules", "新しいルールはありません"),
+    (
+        "{count} 条规则都与现有条件重复，未做修改。",
+        "{count} 條規則都與現有條件重複，未做修改。",
+        "All {count} rules duplicate existing conditions; nothing was changed.",
+        "{count} 件のルールはすべて既存の条件と重複しているため、変更しませんでした。",
+    ),
+    (
+        "请先添加至少一条自定义规则，再导出规则包。",
+        "請先新增至少一條自訂規則，再匯出規則包。",
+        "Add at least one custom rule before exporting a rule pack.",
+        "ルール パックをエクスポートする前に、カスタム ルールを 1 つ以上追加してください。",
+    ),
+    (
+        "规则包共 {count} 条规则，都与现有条件重复或无效，未做修改。",
+        "規則包共 {count} 條規則，都與現有條件重複或無效，未做修改。",
+        "The rule pack contains {count} rules, all duplicate or invalid; nothing was changed.",
+        "ルール パックの {count} 件のルールはすべて既存条件と重複または無効なため、変更しませんでした。",
+    ),
+)

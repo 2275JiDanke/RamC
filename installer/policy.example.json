@@ -1,0 +1,18 @@
+{
+  "schema": "ramc/policy",
+  "version": 1,
+  "revision": 1,
+  "organization": "示例组织",
+  "description": "RamC 企业策略示例：复制到 %ProgramData%\\RamC\\policy.json（需管理员），或通过组策略模板下发。",
+  "updated_at": "2026-12-19",
+  "_comment": "只保留需要统一下发的配置项；未列出的项仍由各用户本机 config.json 决定。策略项优先于用户配置，应用内不可修改，也不会写回 config.json。",
+  "settings": {
+    "monitor.auto_scan": true,
+    "monitor.scan_interval_sec": 30,
+    "monitor.agent_limit_enabled": true,
+    "monitor.agent_limit_mb": 800,
+    "monitor.silent_mode": false,
+    "cleanup.schedule_enabled": true,
+    "cleanup.schedule_times": ["12:00", "18:30"]
+  }
+}

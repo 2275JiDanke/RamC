@@ -1,0 +1,45 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.pyd
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+*.egg-info/
+
+# ---- 打包产物 ----
+dist/
+dist_setup/
+build/
+build_setup/
+dist_check/
+build_check/
+build_onedir/
+release/
+.smoke_data/
+*.spec.bak
+version_info.txt
+
+# ---- 仅保留在开发区的本地记录 ----
+docs/ap80_baseline_eval.json
+tools/benchmark_ap80_baseline.py
+
+# ---- 运行期数据（不应该进仓库）----
+logs/
+*.log
+config.json
+history.jsonl
+rules.json
+rules-smoke.json
+
+# ---- 编辑器 / 系统 ----
+.idea/
+.vscode/
+*.swp
+Thumbs.db
+desktop.ini
+
+# ---- 本地个人脚本 ----
+scratch/

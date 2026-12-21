@@ -1,0 +1,587 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "RamC",
+      "version": "beta0.0.1"
+    },
+    "tools": [
+      {
+        "vendor": "RamC",
+        "name": "release_sbom",
+        "version": "beta0.0.1"
+      }
+    ],
+    "properties": [
+      {
+        "name": "ramc:lockfile",
+        "value": "requirements.lock"
+      },
+      {
+        "name": "ramc:python",
+        "value": "3.13.5"
+      },
+      {
+        "name": "ramc:platform",
+        "value": "Windows-11-10.0.26300-SP0"
+      },
+      {
+        "name": "ramc:note",
+        "value": "离线由锁定文件与本地构建目录生成；未联网查询漏洞库"
+      },
+      {
+        "name": "ramc:binary-scope",
+        "value": "none"
+      },
+      {
+        "name": "ramc:binary-skipped",
+        "value": "未提供 --dist 且未找到 dist/RamC 或 dist/RamC.exe"
+      },
+      {
+        "name": "ramc:vulnerability-scan",
+        "value": "not_run"
+      },
+      {
+        "name": "ramc:vulnerability-report",
+        "value": "VULNERABILITY_REPORT.md"
+      },
+      {
+        "name": "ramc:vulnerability-findings",
+        "value": "not_run"
+      },
+      {
+        "name": "ramc:vulnerability-source",
+        "value": "未提供本地报告"
+      },
+      {
+        "name": "ramc:vulnerability-boundary",
+        "value": "此次 SBOM 生成未提供 --vuln-report 本地报告，因此未执行漏洞库查询，不声明“0 漏洞”；tools/release_sbom.py 本身不联网"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/altgraph@0.17.5",
+      "name": "altgraph",
+      "version": "0.17.5",
+      "purl": "pkg:pypi/altgraph@0.17.5",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "build"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/ast_serialize@0.13.1",
+      "name": "ast_serialize",
+      "version": "0.13.1",
+      "purl": "pkg:pypi/ast_serialize@0.13.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ddf7cbc9c8abf70102c4a088efe154bb86bfb825b0a10e556d2b15972cf99bd7"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/colorama@0.4.6",
+      "name": "colorama",
+      "version": "0.4.6",
+      "purl": "pkg:pypi/colorama@0.4.6",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "runtime"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/iniconfig@2.3.1",
+      "name": "iniconfig",
+      "version": "2.3.1",
+      "purl": "pkg:pypi/iniconfig@2.3.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/librt@0.17.0",
+      "name": "librt",
+      "version": "0.17.0",
+      "purl": "pkg:pypi/librt@0.17.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0025ba147ad6b9fce960fd1cdbd6874fc2b6b2b423deeee16e1ed4319b490bde"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/mypy@2.4.1",
+      "name": "mypy",
+      "version": "2.4.1",
+      "purl": "pkg:pypi/mypy@2.4.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "acdd82cb3a2eb10720e87706a128d75785d005a8c47e36a4973221524f41fc56"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/mypy_extensions@1.2.0",
+      "name": "mypy_extensions",
+      "version": "1.2.0",
+      "purl": "pkg:pypi/mypy_extensions@1.2.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "other"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/packaging@26.4",
+      "name": "packaging",
+      "version": "26.4",
+      "purl": "pkg:pypi/packaging@26.4",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "build"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pathspec@1.1.1",
+      "name": "pathspec",
+      "version": "1.1.1",
+      "purl": "pkg:pypi/pathspec@1.1.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pefile@2024.8.26",
+      "name": "pefile",
+      "version": "2024.8.26",
+      "purl": "pkg:pypi/pefile@2024.8.26",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "build"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pillow@13.0.0",
+      "name": "pillow",
+      "version": "13.0.0",
+      "purl": "pkg:pypi/pillow@13.0.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9dda0788a9932776a75d8bcc020076edc308ce2508b51f6739a45e3158b3fc42"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pluggy@1.7.0",
+      "name": "pluggy",
+      "version": "1.7.0",
+      "purl": "pkg:pypi/pluggy@1.7.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/psutil@7.2.2",
+      "name": "psutil",
+      "version": "7.2.2",
+      "purl": "pkg:pypi/psutil@7.2.2",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "runtime"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pygments@2.21.0",
+      "name": "Pygments",
+      "version": "2.21.0",
+      "purl": "pkg:pypi/pygments@2.21.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pyinstaller@6.22.3",
+      "name": "pyinstaller",
+      "version": "6.22.3",
+      "purl": "pkg:pypi/pyinstaller@6.22.3",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "build"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "500bd58c7bf7e584a8435adccbd763a0b918d5c12b08d74ff50fd79b2915458b"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pyinstaller-hooks-contrib@2026.11",
+      "name": "pyinstaller-hooks-contrib",
+      "version": "2026.11",
+      "purl": "pkg:pypi/pyinstaller-hooks-contrib@2026.11",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "build"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "20709535dc4e30d19b1767097ce622f40e12c3112b88d084a1289d01f1183f1b"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pyside6_essentials@6.12.1",
+      "name": "PySide6_Essentials",
+      "version": "6.12.1",
+      "purl": "pkg:pypi/pyside6_essentials@6.12.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "runtime"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b5b31abbf2d5c64e8b756d81b198744ef62b0a3c47f0e33ca87523fdd369a9ea"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pytest@9.2.0",
+      "name": "pytest",
+      "version": "9.2.0",
+      "purl": "pkg:pypi/pytest@9.2.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pytest-qt@4.5.0",
+      "name": "pytest-qt",
+      "version": "4.5.0",
+      "purl": "pkg:pypi/pytest-qt@4.5.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ed21ea9b861247f7d18090a26bfbda8fb51d7a8a7b6f776157426ff2ccf26eff"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pywin32@312",
+      "name": "pywin32",
+      "version": "312",
+      "purl": "pkg:pypi/pywin32@312",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "runtime"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c53e878d15a1c44788082bfe712a905433473aa38f86375b7cf8b45e3acbaaf9"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pywin32-ctypes@0.2.3",
+      "name": "pywin32-ctypes",
+      "version": "0.2.3",
+      "purl": "pkg:pypi/pywin32-ctypes@0.2.3",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/ruff@0.17.7",
+      "name": "ruff",
+      "version": "0.17.7",
+      "purl": "pkg:pypi/ruff@0.17.7",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ce9915aa189ff1155a9c63b3fd65127735e7b1c7029cea164fed28e26088df3a"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/setuptools@84.2.1",
+      "name": "setuptools",
+      "version": "84.2.1",
+      "purl": "pkg:pypi/setuptools@84.2.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "build"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/shiboken6@6.12.1",
+      "name": "shiboken6",
+      "version": "6.12.1",
+      "purl": "pkg:pypi/shiboken6@6.12.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "runtime"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2f1946526681a6b18c5cb9bc3dd40c30d1eb1e074d5ae092ab05ecdd9b50b8ff"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/types-psutil@7.2.2.20261206",
+      "name": "types-psutil",
+      "version": "7.2.2.20261206",
+      "purl": "pkg:pypi/types-psutil@7.2.2.20261206",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fbcc8aae1e196d4c46d6f71d65af7a43b457be92fe51fb5360d72794c648c4e5"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/typing_extensions@4.16.0",
+      "name": "typing_extensions",
+      "version": "4.16.0",
+      "purl": "pkg:pypi/typing_extensions@4.16.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "ramc:category",
+          "value": "dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+        }
+      ]
+    }
+  ]
+}

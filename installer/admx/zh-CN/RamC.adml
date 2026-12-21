@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName />
+  <description />
+  <resources>
+    <stringTable>
+      <string id="SUPPORTED_RAMC_59">RamC 0.59.0 及以上（Windows 10 / 11）</string>
+      <string id="Category_RamC">RamC</string>
+      <string id="Category_RamC_Help">本地内存管家的机器级只读策略。策略优先于用户 config.json，界面与命令行无法覆盖受管项。</string>
+      <string id="Category_General">常规</string>
+      <string id="Category_General_Help">开机自启、关闭窗口行为等。</string>
+      <string id="Category_Monitor">监控与告警</string>
+      <string id="Category_Monitor_Help">后台扫描、告警阈值、单 Agent 限值等。</string>
+      <string id="Category_Cleanup">清理与定时</string>
+      <string id="Category_Cleanup_Help">定时清理开关、备份与触发时刻。</string>
+      <string id="Category_Integration">生态与集成</string>
+      <string id="Category_Integration_Help">省内存模式、本地 LLM 管理与系统通知。</string>
+
+      <string id="Policy_RunAtStartup">开机自动启动 RamC</string>
+      <string id="Policy_RunAtStartup_Help">启用后写入当前用户启动项并登记唤醒守护任务；禁用则关闭开机自启。</string>
+      <string id="Policy_MinimizeToTray">关闭窗口时最小化到托盘</string>
+      <string id="Policy_MinimizeToTray_Help">启用后点关闭按钮收进托盘继续后台监控，而不是退出程序。</string>
+      <string id="Policy_AutoScan">启用自动扫描</string>
+      <string id="Policy_AutoScan_Help">启用后按扫描间隔在后台定时扫描；禁用后只在手动刷新时扫描。</string>
+      <string id="Policy_ScanIntervalSec">自动扫描间隔（秒）</string>
+      <string id="Policy_ScanIntervalSec_Help">设置后台自动扫描的间隔秒数，有效范围 2–120。</string>
+      <string id="Policy_AlertEnabled">启用 Agent 冗余内存提醒</string>
+      <string id="Policy_AlertEnabled_Help">启用后当 Agent 内存高但 CPU 空闲时弹出提醒；关闭不影响单 Agent 限值提醒。</string>
+      <string id="Policy_AlertThresholdMb">Agent 冗余内存判定阈值（MB）</string>
+      <string id="Policy_AlertThresholdMb_Help">Agent 占用超过该 MB 且持续空闲时触发冗余提醒，范围 100–65536。</string>
+      <string id="Policy_SilentMode">静默模式</string>
+      <string id="Policy_SilentMode_Help">启用后只清不弹：自动回收和扫描照常，但不弹告警卡、不发系统通知。</string>
+      <string id="Policy_AgentLimitEnabled">启用单 Agent 限值提醒</string>
+      <string id="Policy_AgentLimitEnabled_Help">启用后任一 Agent 超过自己的限值即告警并弹窗提醒。</string>
+      <string id="Policy_AgentLimitMb">单 Agent 默认限值（MB）</string>
+      <string id="Policy_AgentLimitMb_Help">未单独设置限值的 Agent 使用的默认阈值（MB），范围 100–65536。</string>
+      <string id="Policy_AgentLimitAutoClean">超限时自动回收该 Agent</string>
+      <string id="Policy_AgentLimitAutoClean_Help">启用后超过限值时顺手回收闲置工作集；可能打断正在运行的任务，建议谨慎启用。</string>
+      <string id="Policy_SystemAlertEnabled">启用系统整体内存告警</string>
+      <string id="Policy_SystemAlertEnabled_Help">启用后系统整体内存占用超过阈值时提醒。</string>
+      <string id="Policy_SystemAlertThresholdPct">系统整体内存告警阈值（%）</string>
+      <string id="Policy_SystemAlertThresholdPct_Help">系统内存使用率超过该百分比时告警，有效范围 50–99。</string>
+      <string id="Policy_BaselineAlertEnabled">启用时段基线异常提醒</string>
+      <string id="Policy_BaselineAlertEnabled_Help">启用后按 Agent 与本地小时段学习内存基线，仅显著偏离时提醒；可随时关闭。</string>
+      <string id="Policy_BaselineCooldownSec">时段基线异常提醒冷却（秒）</string>
+      <string id="Policy_BaselineCooldownSec_Help">同一 Agent 两次基线异常提醒的最小间隔，有效范围 60–86400。</string>
+      <string id="Policy_ScheduleEnabled">启用定时清理</string>
+      <string id="Policy_ScheduleEnabled_Help">启用后按设定时刻自动执行一次一键优化；禁用后不自动清理。</string>
+      <string id="Policy_ScheduleTaskBackup">定时清理前创建计划任务兜底</string>
+      <string id="Policy_ScheduleTaskBackup_Help">启用后登记 Windows 计划任务，确保 GUI 未运行时也能触发定时清理。</string>
+      <string id="Policy_ScheduleTimes">每日定时清理时刻</string>
+      <string id="Policy_ScheduleTimes_Help">用逗号分隔的 24 小时制时刻，例如 12:00,18:30，最多 6 个。</string>
+      <string id="Policy_EcoEnabled">启用省内存模式</string>
+      <string id="Policy_EcoEnabled_Help">启用后按配置进一步压缩自身与后台占用。</string>
+      <string id="Policy_LlmEnabled">启用本地 LLM 管理</string>
+      <string id="Policy_LlmEnabled_Help">启用后允许扫描与管理本机 Ollama 等本地模型进程。</string>
+      <string id="Policy_NotificationsEnabled">启用应用内通知</string>
+      <string id="Policy_NotificationsEnabled_Help">启用后在应用内展示清理与告警通知中心条目。</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="ScanIntervalSecEdit">
+        <decimalTextBox refId="ScanIntervalSec" defaultValue="30" spin="true" spinStep="1">
+          <label>自动扫描间隔（秒，2–120）</label>
+        </decimalTextBox>
+      </presentation>
+      <presentation id="AlertThresholdMbEdit">
+        <decimalTextBox refId="AlertThresholdMb" defaultValue="500" spin="true" spinStep="50">
+          <label>Agent 冗余内存判定阈值（MB）</label>
+        </decimalTextBox>
+      </presentation>
+      <presentation id="AgentLimitMbEdit">
+        <decimalTextBox refId="AgentLimitMb" defaultValue="500" spin="true" spinStep="50">
+          <label>单 Agent 默认限值（MB）</label>
+        </decimalTextBox>
+      </presentation>
+      <presentation id="SystemAlertThresholdPctEdit">
+        <decimalTextBox refId="SystemAlertThresholdPct" defaultValue="85" spin="true" spinStep="1">
+          <label>系统整体内存告警阈值（%）</label>
+        </decimalTextBox>
+      </presentation>
+      <presentation id="BaselineCooldownSecEdit">
+        <decimalTextBox refId="BaselineCooldownSec" defaultValue="1800" spin="true" spinStep="60">
+          <label>时段基线异常提醒冷却（秒，60–86400）</label>
+        </decimalTextBox>
+      </presentation>
+      <presentation id="ScheduleTimesEdit">
+        <textBox refId="ScheduleTimes">
+          <label>每日定时清理时刻（24 小时制，如 12:00,18:30）</label>
+          <defaultValue>12:00</defaultValue>
+        </textBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

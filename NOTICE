@@ -1,0 +1,43 @@
+RamC
+Copyright 2026 RamC Contributors
+
+This product is licensed under the Apache License, Version 2.0.
+See the LICENSE file for the full license text.
+
+======================================================================
+Inspiration and acknowledgements
+======================================================================
+
+Argus (https://github.com/Ray-lea/Argus)
+- License: AGPL-3.0-or-later
+- Usage: product-design inspiration only. The ideas of grouping processes by
+  executable path and parent/child process tree, and of a clear information
+  hierarchy for monitoring pages, were independently re-implemented in Python
+  and PySide6.
+- No Argus source code, Rust code, GPUI assets, or other copyrightable
+  expression is copied into, linked with, or modified by RamC. This project
+  is not a derivative work of Argus and is licensed under Apache-2.0 on its
+  own terms. Argus is credited here for transparency and appreciation.
+
+======================================================================
+Runtime dependencies and their licenses
+======================================================================
+
+- PySide6-Essentials / Qt 6 (The Qt Company): LGPL-3.0-only
+  https://doc.qt.io/qt-6/licensing.html
+- psutil (Giampaolo Rodola): BSD-3-Clause
+  https://github.com/giampaolo/psutil/blob/master/LICENSE
+- Pillow (Jeffrey A. Clark and contributors): MIT-CMU
+  https://github.com/python-pillow/Pillow/blob/main/LICENSE
+- pywin32 (Python Software Foundation): PSF License
+  https://github.com/mhammond/pywin32
+- Shiboken6 (The Qt Company): LGPL-3.0-only / LGPL-3.0-or-later
+
+Build-time and test-only tools (not part of the runtime work):
+- PyInstaller: GPL-2.0-or-later with the PyInstaller bootloader exception
+- pytest, pytest-qt, ruff, mypy: their respective open-source licenses
+
+Runtime components remain under their own licenses; refer to the upstream
+license pages above. Redistributors of binary builds are responsible for
+complying with the LGPL-3.0 terms for Qt / PySide6, including providing the
+applicable notices and relinking rights.

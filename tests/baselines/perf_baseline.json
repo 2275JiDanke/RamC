@@ -1,0 +1,9 @@
+{
+  "schema": "ramc/perf-baseline",
+  "version": "v0.68.0-dev",
+  "metrics_ms": {
+    "build_stylesheet_ms": 0.9858,
+    "config_save_ms": 3.1031,
+    "tokens_build_ms": 0.0288
+  }
+}
