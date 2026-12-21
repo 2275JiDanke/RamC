@@ -422,7 +422,9 @@ def test_private_key_permissions_and_backup(tmp_path: Path) -> None:
         assert "(I)" not in dump
         sid = key_guard.current_user_sid()
         assert sid and dump.count(":(") == 1
-        assert "Everyone" not in dump and "Users" not in dump
+        # 先去掉文件路径：CI 用户目录是 C:\Users\...，不能把路径里的 Users 当成 ACL 主体
+        acl_only = dump.replace(str(private), "").casefold()
+        assert "everyone" not in acl_only and "users" not in acl_only
     else:
         assert stat.S_IMODE(private.stat().st_mode) == 0o600
 
