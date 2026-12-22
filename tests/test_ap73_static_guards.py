@@ -307,3 +307,36 @@ def test_installer_write_log_refuses_reparse_path(tmp_path, monkeypatch):
     monkeypatch.setattr(setup_app, "_has_reparse_component", lambda _p: True)
     setup_app._write_log(str(target), "SHOULD NOT WRITE")
     assert target.read_text(encoding="utf-8-sig") == "ORIGINAL"
+
+
+def test_installer_entry_logs_unexpected_crash(tmp_path, monkeypatch):
+    setup_app = _load_setup_app()
+    log = tmp_path / "setup.log"
+
+    def boom(_argv):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(setup_app, "main", boom)
+    with pytest.raises(RuntimeError):
+        setup_app._entry(["--silent", "--log", str(log)])
+    text = log.read_text(encoding="utf-8-sig")
+    assert text.startswith("CRASH ")
+    assert "RuntimeError: boom" in text
+
+
+def test_installer_entry_falls_back_when_log_path_refused(tmp_path, monkeypatch):
+    setup_app = _load_setup_app()
+    log = tmp_path / "blocked" / "setup.log"
+    monkeypatch.setattr(setup_app, "_known_folder_path", lambda _csidl: tmp_path)
+    monkeypatch.setattr(setup_app, "_write_log", lambda _path, _message: None)
+
+    def boom(_argv):
+        raise ValueError("bad")
+
+    monkeypatch.setattr(setup_app, "main", boom)
+    with pytest.raises(ValueError):
+        setup_app._entry(["--silent", "--log", str(log)])
+    fallback = tmp_path / "RamC" / "setup-crash.log"
+    text = fallback.read_text(encoding="utf-8-sig")
+    assert text.startswith("CRASH ")
+    assert "ValueError: bad" in text

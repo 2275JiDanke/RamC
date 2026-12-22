@@ -27,6 +27,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -1847,5 +1848,44 @@ def main(argv: list[str] | None = None) -> int:
     return InstallerApp().run()
 
 
+def _log_path_from_argv(argv: list[str]) -> str:
+    """从命令行参数里提取 --log 目标，供入口层异常兜底写日志。"""
+    for index, item in enumerate(argv):
+        if item == "--log" and index + 1 < len(argv):
+            return argv[index + 1]
+        if item.startswith("--log="):
+            return item.split("=", 1)[1]
+    return ""
+
+
+def _crash_fallback_log(message: str) -> None:
+    """--log 被拒绝（例如路径经过重解析点）时的兜底崩溃日志，只写用户本地目录。"""
+    base = _known_folder_path(CSIDL_LOCAL_APPDATA)
+    if base is None:
+        base = Path.home() / "AppData" / "Local"
+    target = base / APP_NAME / "setup-crash.log"
+    if _has_reparse_component(target):
+        return
+    with contextlib.suppress(OSError, RuntimeError):
+        _atomic_write_text(target, message + "\n", "utf-8-sig")
+
+
+def _entry(argv: list[str] | None = None) -> int:
+    """进程入口：未捕获异常也尽量写入 --log，避免无控制台的安装器静默退出。"""
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    try:
+        return main(raw_argv)
+    except SystemExit:
+        raise
+    except BaseException:  # noqa: BLE001 - 最外层兜底，保留原始退出码
+        detail = traceback.format_exc().replace("\r", "").replace("\n", " | ")
+        message = f"CRASH {detail}"
+        log_path = _log_path_from_argv(raw_argv)
+        _write_log(log_path, message)
+        if not log_path or not Path(log_path).is_file():
+            _crash_fallback_log(message)
+        raise
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(_entry())

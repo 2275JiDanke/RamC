@@ -69,6 +69,20 @@ function Read-Log([string]$path) {
     return '(无日志)'
 }
 
+function Get-PathDiag([string]$path) {
+    $parts = @()
+    $cur = $path
+    while ($cur) {
+        $item = Get-Item -LiteralPath $cur -Force -ErrorAction SilentlyContinue
+        if ($null -eq $item) { $parts += "$cur=<missing>" }
+        else { $parts += "$cur [$($item.Attributes)]" }
+        $parent = Split-Path -Parent $cur
+        if (-not $parent -or $parent -eq $cur) { break }
+        $cur = $parent
+    }
+    return ($parts -join ' <- ')
+}
+
 function Get-AppVersion([string]$exePath) {
     $text = & $exePath --version 2>&1 | Out-String
     if ($text -match 'RamC\s+(beta[0-9]+(?:\.[0-9]+)+)') { return $Matches[1] }
@@ -127,6 +141,8 @@ if ((Test-Path $key) -or (Test-Path $startLnk) -or (Test-Path $desktopLnk)) {
 $sandbox = Join-Path $env:TEMP ("ramc_accept_{0}" -f (Get-Date -Format 'HHmmss'))
 $installDir = Join-Path $sandbox 'RamC'
 $log = Join-Path $sandbox 'setup.log'
+$crashLog = Join-Path $env:LOCALAPPDATA 'RamC\setup-crash.log'
+$crashLogExisted = Test-Path -LiteralPath $crashLog
 New-Item -ItemType Directory -Path $sandbox -Force | Out-Null
 $locked = $null
 $exitCode = 1
@@ -145,7 +161,14 @@ try {
     $Setup = $firstSetup
     $code = Invoke-Setup $installDir $log -Desktop
     $Setup = $savedSetup
-    if ($code -ne 0) { Fail "安装退出码 $code：$(Read-Log $log)" }
+    if ($code -ne 0) {
+        $logText = Read-Log $log
+        if (-not $crashLogExisted -and (Test-Path -LiteralPath $crashLog)) {
+            $crashText = (Get-Content -LiteralPath $crashLog -Raw -Encoding UTF8).Trim()
+            $logText = "$logText；崩溃兜底日志：$crashText"
+        }
+        Fail "安装退出码 $code：$logText`n路径诊断：$(Get-PathDiag $installDir)"
+    }
     $exe = Join-Path $installDir 'RamC.exe'
     if (-not (Test-Path -LiteralPath $exe)) { Fail "安装后找不到 $exe" }
     if (-not (Test-Path -LiteralPath $key)) { Fail "没有写入 HKCU 卸载项" }
@@ -256,6 +279,13 @@ try {
         if ($null -ne $probeBytes) { [IO.File]::WriteAllBytes($probePath, $probeBytes) }
     } elseif (Test-Path -LiteralPath $probePath) {
         Remove-Item -LiteralPath $probePath -Force -ErrorAction SilentlyContinue
+    }
+    if (-not $crashLogExisted -and (Test-Path -LiteralPath $crashLog)) {
+        Remove-Item -LiteralPath $crashLog -Force -ErrorAction SilentlyContinue
+        $crashDir = Split-Path -Parent $crashLog
+        if ((Test-Path -LiteralPath $crashDir) -and -not (Get-ChildItem -LiteralPath $crashDir -Force -ErrorAction SilentlyContinue)) {
+            Remove-Item -LiteralPath $crashDir -Force -ErrorAction SilentlyContinue
+        }
     }
     if (-not $probeDirExisted -and (Test-Path -LiteralPath (Split-Path -Parent $probePath))) {
         $probeParent = Split-Path -Parent $probePath
