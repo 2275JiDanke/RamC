@@ -230,10 +230,42 @@ def start_menu_programs_dir() -> Path:
     return folder
 
 
+def _to_long_path(absolute: str) -> str:
+    """把路径中已存在部分的 8.3 短名展开为长名；API 不可用或失败时原样返回。
+
+    不能直接用 realpath(absolute) 和 absolute 比较判断重解析点：Windows 的
+    8.3 短路径（例如 CI 的 C:\\Users\\RUNNER~1\\...）会被 realpath 展开成长路径，
+    造成字符串不相等而误判为符号链接 / 重解析点。
+    """
+    if os.name != "nt":
+        return absolute
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        getter = kernel32.GetLongPathNameW
+        getter.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
+        getter.restype = ctypes.c_uint32
+        tail: list[str] = []
+        prefix = absolute
+        while prefix and not os.path.exists(prefix):
+            parent = os.path.dirname(prefix)
+            if not parent or parent == prefix:
+                return absolute
+            tail.insert(0, os.path.basename(prefix))
+            prefix = parent
+        buf = ctypes.create_unicode_buffer(32768)
+        length = getter(prefix, buf, len(buf))
+        if length == 0 or length >= len(buf):
+            return absolute
+        long_prefix = buf.value
+        return os.path.join(long_prefix, *tail) if tail else long_prefix
+    except Exception:  # noqa: BLE001 - 展开失败时退回原路径
+        return absolute
+
+
 def _has_reparse_component(path: Path) -> bool:
     """路径本身或任一上级目录是符号链接 / 目录联接 / 重解析点时返回 True。"""
     try:
-        absolute = os.path.abspath(str(path))
+        absolute = _to_long_path(os.path.abspath(str(path)))
         if os.path.normcase(os.path.realpath(absolute)) != os.path.normcase(absolute):
             return True
         current = Path(absolute)
@@ -246,7 +278,7 @@ def _has_reparse_component(path: Path) -> bool:
                 return True
             else:
                 attrs = getattr(info, "st_file_attributes", 0)
-                if stat.S_ISLNK(info.st_mode) or (attrs & 0x400):
+                if stat.S_ISLNK(info.st_mode) or (attrs & _REPARSE_ATTRIBUTE):
                     return True
             parent = current.parent
             if parent == current:

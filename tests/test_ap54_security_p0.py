@@ -232,6 +232,27 @@ def test_validate_install_target_rejects_junction(tmp_path, monkeypatch):
         setup_app.validate_install_target(app_target)
 
 
+def test_validate_install_target_accepts_short_alias_path(tmp_path, monkeypatch):
+    import ctypes
+
+    setup_app = _load_setup_app()
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "User"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+    buf = ctypes.create_unicode_buffer(32768)
+    length = ctypes.WinDLL("kernel32").GetShortPathNameW(str(tmp_path), buf, len(buf))
+    if length == 0 or not buf.value or os.path.normcase(buf.value) == os.path.normcase(str(tmp_path)):
+        pytest.skip("当前卷未启用 8.3 短名")
+
+    alias_target = Path(buf.value) / "apps" / "RamC"
+    alias_target.mkdir(parents=True)
+    assert setup_app._has_reparse_component(alias_target / "missing") is False
+    assert setup_app.validate_install_target(alias_target) == alias_target
+    assert setup_app.validate_install_target(Path(buf.value) / "apps2" / "RamC") == (
+        Path(buf.value) / "apps2" / "RamC"
+    )
+
+
 def test_install_refuses_unrelated_existing_directory(tmp_path, monkeypatch):
     setup_app = _load_setup_app()
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
