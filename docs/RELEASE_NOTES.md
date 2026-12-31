@@ -2,57 +2,110 @@
 
 发布日期：2026-12-31
 
-这是 RamC 首个 beta0.1 里程碑版本（AP189），面向 Windows 10 / 11 (x64)。在 beta0.0.23 完成 8 套配色主题、配色画廊与草稿实时预览之后，本版本完成四语（简体中文 / 繁体中文 / English / 日本語）真实 GUI 全量审计与最后一轮 UI 缺陷修复，并将版本正式从 `beta0.0.n` 升级至 `beta0.1.0`。配置结构保持 v14，不新增网络上传、提权或进程终止路径，旧配置、规则、历史与 MCP 数据继续兼容。
+支持系统：Windows 10 22H2 及以上 / Windows 11（x64）
 
-## 本次更新
+`beta0.1.0` 是 RamC 首个 beta0.1 版本。上一公开版本是 `beta0.0.1`，两者之间加入了通用大内存应用管理、性能守护、全局压制、五步首启向导、本地 MCP Server、主题系统和完整四语界面等功能。已有配置、规则、清理记录和 MCP 设置可以继续使用。
 
-- **欢迎向导场景按钮自适应换行**：第 4 步场景选择按钮在英 / 日长译文下不再被裁切；新增 `_WrapTextButton` 按 `TextWordWrap` 居中换行并按宽度动态计算最小高度，保留勾选状态、`setText` 与语言切换刷新能力。
-- **规则对话框占位符完整显示**：最小宽度由 440 提升至 600，通配符占位符改为 `*mcp-server*`；同步缩短英 / 日安装路径、父进程、发布者、排除关键字与受保护子进程占位符，四语下不再截断。
-- **忽略名单对话框**：类别下拉框由固定 104 px 改为最小宽度 104 + `AdjustToContents`；列表条目改为按类别本地化拼接，`Path · …` / `パス · …` 随语言正确显示。
-- **启动项页表头列宽自适应**：英文 `Command / Location` 表头不再被裁切；初始化与 `retranslate_dynamic` 时按当前字体重新计算列宽并增加表头余量。
-- **日文设置规则页**：规则表表头余量 28 → 40，表头不再贴边；优先级标签与上移 / 下移 / 撤销排序移入独立折行容器，不再把右侧窄列挤成多行堆叠。
-- **日文磁盘清理页**：标题译文改为 `ディスククリーンアップ`，恢复单行完整显示。
-- **帮助卡片英文长词**：按最长单词宽度在字号序列中自适应选择标题字号并调整卡片内边距，避免 `Understandi/ng` 一类单词内部断行。
-- **自绘空态四语补齐**：历史代价图空态改为「还没有带代价数据的记录」，清理结果回读曲线空态改为「暂无回读曲线」，并新增 `app/core/i18n_catalog_ui_aw.py` 补齐四语条目。
-- **英文磁盘警告本地化**：英文磁盘清理页不再混入中文 Windows `OSError`（拒绝访问 / 系统找不到指定的文件 / 正在使用 / 语法不正确 / 名称太长）；非 zh-CN 下统一按四语短语替换。
-- **版本收口**：`APP_VERSION` 升至 `beta0.1.0`，并同步安装器版本、`pyproject.toml`、`version_info.txt`、中英文 README、企业部署 / 威胁模型文档、SBOM / 漏洞报告与 Scoop / winget 分发清单。
+## 相对 beta0.0.1 的主要变化
 
-## 验证结果
+### 受管应用与清理规则
 
-- 新增 `tests/test_beta010_locale_ui.py` 6 项回归：欢迎场景按钮换行、规则对话框四语占位符、忽略名单条目与下拉宽度、启动项表头、磁盘警告本地化、自绘空态翻译，全部通过。
-- 真实 Windows GUI 四语全页面审计（控制台 / 记录 / 启动项 / 磁盘清理 / 设置 / 帮助 / 欢迎向导 / 规则与忽略名单对话框）：zh-CN 0、zh-TW 0、ja 0；en 仅 2 条 CJK 命中，均为注册表展示路径中的真实中文目录名「临时文件」，不是漏翻。修复后同时人工查看了 en / ja / zh-CN 设置规则页、en / ja 规则对话框、en / ja 忽略名单、en 磁盘页、en / ja 欢迎向导第 4 步、en 启动项页、en / ja 帮助页与 en 历史页截图。
-- `tools/i18n_audit.py` 通过（0 issue）；`tools/preflight.py --fast` 7 步全部通过；全量 pytest `2214 passed, 6 skipped`（1 warning，约 13 分 22 秒）；`tools/release_all.ps1` 全部 13 步通过并生成 `release/vbeta0.1.0/` 四包与 `SHA256SUMS.txt`，同步生成 Scoop 与 winget 分发清单。
+- 从只面向 AI Agent 扩展为通用的受管应用模型，内置规则从少量 Agent 档案扩展到 125 条，覆盖 AI 助手、IDE、工程计算、设计创作、浏览器、办公通讯、游戏、网盘和容器虚拟化。
+- 新增「发现本机大内存应用」，可以扫描本机安装的软件并批量添加规则。
+- 支持按进程名、命令行、安装路径、发布者、父进程、子进程树和通配符匹配；支持自定义规则、规则优先级、分类筛选、导入导出和规则包校验。
+- 配置结构升级到 v14，旧版本配置会在首次启动时自动迁移。
 
-## 兼容性
+### 性能守护与全局压制
 
-- 配置结构版本保持 14，不新增配置键；既有主色、主题配色、界面风格、规则、守护目标、全局压制、清理历史、MCP 集成、在线更新与磁盘清理链路保持兼容。
-- 便携版与单文件版继续只跳转 GitHub 发布页手动更新；安装版应用内更新仍按现有签名清单 / SHA-256 校验链路工作。
+- 原「游戏模式」升级为性能守护：可以把任意受管应用设为守护目标，包括游戏、本地 Agent、MATLAB、IDE 等。
+- 守护目标运行时，自动限制并回收其他应用的工作集。
+- 新增全局压制模式：除守护目标外的所有进程共享单应用和总内存预算，超过预算时按滞回、冷却和限流执行回收。
+- 支持守护目标搜索、分类、排序、一键守护当前前台窗口，以及负载感知暂停、工作 / 游戏时段避让和低配 / 省电模式。
+- 所有回收只针对工作集，不结束进程、不注入 DLL。
 
-## 文档
+### 界面与首次启动
 
-- 四语审计：`docs/I18N_AUDIT.md`
-- 安装与分发：`docs/DISTRIBUTION.md`
-- 隐私与本地数据边界：`docs/PRIVACY.md`
-- 威胁模型与残余风险：`docs/THREAT-MODEL.md`
-- 安全基线与依赖校验：`docs/SECURITY_BASELINE.md`
-- 软件物料清单：`docs/SBOM.md` 与 `docs/SBOM.json`
-- 漏洞扫描记录：`docs/VULNERABILITY_REPORT.md`
-- 企业部署：`docs/ENTERPRISE_DEPLOYMENT.md`
-- 变更记录：`CHANGELOG.md`
+- 首次启动改为五步向导：界面语言、外观、常驻与启动、使用场景与安全预设、首个动作；每一步都可以跳过或自动选择。
+- 新增「简约」和「经典微光」两种界面风格，以及墨白、霓虹紫、蔷薇粉、珊瑚橙、琥珀金、青柠绿、薄荷绿、极光青 8 套配色主题。
+- 完整支持简体中文、繁體中文、English、日本語，运行期可以切换。
+- 设置页支持模糊搜索、暂存 / 应用 / 回滚和分类浏览；修复了多语言界面中的文字截断、表头溢出、空态漏翻和系统错误信息混入中文等问题。
 
-## 命令行与校验示例
+### Agent 集成与信任中心
+
+- 新增本地 stdio MCP Server：`RamC --mcp` 或 `python -m app.mcp_server`，提供 5 个只读工具和 2 个受控写工具（安全 L1 后台整理、设置守护目标）。
+- MCP 入口默认关闭，写工具需要在设置中二次授权；不监听端口、不联网，所有调用写入本地 `mcp_audit.jsonl`。
+- 新增「关于与信任」页面，展示版本、构建类型、Authenticode 签名状态、更新来源、信任公钥、策略来源和数据目录。
+- 安装版支持在设置中检查 GitHub Releases 更新，下载后校验 SHA-256；发布页附带 `update-manifest.json` 时还会校验 RSA 签名。
+- 新增 winget / Scoop 分发清单与发布可信度检查。
+
+### 其他改进
+
+- 新增清理结果解释、24 小时限时跳过、诊断包导出前预览和脱敏标记。
+- 新增周报 / 月报、趋势记录和 CSV / Markdown / HTML 导出。
+- 新增磁盘缓存清理（白名单目录、默认移入回收站）和启动项影响评估与可恢复禁用。
+- 新增本地模型服务状态查询，只访问 `127.0.0.1` 上的 Ollama / LM Studio / ComfyUI。
+- 完成多轮安全审计整改、文件读写与提权边界加固、后台线程与配置边界修复，以及启动、切页和规则表渲染性能优化。
+
+## beta0.1.0 本版修复
+
+- 欢迎向导场景按钮在英文 / 日文长译文下自动换行，不再裁切。
+- 规则对话框加宽并缩短英文 / 日文占位符，通配符示例改为 `*mcp-server*`。
+- 忽略名单类别下拉框自适应宽度，列表条目按当前语言显示类别名称。
+- 启动项页英文表头 `Command / Location` 按实际表头字体计算列宽。
+- 修复日文设置规则页表头贴边、优先级操作区挤压右侧列，以及日文磁盘清理页标题折行。
+- 帮助卡片英文长标题按最长单词自适应字号，不再在单词中间断行。
+- 历史代价图和清理结果空态补齐四语翻译。
+- 英文磁盘清理页中的 Windows 错误信息改为对应语言，不再出现中文系统提示。
+
+## 升级说明
+
+可以从 `beta0.0.1` 或任意 `beta0.0.x` 直接升级，旧配置、规则、清理记录和 MCP 设置都会保留：
+
+1. **安装版**：退出所有 RamC 实例，运行 `RamC-beta0.1.0-Setup.exe`，选择原安装目录覆盖安装。配置结构会自动迁移到 v14。
+2. **便携版**：退出 RamC，解压 `RamC-beta0.1.0-portable.zip` 覆盖原程序目录，保留数据目录。
+3. **单文件版**：退出 RamC 后替换旧的 exe 文件。
+4. **自定义数据目录**：如果旧版使用 `--data-dir` 或 `RAMC_DATA_DIR`，新版本继续指向同一目录即可。
+5. 升级前建议备份 `%APPDATA%\RamC` 和 `%LOCALAPPDATA%\RamC`（或自定义数据目录）。升级后不建议直接降级到旧版本，以免新配置字段丢失。
+
+静默安装、卸载和包管理器说明见 [docs/DISTRIBUTION.md](DISTRIBUTION.md)。
+
+## 发布包与校验
+
+本版本发布以下文件：
+
+- `RamC-beta0.1.0-Setup.zip`（内含 `RamC-beta0.1.0-Setup.exe`）
+- `RamC-beta0.1.0-portable.zip`
+- `RamC-beta0.1.0.exe`
+- `RamC-beta0.1.0-source.zip`
+- `SHA256SUMS.txt`
+
+发布包当前为 `NotSigned`，没有 Authenticode 代码签名证书，也没有附带离线私钥签名的 `update-manifest.json`；客户端会如实显示未签名 / 仅 SHA-256 状态。
 
 ```powershell
+Get-FileHash -Algorithm SHA256 .\RamC-beta0.1.0.exe
+Get-Content .\SHA256SUMS.txt
 python main.py --version
 python main.py --check-update --channel beta
 Get-AuthenticodeSignature .\RamC-beta0.1.0.exe | Format-List Status
-Get-FileHash -Algorithm SHA256 .\RamC-beta0.1.0.exe
 ```
 
-发布包仍为 `NotSigned`；`--check-update` 只检查更新，不会在后台静默下载或安装。详细隐私与本地数据说明见 `docs/PRIVACY.md`，变更记录见 `CHANGELOG.md`，软件物料见 `docs/SBOM.md`。
+## 验证与文档
+
+- `tools/preflight.py --fast` 7 步通过；全量测试 `2214 passed, 6 skipped`；`tools/release_all.ps1` 发布链和安装器验收通过。
+- 四语 i18n 审计 0 issue（`docs/I18N_AUDIT.md`）。
+- 安装与分发：`docs/DISTRIBUTION.md`
+- 隐私说明：`docs/PRIVACY.md`
+- 安全与隐私（英文）：`docs/en/SECURITY_PRIVACY.md`
+- 威胁模型：`docs/THREAT-MODEL.md`
+- 安全基线：`docs/SECURITY_BASELINE.md`
+- 软件物料清单：`SBOM`（`docs/SBOM.md`、`docs/SBOM.json`）
+- 漏洞扫描记录：`docs/VULNERABILITY_REPORT.md`
+- 企业部署：`docs/ENTERPRISE_DEPLOYMENT.md`
+- 完整变更记录：`CHANGELOG.md`
 
 ## 已知限制
 
-- 发布包当前仍为 `NotSigned`，且本次没有真实离线发布私钥，因此 Release 未附带签名 `update-manifest.json`；客户端会如实显示未签名 / 仅 SHA-256 状态。
-- 英文界面中若注册表或安装路径本身含中文目录名，路径会按原始数据显示，这是数据而非漏翻。
-- 版本已升级至 `beta0.1.0`，后续修复在 beta0.1.x 范围内继续迭代；是否升级稳定版由用户深度自用后决定。
+- 发布包为 `NotSigned`，Windows 可能显示“未知发布者”或 SmartScreen 提示。
+- 本次发布没有附带签名更新清单；应用内在线更新只做 SHA-256 校验。
+- 英文界面中如果注册表或安装路径本身包含中文目录名，路径会按原始数据显示。
+- 便携版与单文件版需要手动下载新版本；应用内安装更新仅支持安装版。

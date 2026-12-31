@@ -129,9 +129,7 @@ class SettingsOnlineMixin:
     def _build_community_section(self, card: Any) -> None:
         self._add_update_subheading(card, "社区与支持")
         hint = QLabel(
-            i18n.tr(
-                "反馈方式：GitHub Issues、QQ 群或 Telegram 群；打赏二维码与群二维码统一放在 GitHub 项目简介页"
-            )
+            i18n.tr("反馈方式：GitHub Issues、QQ 群或 Telegram 群；群号与群链接可在下方直接打开")
         )
         hint.setObjectName("Hint")
         hint.setTextFormat(Qt.PlainText)

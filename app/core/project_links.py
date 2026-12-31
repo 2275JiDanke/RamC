@@ -91,7 +91,7 @@ def github_issues_url(repository: Optional[str] = None) -> str:
 
 
 def github_feedback_url(repository: Optional[str] = None) -> str:
-    """项目简介里的「反馈与社区」区块（QQ 群号 / Telegram / 二维码集中放这里）。"""
+    """项目简介里的「反馈与社区」区块（QQ 群号 / Telegram 链接放这里）。"""
     return f"{github_repo_url(repository)}#反馈与社区"
 
 

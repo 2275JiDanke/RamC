@@ -7,6 +7,6 @@ Commands:
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/2275JiDanke/RamC/releases/download/vbeta0.1.0/RamC-beta0.1.0.exe
-    InstallerSha256: D513C8A707E651C0CB05AC8EE8C756C94111EA592BAEEA5B470177564CC6581D
+    InstallerSha256: 35644E0DFDAE93B3982051A0C138B860DF67A39306A7D6DE22AEAD6816BC08C2
 ManifestType: installer
 ManifestVersion: 1.6.0

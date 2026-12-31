@@ -240,10 +240,10 @@ ROWS: Tuple[Tuple[str, str, str, str], ...] = (
     ),
     # ---- 社区与支持 ----
     (
-        "反馈方式：GitHub Issues、QQ 群或 Telegram 群；打赏二维码与群二维码统一放在 GitHub 项目简介页",
-        "回饋方式：GitHub Issues、QQ 群或 Telegram 群；贊助 QR 碼與群 QR 碼統一放在 GitHub 專案簡介頁",
-        "Feedback channels: GitHub Issues, QQ group, or Telegram group; donation and group QR codes are in the GitHub project page",
-        "フィードバック方法：GitHub Issues、QQ グループ、Telegram グループ。寄付用 QR コードとグループ用 QR コードは GitHub プロジェクトページに記載しています",
+        "反馈方式：GitHub Issues、QQ 群或 Telegram 群；群号与群链接可在下方直接打开",
+        "回饋方式：GitHub Issues、QQ 群或 Telegram 群；群號與群連結可在下方直接開啟",
+        "Feedback channels: GitHub Issues, QQ group, or Telegram group; the group number and link can be opened below",
+        "フィードバック方法：GitHub Issues、QQ グループ、Telegram グループ。グループ番号とリンクは下から直接開けます",
     ),
     ("无法打开链接", "無法開啟連結", "Cannot open link", "リンクを開けません"),
     (

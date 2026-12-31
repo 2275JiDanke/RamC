@@ -21,6 +21,7 @@
 ### Changed
 
 - 版本号由 `beta0.0.23` 升级至 `beta0.1.0`：同步 `app/core/constants.py`、`installer/_build_version.py`、`pyproject.toml`、`version_info.txt`、中英文 README、企业部署与威胁模型文档、SBOM / 漏洞报告、Scoop / winget 分发清单。
+- 重写中英文 README 与 `docs/RELEASE_NOTES.md`：按 beta0.0.1 到 beta0.1.0 的实际功能变化整理升级说明，更正内置规则数量与首启向导描述；移除反馈群二维码图片及对应资源文件，只保留 QQ 群号与 Telegram 链接，应用内社区提示同步更新为四语。
 
 ### Verified
 
