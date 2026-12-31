@@ -48,7 +48,9 @@ def deterministic_runtime_defaults(monkeypatch):
     - 提权分支（eco / update / scene_snapshot / disk_clean）在真实管理员终端才会触发，
       用例默认按普通用户行为断言，专项提权用例可在正文里再 monkeypatch 为 True。
     """
-    from app.core import disk_clean, eco, i18n, scene_snapshot, update
+    from app.core import disk_clean, eco, elevate, i18n, memory, scene_snapshot, update
+    from app.ui import main_window as main_window_module
+    from app.ui import settings as settings_module
 
     # 有些用例会调用 i18n.reset()，因此连“系统语言”也固定为简体中文
     i18n.set_system_locale_override("zh_CN")
@@ -57,6 +59,14 @@ def deterministic_runtime_defaults(monkeypatch):
     monkeypatch.setattr(update, "is_elevated", lambda: False)
     monkeypatch.setattr(scene_snapshot, "_is_elevated", lambda: False)
     monkeypatch.setattr(disk_clean.DiskCleanScanner, "_is_elevated", lambda self: False)
+    # GitHub Actions 的 windows-latest runner 默认是管理员令牌；清理与告警的
+    # 提权安全分支会因此要求目标会话/完整性一致并跳过，导致普通用户前提的
+    # 用例在 CI 上整批失败。这里与上面的提权开关一致，默认按普通用户运行；
+    # 专项提权用例可在正文里自行 monkeypatch 为 True。
+    monkeypatch.setattr(memory, "is_admin", lambda: False)
+    monkeypatch.setattr(elevate, "is_admin", lambda: False)
+    monkeypatch.setattr(main_window_module, "is_admin", lambda: False)
+    monkeypatch.setattr(settings_module, "is_admin", lambda: False)
     yield
     i18n.set_language("zh-CN")
     i18n.set_system_locale_override(None)

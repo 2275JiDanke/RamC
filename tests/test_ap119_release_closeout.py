@@ -14,7 +14,9 @@ from installer._build_version import VERSION
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_beta002_versions_and_release_docs_are_aligned() -> None:
+def test_beta002_versions_and_release_docs_are_aligned(tmp_path, monkeypatch) -> None:
+    from tools import version_info
+
     assert APP_VERSION == "beta0.1.0"
     assert VERSION == APP_VERSION
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
@@ -26,8 +28,11 @@ def test_beta002_versions_and_release_docs_are_aligned() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "`beta0.1.0`" in readme
     assert "RamC-beta0.1.0.exe" in readme and "RamC-beta0.0.1.exe" not in readme
-    version_info = (ROOT / "version_info.txt").read_text(encoding="utf-8")
-    assert "FileVersion', 'beta0.1.0'" in version_info
+    # version_info.txt 是 .gitignore 中的构建生成物，干净 checkout 上不存在；
+    # 直接验证生成器输出，而不是依赖本地打包残留。
+    monkeypatch.setattr(version_info, "ROOT", tmp_path)
+    generated = version_info.build().read_text(encoding="utf-8")
+    assert "FileVersion', 'beta0.1.0'" in generated
 
 
 def test_onboarding_steps_render_plain_text_without_markup(config, qapp) -> None:

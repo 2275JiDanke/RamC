@@ -18,6 +18,7 @@
 - 历史代价图与清理结果自绘空态漏翻：接入四语目录并新增 `i18n_catalog_ui_aw.py`（`No cleanup records with cost data yet` / `No readback curve yet` 等四语）。
 - 英文磁盘清理页警告混入中文 Windows `OSError`：新增系统错误短语映射，非 zh-CN 下统一本地化为 zh-TW / en / ja。
 - 修复 GitHub Actions Release 工作流无法找到 `python` 的问题：`release.yml` 将 `setup-python` 注入的解释器路径显式传给 `release_all.ps1`；发布脚本支持 `-PythonExe` 传命令名或路径，并回退到激活虚拟环境、常见安装目录与 PATH。
+- 修复 GitHub Actions 管理员令牌环境下的测试兼容性：`tests/conftest.py` 默认将 `is_admin` 固定为普通用户分支（提权专项用例仍可在用例内覆盖），避免清理与告警安全分支在 CI runner 上整批跳过；版本资源测试改为验证生成器输出，不再依赖被 `.gitignore` 忽略的本地 `version_info.txt`。
 - 补全源码运行环境说明与依赖获取方式：新增 `requirements-dev.txt` 与 `tools/setup_dev_env.ps1`（自动创建 `.venv` 并安装依赖，支持 `-Dev` / `-CheckOnly` / `-PythonExe`），`start.bat` 优先使用 `.venv`；中英文 README 与 `docs/DEVELOPMENT.md`、`CONTRIBUTING.md` 写明 Python 3.11+（推荐 3.13 x64）及各依赖清单的适用范围。
 
 ### Changed
