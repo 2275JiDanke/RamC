@@ -1,0 +1,12 @@
+# 由 tools/make_distribution.py 生成。
+PackageIdentifier: RamC.RamC
+PackageVersion: beta0.0.7
+InstallerType: portable
+Commands:
+  - ramc
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/2275JiDanke/RamC/releases/download/vbeta0.0.7/RamC-beta0.0.7.exe
+    InstallerSha256: 9E9CDD14EE61916A1E4D6072AB596C6B7016DD9867BA624C14071C0759263F1E
+ManifestType: installer
+ManifestVersion: 1.6.0

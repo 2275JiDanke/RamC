@@ -81,7 +81,9 @@ def test_rule_save_failure_rolls_back_memory(config, monkeypatch):
 def test_config_set_returns_false_and_rolls_back_on_save_failure(config, monkeypatch):
     cfg = config
     old = cfg.get("ui.density")
-    monkeypatch.setattr("app.core.config.store.save", lambda *_a, **_k: (_ for _ in ()).throw(OSError("ro")))
+    monkeypatch.setattr(
+        "app.core.config.store.save", lambda *_a, **_k: (_ for _ in ()).throw(OSError("ro"))
+    )
     assert cfg.set("ui.density", "comfortable") is False
     assert cfg.get("ui.density") == old
     assert cfg.set("ui.density", "compact", autosave=False) is True
@@ -92,7 +94,9 @@ def test_config_save_failure_notifies_listener(config, monkeypatch):
     cfg = config
     seen: list[str] = []
     cfg.add_save_failed_listener(seen.append)
-    monkeypatch.setattr("app.core.config.store.save", lambda *_a, **_k: (_ for _ in ()).throw(OSError("disk full")))
+    monkeypatch.setattr(
+        "app.core.config.store.save", lambda *_a, **_k: (_ for _ in ()).throw(OSError("disk full"))
+    )
     assert cfg.save() is False
     assert seen and "保存配置失败" in seen[0]
 
@@ -120,11 +124,15 @@ class _FakeConfig:
 def test_ensure_contrast_all_presets_both_modes():
     for mode in ("dark", "light"):
         for preset in tk.ACCENT_PRESETS:
-            token = tk.Tokens(_FakeConfig(**{
-                "ui.theme_mode": mode,
-                "ui.accent": preset["hex"],
-                "ui.font_scale": 100,
-            }))
+            token = tk.Tokens(
+                _FakeConfig(
+                    **{
+                        "ui.theme_mode": mode,
+                        "ui.accent": preset["hex"],
+                        "ui.font_scale": 100,
+                    }
+                )
+            )
             ratio = tk.contrast_ratio(token.accent_text, token.surface)
             assert ratio >= 4.5, f"{mode}/{preset['name']} 对比度不足：{ratio:.2f}"
             assert token.accent_text != "#000000" or mode == "light"
@@ -185,13 +193,15 @@ def test_history_page_survives_dirty_records(config):
 
     from app.ui.history import HistoryPage
 
-    config.add_history({
-        "ts": "bad",
-        "freed": "oops",
-        "scope": "一键优化",
-        "settle": {"dropped_mb": "bad", "freed_mb": "bad", "rebound_mb": "bad"},
-        "agents": [{"id": "x", "name": "X", "mb": "bad", "procs": "bad"}],
-    })
+    config.add_history(
+        {
+            "ts": "bad",
+            "freed": "oops",
+            "scope": "一键优化",
+            "settle": {"dropped_mb": "bad", "freed_mb": "bad", "rebound_mb": "bad"},
+            "agents": [{"id": "x", "name": "X", "mb": "bad", "procs": "bad"}],
+        }
+    )
     config.add_history({"ts": 1e20, "freed": 12.0, "scope": "选中清理"})
     page = HistoryPage(config)
     QApplication.processEvents()
@@ -204,14 +214,22 @@ def test_history_weekly_view_follows_agent_filter(config):
 
     from app.ui.history import HistoryPage
 
-    config.add_history({
-        "ts": 1_700_000_000, "freed": 600, "scope": "一键优化",
-        "agents": [{"id": "doubao", "name": "豆包", "mb": 600.0, "procs": 1}],
-    })
-    config.add_history({
-        "ts": 1_700_000_100, "freed": 300, "scope": "选中清理",
-        "agents": [{"id": "cursor", "name": "Cursor", "mb": 300.0, "procs": 1}],
-    })
+    config.add_history(
+        {
+            "ts": 1_700_000_000,
+            "freed": 600,
+            "scope": "一键优化",
+            "agents": [{"id": "doubao", "name": "豆包", "mb": 600.0, "procs": 1}],
+        }
+    )
+    config.add_history(
+        {
+            "ts": 1_700_000_100,
+            "freed": 300,
+            "scope": "选中清理",
+            "agents": [{"id": "cursor", "name": "Cursor", "mb": 300.0, "procs": 1}],
+        }
+    )
     page = HistoryPage(config)
     QApplication.processEvents()
     page.filter_agent("cursor", "Cursor")
@@ -267,9 +285,13 @@ def test_reclaimable_summary_matches_cleanup_rules():
                 ProcessMatch(3, "c.exe", 999.0, 100.0, can_clean=False),
             ],
         ),
-        _status_with_procs(rule_id="skip", total_memory_mb=500.0, processes=[
-            ProcessMatch(4, "d.exe", 500.0, 100.0, can_clean=True),
-        ]),
+        _status_with_procs(
+            rule_id="skip",
+            total_memory_mb=500.0,
+            processes=[
+                ProcessMatch(4, "d.exe", 500.0, 100.0, can_clean=True),
+            ],
+        ),
     ]
     mb, count, skipped = reclaimable_summary(statuses, ["skip"], 50, True)
     assert (mb, count, skipped) == (300.0, 1, 1)
@@ -292,8 +314,12 @@ def test_dashboard_summary_reclaim_excludes_keep_processes(main_window):
 
 def test_dashboard_row_highlight_uses_per_agent_limit(main_window):
     status = AgentStatus(
-        rule_id="x", name="X", running=True, total_memory_mb=500.0,
-        total_private_mb=500.0, alert_mb=300,
+        rule_id="x",
+        name="X",
+        running=True,
+        total_memory_mb=500.0,
+        total_private_mb=500.0,
+        alert_mb=300,
         processes=[ProcessMatch(1, "a.exe", 500.0, 500.0, can_clean=True)],
     )
     dashboard = main_window.dashboard
@@ -350,7 +376,8 @@ def test_auto_clean_failure_does_not_claim_or_start_cooldown(main_window, monkey
     alerts = main_window.alerts
     calls: list[dict] = []
     monkeypatch.setattr(
-        alerts, "_show",
+        alerts,
+        "_show",
         lambda status, reason="idle", limit_mb=0.0, auto_cleaned=False: calls.append(
             {"reason": reason, "auto": auto_cleaned}
         ),

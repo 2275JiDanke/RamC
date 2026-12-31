@@ -24,7 +24,9 @@ def _valid_policy(settings: dict | None = None, **extra) -> dict:
         "organization": "Acme",
         "description": "测试企业策略",
         "updated_at": "2026-12-19",
-        "settings": settings if settings is not None else {
+        "settings": settings
+        if settings is not None
+        else {
             "monitor.scan_interval_sec": 15,
             "monitor.silent_mode": True,
         },
@@ -87,7 +89,8 @@ def test_parse_policy_rejects_malformed_whole_file(mutate, needle):
 def test_parse_policy_accepts_bom_and_list_values(tmp_path):
     path = tmp_path / "policy.json"
     path.write_text(
-        "\ufeff" + json.dumps(
+        "\ufeff"
+        + json.dumps(
             _valid_policy({"cleanup.schedule_times": ["12:00", "18:30"]}),
             ensure_ascii=False,
         ),
@@ -206,7 +209,9 @@ def test_gpo_schedule_times_accepts_string_and_invalid_items_are_skipped():
 
 def test_gpo_reader_failure_does_not_block_file_policy(tmp_path):
     path = _write_policy(tmp_path / "policy.json", _valid_policy())
-    snapshot = policy.load_policy(path, registry_reader=lambda: (_ for _ in ()).throw(RuntimeError("boom")))
+    snapshot = policy.load_policy(
+        path, registry_reader=lambda: (_ for _ in ()).throw(RuntimeError("boom"))
+    )
     assert snapshot.ok and snapshot.active
     assert snapshot.settings["monitor.scan_interval_sec"] == 15
     assert "boom" in snapshot.registry_error
@@ -261,7 +266,9 @@ def test_config_applies_policy_read_only_and_never_writes_back(tmp_path):
 def test_config_explicit_policy_path_and_clear_policy_recovers_user_value(tmp_path):
     user = Config(tmp_path / "config.json")
     assert user.set("monitor.auto_scan", True) is True
-    policy_path = _write_policy(tmp_path / "custom-policy.json", _valid_policy({"monitor.auto_scan": False}))
+    policy_path = _write_policy(
+        tmp_path / "custom-policy.json", _valid_policy({"monitor.auto_scan": False})
+    )
     cfg = Config(tmp_path / "config.json", policy_path=policy_path)
     assert cfg.get("monitor.auto_scan") is False
     assert cfg.set("monitor.auto_scan", True) is False
@@ -334,9 +341,17 @@ def test_cli_validate_export_and_status_json(tmp_path, capsys):
     payload = json.loads(capsys.readouterr().out)
     assert code == 0 and payload["ok"] is True and tpl.is_file()
 
-    code = cli.handle([
-        "prog", "--policy-file", str(pol), "--data-dir", str(data_dir), "--policy-status", "--json",
-    ])
+    code = cli.handle(
+        [
+            "prog",
+            "--policy-file",
+            str(pol),
+            "--data-dir",
+            str(data_dir),
+            "--policy-status",
+            "--json",
+        ]
+    )
     payload = json.loads(capsys.readouterr().out)
     assert code == 0 and payload["active"] is True
     assert payload["effective"]["monitor.scan_interval_sec"] == 15
@@ -344,18 +359,33 @@ def test_cli_validate_export_and_status_json(tmp_path, capsys):
 
     bad = tmp_path / "bad.json"
     bad.write_text("{bad", encoding="utf-8")
-    code = cli.handle([
-        "prog", "--policy-file", str(bad), "--data-dir", str(data_dir), "--policy-status", "--json",
-    ])
+    code = cli.handle(
+        [
+            "prog",
+            "--policy-file",
+            str(bad),
+            "--data-dir",
+            str(data_dir),
+            "--policy-status",
+            "--json",
+        ]
+    )
     payload = json.loads(capsys.readouterr().out)
     assert code == 1 and payload["ok"] is False and "无效" in payload["error"]
 
 
 def test_cli_text_outputs_mention_policy(tmp_path, capsys):
     pol = _write_policy(tmp_path / "policy.json", _valid_policy())
-    code = cli.handle(["prog", "--policy-file", str(pol), "--data-dir", str(tmp_path / "d2"), "--policy-status"])
+    code = cli.handle(
+        ["prog", "--policy-file", str(pol), "--data-dir", str(tmp_path / "d2"), "--policy-status"]
+    )
     out = capsys.readouterr().out
-    assert code == 0 and "企业策略已生效" in out and "Acme" in out and "monitor.scan_interval_sec" in out
+    assert (
+        code == 0
+        and "企业策略已生效" in out
+        and "Acme" in out
+        and "monitor.scan_interval_sec" in out
+    )
 
     code = cli.handle(["prog", "--validate-policy", str(pol)])
     assert code == 0 and "校验通过" in capsys.readouterr().out
@@ -408,8 +438,13 @@ def test_admx_adml_xml_matches_registry_mapping():
         ids = {node.get("id") for node in adml_root.findall(".//a:string", NS)}
         assert refs.issubset(ids), f"{lang} 缺少字符串：{sorted(refs - ids)}"
         pres_ids = {node.get("id") for node in adml_root.findall(".//a:presentation", NS)}
-        assert {"ScanIntervalSecEdit", "AlertThresholdMbEdit", "AgentLimitMbEdit",
-                "SystemAlertThresholdPctEdit", "ScheduleTimesEdit"}.issubset(pres_ids)
+        assert {
+            "ScanIntervalSecEdit",
+            "AlertThresholdMbEdit",
+            "AgentLimitMbEdit",
+            "SystemAlertThresholdPctEdit",
+            "ScheduleTimesEdit",
+        }.issubset(pres_ids)
 
 
 def test_policy_example_and_deploy_scripts_exist_and_validate(tmp_path):
@@ -428,8 +463,17 @@ def test_policy_example_and_deploy_scripts_exist_and_validate(tmp_path):
     import subprocess
 
     result = subprocess.run(
-        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(deploy),
-         "-Validate", "-Source", str(example)],
+        [
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(deploy),
+            "-Validate",
+            "-Source",
+            str(example),
+        ],
         capture_output=True,
     )
     assert result.returncode == 0, result.stderr + result.stdout
@@ -447,7 +491,9 @@ def test_policy_example_and_deploy_scripts_exist_and_validate(tmp_path):
 def test_installer_policy_validation_and_deploy(tmp_path, monkeypatch):
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location("setup_app_under_test", ROOT / "installer" / "setup_app.py")
+    spec = importlib.util.spec_from_file_location(
+        "setup_app_under_test", ROOT / "installer" / "setup_app.py"
+    )
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -455,8 +501,11 @@ def test_installer_policy_validation_and_deploy(tmp_path, monkeypatch):
     valid = _write_policy(tmp_path / "policy.json", _valid_policy())
     assert module.validate_policy_source(valid)["schema"] == policy.POLICY_SCHEMA
 
-    for content in ("{bad", json.dumps({"schema": "x", "version": 1, "settings": {}}),
-                    json.dumps({"schema": policy.POLICY_SCHEMA, "version": 1, "settings": []})):
+    for content in (
+        "{bad",
+        json.dumps({"schema": "x", "version": 1, "settings": {}}),
+        json.dumps({"schema": policy.POLICY_SCHEMA, "version": 1, "settings": []}),
+    ):
         bad = tmp_path / "bad.json"
         bad.write_text(content, encoding="utf-8")
         with pytest.raises((OSError, ValueError)):

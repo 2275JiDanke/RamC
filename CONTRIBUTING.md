@@ -24,13 +24,19 @@ python -m pip install pytest pytest-qt ruff mypy types-psutil
 
 ## 提交前检查
 
+统一入口是 `tools/preflight.py`（详细说明见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)）：
+
 ```powershell
-python -m ruff check .
-python -m mypy app
-$env:QT_QPA_PLATFORM = 'offscreen'
-python -m pytest -q
-python tools\i18n_audit.py
+python tools\preflight.py --fast
 ```
+
+提交涉及界面、扫描、清理、存储或安装器的改动时，请运行完整门禁：
+
+```powershell
+python tools\preflight.py --full
+```
+
+`--fast` 会依次执行 Ruff check / format check、mypy（app / tools / installer）、i18n 审计、安全变体静态检查与无障碍审计；`--full` 还会运行全量 pytest、微基准（`tools/perf_regression.py`）与界面基准（`tools/perf_ui.py`）。发布前使用 `python tools\preflight.py --release`，其中包含发布清洁检查与干净快照 SBOM 校验。
 
 涉及界面文本时，请同时更新简体中文、繁體中文、English、日本語四种语言，并确保 `tools/i18n_audit.py` 输出 `issues: 0`。
 

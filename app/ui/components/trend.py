@@ -16,7 +16,7 @@ from typing import Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from ...core import i18n
 from ...core.format import fmt_mb, fmt_time
@@ -90,9 +90,9 @@ class TrendChart(QWidget):
         if key == "sys":
             return tk.mix(token.surface, token.border_strong, 0.85)
         if key == "other":
-            return tk.mix(token.surface, token.accent, 0.45)
+            return tk.mix(token.surface, token.spot, 0.45)
         value = self._colors.get(key) or ""
-        return value if value.startswith("#") and len(value) == 7 else token.accent
+        return value if value.startswith("#") and len(value) == 7 else token.spot
 
     def _runs(self) -> List[List[int]]:
         """把点按「连续采样」切成若干段：中间断档（程序没跑）就另起一段。"""
@@ -153,11 +153,15 @@ class TrendChart(QWidget):
         while value <= top + 1e-6 and guard < 12:
             guard += 1
             y = y_of(value)
-            painter.setPen(QPen(QColor(token.border), 1, Qt.SolidLine if value <= 0 else Qt.DashLine))
+            painter.setPen(
+                QPen(QColor(token.border), 1, Qt.SolidLine if value <= 0 else Qt.DashLine)
+            )
             painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
             painter.setPen(QColor(token.text_faint))
             label = "0" if value <= 0 else fmt_mb(value)
-            painter.drawText(QRectF(0, y - 7, _LEFT_PAD - 6, 14), Qt.AlignRight | Qt.AlignVCenter, label)
+            painter.drawText(
+                QRectF(0, y - 7, _LEFT_PAD - 6, 14), Qt.AlignRight | Qt.AlignVCenter, label
+            )
             value += step
 
         # 堆叠图层
@@ -195,7 +199,9 @@ class TrendChart(QWidget):
         painter.setPen(QColor(token.text_faint))
         xfmt = "%H:%M" if span <= 86400 else "%m-%d"
         painter.drawText(
-            QRectF(plot.left(), plot.bottom() + 2, 90, 14), Qt.AlignLeft, fmt_time(chart.start_ts, xfmt)
+            QRectF(plot.left(), plot.bottom() + 2, 90, 14),
+            Qt.AlignLeft,
+            fmt_time(chart.start_ts, xfmt),
         )
         painter.drawText(
             QRectF(plot.right() - 90, plot.bottom() + 2, 90, 14), Qt.AlignRight, "现在"
@@ -214,7 +220,9 @@ class TrendChart(QWidget):
             painter.setBrush(QColor(self.layer_color(key)))
             painter.drawRoundedRect(QRectF(x, legend_y + 4, 8, 8), 2, 2)
             painter.setPen(QColor(token.text_dim))
-            painter.drawText(QRectF(x + 12, legend_y, width + 4, 16), Qt.AlignLeft | Qt.AlignVCenter, name)
+            painter.drawText(
+                QRectF(x + 12, legend_y, width + 4, 16), Qt.AlignLeft | Qt.AlignVCenter, name
+            )
             x += width + 24
         painter.end()
 
@@ -228,18 +236,28 @@ class TrendCard(Card):
         super().__init__(parent, spacing=10)
         token = t()
 
-        head = QHBoxLayout()
-        head.setSpacing(token.sp(8))
+        title_row = QHBoxLayout()
+        title_row.setSpacing(token.sp(8))
         title = QLabel("内存趋势")
         title.setObjectName("CardTitle")
-        head.addWidget(title)
+        title.setWordWrap(True)
+        title_row.addWidget(title)
         self.chip_state = chip("积累中", "dim")
-        head.addWidget(self.chip_state)
-        head.addStretch(1)
+        title_row.addWidget(self.chip_state)
+        title_row.addStretch(1)
         self.range_switch = Segmented([spec.label for spec in RANGES], 1)
         self.range_switch.changed.connect(self.rangeChanged)
-        head.addWidget(self.range_switch)
-        self.body.addLayout(head)
+        if token.font_scale >= 1.3:
+            head_v = QVBoxLayout()
+            head_v.setSpacing(token.sp(8))
+            head_v.addLayout(title_row)
+            head_v.addWidget(self.range_switch, 0, Qt.AlignLeft)
+            self.body.addLayout(head_v)
+        else:
+            title_row.addWidget(self.range_switch)
+            head_h = QHBoxLayout()
+            head_h.addLayout(title_row)
+            self.body.addLayout(head_h)
 
         self.chart = TrendChart()
         self.body.addWidget(self.chart)
@@ -263,9 +281,7 @@ class TrendCard(Card):
 
     def _set_chip(self, text: str, level: str) -> None:
         self.chip_state.setText(i18n.translate_text(text))
-        self.chip_state.setObjectName(
-            {"accent": "Chip", "warn": "ChipWarn"}.get(level, "ChipDim")
-        )
+        self.chip_state.setObjectName({"accent": "Chip", "warn": "ChipWarn"}.get(level, "ChipDim"))
         style = self.chip_state.style()
         if style is not None:
             style.unpolish(self.chip_state)

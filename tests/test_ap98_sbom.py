@@ -37,9 +37,7 @@ def _fake_dist(root: Path) -> Path:
 
 def _binary_components(sbom: dict) -> list[dict]:
     return [
-        item
-        for item in sbom["components"]
-        if item["purl"].startswith("pkg:generic/ramc-binary/")
+        item for item in sbom["components"] if item["purl"].startswith("pkg:generic/ramc-binary/")
     ]
 
 
@@ -143,8 +141,7 @@ def test_deterministic_output_and_no_network(tmp_path: Path, monkeypatch) -> Non
     monkeypatch.setattr(socket, "create_connection", _blocked)
     monkeypatch.setattr(socket, "getaddrinfo", _blocked)
     assert (
-        release_sbom.main(["--out-dir", str(out), "--dist", str(dist), "--version", "0.68.0"])
-        == 0
+        release_sbom.main(["--out-dir", str(out), "--dist", str(dist), "--version", "0.68.0"]) == 0
     )
     assert calls["count"] == 0
     assert (out / "SBOM.json").is_file()

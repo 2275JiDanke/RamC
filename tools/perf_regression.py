@@ -73,7 +73,9 @@ def collect_metrics() -> dict[str, float]:
     metrics = {
         "build_stylesheet_ms": measure_median_ms(lambda: build_stylesheet(token), rounds=9),
         "tokens_build_ms": measure_median_ms(lambda: tk.Tokens(stub), rounds=9),
-        "config_save_ms": measure_median_ms(lambda: config_store.save(tmpdir / "save.json", data), rounds=9),
+        "config_save_ms": measure_median_ms(
+            lambda: config_store.save(tmpdir / "save.json", data), rounds=9
+        ),
     }
     # 让静态分析知道 cfg 用到了真实 Config 构造，避免被误判为死代码
     assert cfg is not None

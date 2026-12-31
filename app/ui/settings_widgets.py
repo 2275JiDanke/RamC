@@ -80,10 +80,7 @@ class RuleTable(QTableWidget):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 - Qt 命名
         """Ctrl+↑/↓ 移动当前行，给不方便拖动的用户一条等价路径。"""
-        if (
-            event.modifiers() & Qt.ControlModifier
-            and event.key() in (Qt.Key_Up, Qt.Key_Down)
-        ):
+        if event.modifiers() & Qt.ControlModifier and event.key() in (Qt.Key_Up, Qt.Key_Down):
             row = self.currentRow()
             if row < 0:
                 event.ignore()
@@ -161,14 +158,14 @@ class RulePillDelegate(QStyledItemDelegate):
             pill_h,
         )
         if strong:
-            bg = QColor(token.accent_soft)
+            bg = QColor(token.spot_soft)
             if selected:
-                bg = QColor(tk.mix(token.accent_soft, token.accent, 0.10))
+                bg = QColor(tk.mix(token.spot_soft, token.spot, 0.10))
             fg = QColor(token.text)
         else:
             bg = QColor(token.surface_alt)
             if selected:
-                bg = QColor(tk.mix(token.surface_alt, token.accent_soft, 0.55))
+                bg = QColor(tk.mix(token.surface_alt, token.spot_soft, 0.55))
             fg = QColor(token.text_dim)
         painter.setPen(Qt.NoPen)
         painter.setBrush(bg)

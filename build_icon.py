@@ -1,4 +1,5 @@
 """生成多尺寸 ICO 图标，供 PyInstaller 打包使用。"""
+
 from app.resources.icons import create_icon_image
 from app.ui.tokens import ACCENT_PRESETS
 

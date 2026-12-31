@@ -159,9 +159,7 @@ def test_report_dialog_new_ui_sections(main_window, qtbot):
     assert dialog.findChild(DailyBars) is not None
     assert dialog.tree.objectName() == "ReportTree"
     # 概览主卡使用 hero 玻璃卡
-    hero_cards = [
-        card for card in dialog.findChildren(GlassCard) if card._tone == "hero"
-    ]
+    hero_cards = [card for card in dialog.findChildren(GlassCard) if card._tone == "hero"]
     assert hero_cards
     assert dialog.btn_close.objectName() == "ConsoleSecondary"
 

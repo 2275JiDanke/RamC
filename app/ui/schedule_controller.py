@@ -37,7 +37,7 @@ TICK_MS = 30_000
 
 
 class ScheduleController(QObject):
-    due = Signal(str)          # 参数为触发条件："time" / "idle"
+    due = Signal(str)  # 参数为触发条件："time" / "idle"
 
     def __init__(
         self,

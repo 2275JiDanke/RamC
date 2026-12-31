@@ -6,11 +6,6 @@
 from __future__ import annotations
 
 APP_NAME = "RamC"
-APP_VERSION = "beta0.0.1"
+APP_VERSION = "beta0.1.0"
 # 配置结构版本：仅在配置结构或语义发生变化时递增
-CONFIG_VERSION = 11
-
-
-
-
-
+CONFIG_VERSION = 14

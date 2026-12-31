@@ -15,7 +15,10 @@ from .config import APP_NAME, APP_VERSION
 def _normalize_cli_file(raw: Any, label: str) -> Tuple[Optional[Path], str]:
     text = winpath.normalize_local_file_path(str(raw)) if raw is not None else ""
     if not text:
-        return None, f"{label}必须是本地绝对路径的普通文件（拒绝 UNC、设备路径、相对路径、ADS 与重解析点）：{raw}"
+        return (
+            None,
+            f"{label}必须是本地绝对路径的普通文件（拒绝 UNC、设备路径、相对路径、ADS 与重解析点）：{raw}",
+        )
     target = Path(text)
     if not winpath.is_plain_regular_file(target):
         return None, f"{label}不存在、不是普通文件或路径包含重解析点：{target}"
@@ -25,7 +28,10 @@ def _normalize_cli_file(raw: Any, label: str) -> Tuple[Optional[Path], str]:
 def _normalize_cli_exe(raw: Any, label: str = "目标程序") -> Tuple[Optional[Path], str]:
     text = winpath.normalize_local_exe_path(str(raw)) if raw is not None else ""
     if not text:
-        return None, f"{label}必须是本地绝对路径的 .exe（拒绝 UNC、设备路径、相对路径、ADS 与重解析点）：{raw}"
+        return (
+            None,
+            f"{label}必须是本地绝对路径的 .exe（拒绝 UNC、设备路径、相对路径、ADS 与重解析点）：{raw}",
+        )
     target = Path(text)
     if not winpath.is_plain_regular_file(target):
         return None, f"{label}不存在、不是普通文件或路径包含重解析点：{target}"
@@ -74,7 +80,9 @@ def _print_preview(preview: upd.UpdatePreview, check: Optional[upd.AssetCheck] =
     if preview.signer_key_id:
         _out(f"公钥指纹：{preview.signer_key_id}")
     for item in preview.assets:
-        _out(f"  - {item['name']}  {item['size']} B  sha256={item['sha256'][:16]}…  [{item['kind']}]")
+        _out(
+            f"  - {item['name']}  {item['size']} B  sha256={item['sha256'][:16]}…  [{item['kind']}]"
+        )
     if check is not None:
         if check.ok:
             _out(f"资产校验通过：{check.name}（{check.size} B，SHA-256 一致）")
@@ -218,22 +226,26 @@ def run_stage_update(manifest: str, asset: str, target: str, json_out: bool = Fa
         detail=str(staged.stage_dir),
     )
     if json_out:
-        _emit_json({
-            "app": APP_NAME,
-            "ok": True,
-            "command": "stage_update",
-            "version": staged.version,
-            "stage_dir": staged.stage_dir,
-            "script": staged.script_path,
-            "target": staged.target,
-            "backup_dir": staged.backup_dir,
-            "log_file": staged.log_file,
-        })
+        _emit_json(
+            {
+                "app": APP_NAME,
+                "ok": True,
+                "command": "stage_update",
+                "version": staged.version,
+                "stage_dir": staged.stage_dir,
+                "script": staged.script_path,
+                "target": staged.target,
+                "backup_dir": staged.backup_dir,
+                "log_file": staged.log_file,
+            }
+        )
     else:
         _out(f"已暂存 v{staged.version}：{staged.stage_dir}")
         _out(f"更新脚本：{staged.script_path}")
         _out(f"备份目录：{staged.backup_dir}")
-        _out("尚未替换任何文件；确认无误后可用 --apply-update 应用，失败时用 --rollback-update 回滚")
+        _out(
+            "尚未替换任何文件；确认无误后可用 --apply-update 应用，失败时用 --rollback-update 回滚"
+        )
     return 0
 
 
@@ -310,7 +322,9 @@ def run_apply_update(
         trigger="cli",
         detail=str(staged.stage_dir),
     )
-    pid, error = upd.launch_apply(staged, wait_pid=os.getpid(), restart_args="--recover" if restart else "")
+    pid, error = upd.launch_apply(
+        staged, wait_pid=os.getpid(), restart_args="--recover" if restart else ""
+    )
     if pid is None:
         update_audit.record_update_event(
             "apply",
@@ -322,7 +336,9 @@ def run_apply_update(
             detail=error or "unknown",
         )
         if json_out:
-            _emit_json({"app": APP_NAME, "ok": False, "error": error, "stage_dir": staged.stage_dir})
+            _emit_json(
+                {"app": APP_NAME, "ok": False, "error": error, "stage_dir": staged.stage_dir}
+            )
         else:
             _out(f"启动更新脚本失败：{error}")
             _out(f"已暂存的文件仍在：{staged.stage_dir}")
@@ -337,17 +353,19 @@ def run_apply_update(
         pid=pid,
     )
     if json_out:
-        _emit_json({
-            "app": APP_NAME,
-            "ok": True,
-            "command": "apply_update",
-            "version": staged.version,
-            "stage_dir": staged.stage_dir,
-            "helper_pid": pid,
-            "target": staged.target,
-            "backup_dir": staged.backup_dir,
-            "message": "更新脚本已启动；当前进程退出后替换目标并保留备份",
-        })
+        _emit_json(
+            {
+                "app": APP_NAME,
+                "ok": True,
+                "command": "apply_update",
+                "version": staged.version,
+                "stage_dir": staged.stage_dir,
+                "helper_pid": pid,
+                "target": staged.target,
+                "backup_dir": staged.backup_dir,
+                "message": "更新脚本已启动；当前进程退出后替换目标并保留备份",
+            }
+        )
     else:
         _out(f"已启动更新脚本（PID {pid}）：当前进程退出后替换 {staged.target}")
         _out(f"备份与日志：{staged.backup_dir}")
@@ -355,9 +373,7 @@ def run_apply_update(
     return 0
 
 
-def run_rollback_update(
-    backup: str = "", target: str = "", json_out: bool = False
-) -> int:
+def run_rollback_update(backup: str = "", target: str = "", json_out: bool = False) -> int:
     target_path, target_error = _resolve_target({"target_exe": target} if target else {})
     if target_path is None:
         if json_out:
@@ -397,21 +413,21 @@ def run_rollback_update(
         trigger="cli",
     )
     if json_out:
-        _emit_json({
-            "app": APP_NAME,
-            "ok": True,
-            "command": "rollback_update",
-            "target": str(target_path),
-            "backup_used": str(used),
-        })
+        _emit_json(
+            {
+                "app": APP_NAME,
+                "ok": True,
+                "command": "rollback_update",
+                "target": str(target_path),
+                "backup_used": str(used),
+            }
+        )
     else:
         _out(f"已回滚：{used} → {target_path}")
     return 0
 
 
-def run_check_update(
-    feed: str = "", channel: str = "stable", json_out: bool = False
-) -> int:
+def run_check_update(feed: str = "", channel: str = "stable", json_out: bool = False) -> int:
     """AP95：只读检查本地更新源，按通道筛选并验证签名 / 资产；不安装。"""
     from . import update_channel
 
@@ -486,14 +502,16 @@ def run_trust_update_key(key_path: str, json_out: bool = False) -> int:
             _out(f"信任公钥失败：{error}")
         return 1
     if json_out:
-        _emit_json({
-            "app": APP_NAME,
-            "ok": True,
-            "command": "trust_update_key",
-            "key_id": key_id,
-            "label": key.get("label") or "",
-            "trust_file": str(upd.trusted_keys_path()),
-        })
+        _emit_json(
+            {
+                "app": APP_NAME,
+                "ok": True,
+                "command": "trust_update_key",
+                "key_id": key_id,
+                "label": key.get("label") or "",
+                "trust_file": str(upd.trusted_keys_path()),
+            }
+        )
     else:
         _out(f"已信任更新公钥：{key_id}")
         _out(f"信任表：{upd.trusted_keys_path()}")

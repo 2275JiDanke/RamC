@@ -108,7 +108,9 @@ def test_stage_writes_meta_and_loader_roundtrip(
     assert upd.load_staged_update(other, updates_dir) is None
 
 
-def test_stage_rejects_updates_root_reparse(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_stage_rejects_updates_root_reparse(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     case = _make_case(tmp_path)
     outside = tmp_path / "outside"
     outside.mkdir()
@@ -369,9 +371,7 @@ def test_settings_stage_cancel_no_write_then_confirm(
     assert case["target"].read_bytes() == b"OLD-EXE"
     assert warnings == [] and info == []
 
-    monkeypatch.setattr(
-        page, "_confirm_update_action", lambda t, b: calls.append((t, b)) or True
-    )
+    monkeypatch.setattr(page, "_confirm_update_action", lambda t, b: calls.append((t, b)) or True)
     page.btn_update_stage.click()
     assert (tmp_path / "updates" / "pending-9.9.9" / "stage_meta.json").is_file()
     assert case["target"].read_bytes() == b"OLD-EXE"

@@ -133,7 +133,7 @@ class TickerLabel(QLabel):
     @classmethod
     def _suffix(cls, text: str) -> str:
         match = cls._NUM.search(text)
-        return text[match.end():] if match else ""
+        return text[match.end() :] if match else ""
 
     @classmethod
     def _decimals(cls, text: str) -> int:
@@ -182,12 +182,18 @@ class GlassCard(Card):
             self.update()
         super().leaveEvent(event)
 
+    def clear_hover(self) -> None:
+        """窗口失焦/弹窗抢占/隐藏时强制落掉悬停描边（hover_guard 调用）。"""
+        if self._hover:
+            self._hover = 0.0
+            self.update()
+
     def apply_theme(self) -> None:
         super().apply_theme()
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        """Aui clean 卡片：纯白表面 + 发丝边 + 悬停细线加深，不画彩色光晕/点阵。"""
+        """简约风纯色表面 + 发丝边；经典微光保留浅渐变与柔光。"""
         token = t()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
@@ -195,6 +201,22 @@ class GlassCard(Card):
         radius = float(token.radius("md"))
         path = QPainterPath()
         path.addRoundedRect(rect, radius, radius)
+        if token.flat:
+            # 简约风：主视觉卡片带极淡主色底与主色描边，普通卡片保持干净纯白/深色面。
+            if self._tone == "hero":
+                fill = tk.mix(token.surface, token.spot, 0.03 if not token.is_dark else 0.07)
+                base_border = tk.mix(token.border, token.spot, 0.30)
+            else:
+                fill = token.surface
+                base_border = token.border
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(fill))
+            painter.drawPath(path)
+            border = QColor(tk.mix(base_border, token.spot, 0.42 * self._hover))
+            painter.setPen(QPen(border, 1.0))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawPath(path)
+            return
 
         # 浅色：纯白 → 极浅暖灰的微妙纵向渐变；深色：炭黑 → 稍亮的炭灰
         top = QColor(token.surface)
@@ -247,13 +269,15 @@ class LivePill(QWidget):
     """带呼吸状态点的胶囊：实时监控 / 已暂停 / 内存告警。"""
 
     TONES = {
-        "live": ("accent", 0.07),
+        "live": ("spot", 0.16),
         "paused": ("text_faint", 0.0),
-        "warn": ("warning", 0.10),
-        "danger": ("danger", 0.10),
+        "warn": ("warning", 0.14),
+        "danger": ("danger", 0.14),
     }
 
-    def __init__(self, text: str = "", tone: str = "live", parent: Optional[QWidget] = None) -> None:
+    def __init__(
+        self, text: str = "", tone: str = "live", parent: Optional[QWidget] = None
+    ) -> None:
         super().__init__(parent)
         self._source_text = text
         self._text = i18n.translate_text(text) if text else ""
@@ -277,9 +301,7 @@ class LivePill(QWidget):
             self.update()
 
     def retranslate(self) -> None:
-        translated = (
-            i18n.translate_text(self._source_text) if self._source_text else ""
-        )
+        translated = i18n.translate_text(self._source_text) if self._source_text else ""
         if translated != self._text:
             self._text = translated
             self._relayout()
@@ -334,6 +356,7 @@ class LivePill(QWidget):
         radius = rect.height() / 2
         color_key, soft_ratio = self.TONES[self._tone]
         color_hex = {
+            "spot": token.spot,
             "accent": token.accent,
             "text_faint": token.text_faint,
             "warning": token.warning,
@@ -359,14 +382,18 @@ class LivePill(QWidget):
             halo.setAlpha(int(58 * (1.0 - self._phase)))
             painter.setPen(Qt.NoPen)
             painter.setBrush(halo)
-            painter.drawEllipse(QPointF(cx, cy), base_r + 4.0 * self._phase, base_r + 4.0 * self._phase)
+            painter.drawEllipse(
+                QPointF(cx, cy), base_r + 4.0 * self._phase, base_r + 4.0 * self._phase
+            )
         painter.setPen(Qt.NoPen)
         painter.setBrush(dot_color)
         painter.drawEllipse(QPointF(cx, cy), base_r, base_r)
 
         text_color = {
-            "live": token.text, "paused": token.text_dim,
-            "warn": token.warning, "danger": token.danger,
+            "live": token.spot_text,
+            "paused": token.text_dim,
+            "warn": token.warning,
+            "danger": token.danger,
         }[self._tone]
         painter.setPen(QColor(text_color))
         painter.setFont(token.font(11, 600))
@@ -387,7 +414,9 @@ class IconTile(QWidget):
 
     def _build_pixmap(self) -> None:
         token = t()
-        self._pixmap = vector.icon_pixmap(self._icon, token.on_accent, max(18, token.sp(22)), stroke=2.0)
+        self._pixmap = vector.icon_pixmap(
+            self._icon, token.on_accent, max(18, token.sp(22)), stroke=2.0
+        )
 
     def apply_theme(self) -> None:
         token = t()
@@ -401,6 +430,16 @@ class IconTile(QWidget):
         painter.setRenderHint(QPainter.Antialiasing, True)
         rect = QRectF(self.rect()).adjusted(0, 0, -1, -1)
         radius = token.radius("sm") + 4
+        if token.flat:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(token.accent))
+            painter.drawRoundedRect(rect, radius, radius)
+            if self._pixmap is not None:
+                size = token.sp(22)
+                painter.drawPixmap(
+                    int((self.width() - size) / 2), int((self.height() - size) / 2), self._pixmap
+                )
+            return
         grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
         grad.setColorAt(0.0, QColor(token.accent_hover))
         grad.setColorAt(1.0, QColor(token.accent))
@@ -410,8 +449,10 @@ class IconTile(QWidget):
         # 顶部一条极淡高光，像按下去的墨色印章
         painter.setPen(QPen(QColor(255, 255, 255, 46 if token.is_dark else 28), 1.0))
         painter.setBrush(Qt.NoBrush)
-        painter.drawLine(QPointF(rect.left() + radius, rect.top() + 1.5),
-                         QPointF(rect.right() - radius, rect.top() + 1.5))
+        painter.drawLine(
+            QPointF(rect.left() + radius, rect.top() + 1.5),
+            QPointF(rect.right() - radius, rect.top() + 1.5),
+        )
         if self._pixmap is not None:
             size = token.sp(22)
             x = (self.width() - size) / 2
@@ -437,12 +478,19 @@ class ConsoleHeader(QWidget):
     ) -> None:
         super().__init__(parent)
         token = t()
-        row = QHBoxLayout(self)
+        # Phase U：标题区改为上下两段，避免 160% 字号或长文案时右侧动作簇
+        # 把标题/副标题挤成一条竖缝。动作簇没有按钮时整体隐藏，不再留白条。
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(token.sp(10))
+        self._outer_layout = outer
+
+        row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(token.sp(14))
 
         self.icon_tile = IconTile(icon_name)
-        row.addWidget(self.icon_tile, 0, Qt.AlignVCenter)
+        row.addWidget(self.icon_tile, 0, Qt.AlignTop)
 
         column = QVBoxLayout()
         column.setSpacing(token.sp(4))
@@ -451,11 +499,12 @@ class ConsoleHeader(QWidget):
         self.title = QLabel(title)
         self.title.setTextFormat(Qt.PlainText)
         self.title.setObjectName("ConsoleTitle")
-        title_row.addWidget(self.title)
+        self.title.setWordWrap(True)
+        title_row.addWidget(self.title, 0, Qt.AlignVCenter)
         self.status_pill = LivePill(status_text or "", status_tone)
         if not status_text:
             self.status_pill.setVisible(False)
-        title_row.addWidget(self.status_pill)
+        title_row.addWidget(self.status_pill, 0, Qt.AlignVCenter)
         title_row.addStretch(1)
         column.addLayout(title_row)
 
@@ -463,9 +512,15 @@ class ConsoleHeader(QWidget):
         self.subtitle.setTextFormat(Qt.PlainText)
         self.subtitle.setObjectName("ConsoleSub")
         self.subtitle.setWordWrap(True)
+        self.subtitle.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         column.addWidget(self.subtitle)
         row.addLayout(column, 1)
+        outer.addLayout(row)
 
+        self._action_row = QHBoxLayout()
+        self._action_row.setContentsMargins(0, 0, 0, 0)
+        self._action_row.setSpacing(0)
+        self._action_row.addStretch(1)
         self.action_cluster = QFrame()
         self.action_cluster.setObjectName("GlassToolbar")
         cluster = QHBoxLayout(self.action_cluster)
@@ -473,11 +528,14 @@ class ConsoleHeader(QWidget):
         cluster.setContentsMargins(token.sp(8), token.sp(4), token.sp(8), token.sp(4))
         cluster.setSpacing(token.sp(6))
         self.action_cluster.setMinimumHeight(token.sp(42))
-        row.addWidget(self.action_cluster, 0, Qt.AlignVCenter)
+        self.action_cluster.setVisible(False)
+        self._action_row.addWidget(self.action_cluster, 0, Qt.AlignRight | Qt.AlignVCenter)
+        outer.addLayout(self._action_row)
         self._actions_started = False
 
     def add_action(self, widget: QWidget) -> QWidget:
         self._cluster_layout.addWidget(widget)
+        self.action_cluster.setVisible(True)
         return widget
 
     def set_subtitle(self, text: str) -> None:
@@ -485,10 +543,9 @@ class ConsoleHeader(QWidget):
 
     def apply_theme(self) -> None:
         token = t()
-        layout_of(self).setSpacing(token.sp(14))
-        self._cluster_layout.setContentsMargins(
-            token.sp(8), token.sp(4), token.sp(8), token.sp(4)
-        )
+        layout_of(self).setSpacing(token.sp(10))
+        self._outer_layout.setSpacing(token.sp(10))
+        self._cluster_layout.setContentsMargins(token.sp(8), token.sp(4), token.sp(8), token.sp(4))
         self._cluster_layout.setSpacing(token.sp(6))
         self.action_cluster.setMinimumHeight(token.sp(42))
         self.icon_tile.apply_theme()
@@ -525,7 +582,9 @@ class ConsoleBackdrop(QWidget):
 
         # 顶部偏右一片很淡的自然光（浅色为白，深色为极淡白雾）
         glow = QRadialGradient(QPointF(w * 0.78, 0.0), max(w * 0.55, 360.0))
-        glow.setColorAt(0.0, QColor(glow_color.red(), glow_color.green(), glow_color.blue(), glow_alpha))
+        glow.setColorAt(
+            0.0, QColor(glow_color.red(), glow_color.green(), glow_color.blue(), glow_alpha)
+        )
         glow.setColorAt(1.0, QColor(glow_color.red(), glow_color.green(), glow_color.blue(), 0))
         painter.fillRect(self.rect(), glow)
 
@@ -543,14 +602,27 @@ class ConsoleBackdrop(QWidget):
                 painter.drawEllipse(QPointF(x, y), 1.0, 1.0)
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        """将渐变与点阵缓存成位图：滚动/悬停重绘时只做一次贴图。"""
+        """简约风直接铺纯色，不缓存整页位图（省下数 MB 到十余 MB 显存/内存）。"""
         token = t()
+        if token.flat:
+            if self._cache_pixmap is not None:
+                self._cache_pixmap = None
+                self._cache_key = ()
+            painter = QPainter(self)
+            painter.fillRect(self.rect(), QColor(token.bg))
+            return
         w, h = self.width(), self.height()
         if w <= 1 or h <= 1:
             return
         key = (
-            w, h, round(self.devicePixelRatioF(), 2),
-            token.mode, token.is_dark, token.surface, token.text, token.sp(28),
+            w,
+            h,
+            round(self.devicePixelRatioF(), 2),
+            token.mode,
+            token.is_dark,
+            token.surface,
+            token.text,
+            token.sp(28),
         )
         if self._cache_pixmap is None or key != self._cache_key:
             dpr = max(1.0, self.devicePixelRatioF())

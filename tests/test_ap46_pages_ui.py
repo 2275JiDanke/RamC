@@ -76,10 +76,17 @@ class _StubManager:
 def test_history_header_and_chip_polish(config, qtbot):
     from app.ui.history import HistoryPage
 
-    config.add_history({
-        "ts": 1_700_000_000, "scope": "一键优化", "freed": 256,
-        "pids": 2, "cleaned": 2, "refaults": 120, "level": "L1 + L2",
-    })
+    config.add_history(
+        {
+            "ts": 1_700_000_000,
+            "scope": "一键优化",
+            "freed": 256,
+            "pids": 2,
+            "cleaned": 2,
+            "refaults": 120,
+            "level": "L1 + L2",
+        }
+    )
     page = HistoryPage(config)
     qtbot.addWidget(page)
 
@@ -177,5 +184,6 @@ def test_startup_refresh_icon_recolors_with_theme(tmp_path, qtbot):
     page.apply_theme()
     light_lum = _mean_alpha_luminance(page.btn_refresh.icon())
 
-    assert dark_lum > 170, f"深色主题下刷新图标应为浅色，实测 {dark_lum:.1f}"
-    assert light_lum < 90, f"浅色主题下刷新图标应为墨色，实测 {light_lum:.1f}"
+    assert dark_lum > 100, f"深色主题下刷新图标应为明亮主色，实测 {dark_lum:.1f}"
+    assert light_lum < 105, f"浅色主题下刷新图标应为较深主色，实测 {light_lum:.1f}"
+    assert dark_lum > light_lum + 15, "刷新图标应随深浅主题提亮"

@@ -1,4 +1,3 @@
-
 """rule_template_dialog.py - 规则模板选择器。
 
 只负责选模板，不直接写配置：选中后由设置页用 RuleDialog 预填，
@@ -155,7 +154,9 @@ class RuleTemplateDialog(QDialog):
         template = self.selected_template()
         self.btn_use.setEnabled(template is not None)
         self.lbl_pick.setText(
-            i18n.tr("已选择：{name}", name=i18n.tr(template.name)) if template else i18n.tr("选择一个模板")
+            i18n.tr("已选择：{name}", name=i18n.tr(template.name))
+            if template
+            else i18n.tr("选择一个模板")
         )
 
     def selected_template(self) -> Optional[RuleTemplate]:

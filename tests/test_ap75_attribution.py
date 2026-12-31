@@ -52,11 +52,16 @@ def test_event_store_roundtrip_filter_and_limits(tmp_path):
         assert store.add_event(T0 + 20, EVENT_SCENE_SWITCH, "", "meeting", "none")
         assert store.add_event(T0 + 30, EVENT_PROCESS_NEW, "b", "b.exe", "PID 2", 5)
         assert store.add_event(T0 + 40, "", "ignored") is False
-        assert store.add_events([
-            EventRecord(T0 + 50, EVENT_CLEANUP, "a", "一键优化", "", 200.0),
-            EventRecord(T0 + 60, EVENT_SETTLE, "a", "", "100 MB", 25.5),
-            "not-an-event",  # type: ignore[list-item]
-        ]) == 2
+        assert (
+            store.add_events(
+                [
+                    EventRecord(T0 + 50, EVENT_CLEANUP, "a", "一键优化", "", 200.0),
+                    EventRecord(T0 + 60, EVENT_SETTLE, "a", "", "100 MB", 25.5),
+                    "not-an-event",  # type: ignore[list-item]
+                ]
+            )
+            == 2
+        )
         all_rows = store.events(T0, T0 + 100)
         assert [e.ts for e in all_rows] == [T0 + 10, T0 + 20, T0 + 30, T0 + 50, T0 + 60]
         assert all_rows[0].value == 120.46
@@ -64,7 +69,10 @@ def test_event_store_roundtrip_filter_and_limits(tmp_path):
         assert {e.kind for e in only_a} == {EVENT_PROCESS_NEW, EVENT_CLEANUP, EVENT_SETTLE}
         agent_rows = store.events_for_agent("a", T0, T0 + 100)
         assert {e.kind for e in agent_rows} == {
-            EVENT_PROCESS_NEW, EVENT_SCENE_SWITCH, EVENT_CLEANUP, EVENT_SETTLE,
+            EVENT_PROCESS_NEW,
+            EVENT_SCENE_SWITCH,
+            EVENT_CLEANUP,
+            EVENT_SETTLE,
         }
         assert all(e.rule_id != "b" for e in agent_rows)
         # 时间窗与 limit：取最新的一批，但仍按升序返回
@@ -85,7 +93,10 @@ def test_event_prune_clear_and_agent_timeline_queries(tmp_path):
         for i in range(4):
             ts = T0 + i * 60
             store.write_bucket(
-                ts, 1000, 5000, 20,
+                ts,
+                1000,
+                5000,
+                20,
                 [("a", "Agent A", 100 + i * 10, 200 + i * 10), ("b", "Agent B", 50, 60)],
             )
         store.add_event(T0 - 8 * 86400, EVENT_PROCESS_NEW, "a", "old.exe")
@@ -347,7 +358,7 @@ def test_dashboard_refresh_attribution_uses_store(main_window):
         store.clear()
         dashboard.refresh_attribution()
         assert card.report() is None
-        assert "还没有 Agent 采样" in card.lbl_summary.text()
+        assert "还没有受管应用采样" in card.lbl_summary.text()
     finally:
         store.clear()
 
@@ -385,9 +396,9 @@ def test_main_window_records_scan_llm_cleanup_settle_and_scene_events(main_windo
     assert store.stats().event_rows == 0
 
     # 新 PID 进入已运行的 Agent → process_new
-    window.statuses = [_agent_status(
-        "cursor", "Cursor", [(100, "cursor.exe", 100), (101, "node.exe", 240)]
-    )]
+    window.statuses = [
+        _agent_status("cursor", "Cursor", [(100, "cursor.exe", 100), (101, "node.exe", 240)])
+    ]
     assert window._record_scan_attribution_events() is True
     rows = store.events(time.time() - 60)
     assert len(rows) == 1
@@ -405,10 +416,16 @@ def test_main_window_records_scan_llm_cleanup_settle_and_scene_events(main_windo
     # 本地模型：首次只建基线，之后出现 / 消失 → llm_load / llm_unload
     def snap(model_ids):
         provider = llm_core.ProviderState(
-            provider="ollama", name="Ollama", enabled=True, reachable=True,
+            provider="ollama",
+            name="Ollama",
+            enabled=True,
+            reachable=True,
             models=[
                 llm_core.LoadedModel(
-                    provider="ollama", model_id=mid, display_name=f"model-{mid}", size_bytes=1024 * 1024
+                    provider="ollama",
+                    model_id=mid,
+                    display_name=f"model-{mid}",
+                    size_bytes=1024 * 1024,
                 )
                 for mid in model_ids
             ],
@@ -418,7 +435,9 @@ def test_main_window_records_scan_llm_cleanup_settle_and_scene_events(main_windo
     assert window._record_llm_attribution_events(snap(["m1"])) is False
     assert window._record_llm_attribution_events(snap(["m1", "m2"])) is True
     assert window._record_llm_attribution_events(snap([])) is True
-    llm_rows = [e for e in store.events(time.time() - 60) if e.kind in (EVENT_LLM_LOAD, EVENT_LLM_UNLOAD)]
+    llm_rows = [
+        e for e in store.events(time.time() - 60) if e.kind in (EVENT_LLM_LOAD, EVENT_LLM_UNLOAD)
+    ]
     assert [(e.kind, e.label) for e in llm_rows] == [
         (EVENT_LLM_LOAD, "model-m2"),
         (EVENT_LLM_UNLOAD, "model-m1"),
@@ -429,18 +448,26 @@ def test_main_window_records_scan_llm_cleanup_settle_and_scene_events(main_windo
     # 清理与 60 秒回读
     assert window._record_cleanup_attribution_events(
         [{"id": "cursor", "name": "Cursor", "mb": 320.5}, {"id": "pid:9", "mb": 5}],
-        "一键优化", time.time(),
+        "一键优化",
+        time.time(),
     )
     result = measure(
-        time.time(), {"cursor": 600.0}, {"cursor": 280.0},
-        {"cursor": "Cursor"}, freed_mb=320.0,
+        time.time(),
+        {"cursor": 600.0},
+        {"cursor": 280.0},
+        {"cursor": "Cursor"},
+        freed_mb=320.0,
     )
     assert window._record_settle_attribution_events(result, time.time())
     rows = store.events(time.time() - 70)
     cleanup = [e for e in rows if e.kind == EVENT_CLEANUP]
     settle = [e for e in rows if e.kind == EVENT_SETTLE]
     assert cleanup and cleanup[0].rule_id == "cursor" and cleanup[0].value == 320.5
-    assert settle and settle[0].rule_id == "cursor" and settle[0].value == pytest.approx(53.33, abs=0.1)
+    assert (
+        settle
+        and settle[0].rule_id == "cursor"
+        and settle[0].value == pytest.approx(53.33, abs=0.1)
+    )
 
     # 场景切换：全局事件（rule_id 为空）
     window._presence_now = Presence()
@@ -454,7 +481,10 @@ def test_main_window_records_scan_llm_cleanup_settle_and_scene_events(main_windo
     window.config.set("monitor.trend_enabled", False, autosave=False)
     before = store.stats().event_rows
     assert window._record_scan_attribution_events() is False
-    assert window._record_cleanup_attribution_events(
-        [{"id": "cursor", "mb": 10}], "一键优化", time.time()
-    ) is False
+    assert (
+        window._record_cleanup_attribution_events(
+            [{"id": "cursor", "mb": 10}], "一键优化", time.time()
+        )
+        is False
+    )
     assert store.stats().event_rows == before

@@ -85,7 +85,9 @@ def test_load_pack_valid_dedup_and_unsigned_warning(tmp_path):
     assert len(preview.fresh) == 1 and preview.skipped == 0
     assert any("未签名" in item for item in preview.warnings)
 
-    existing = [{"id": "x", "process_names": ["pack-agent.exe"], "cmdline_keywords": ["--pack-test"]}]
+    existing = [
+        {"id": "x", "process_names": ["pack-agent.exe"], "cmdline_keywords": ["--pack-test"]}
+    ]
     duplicate = rp.load_pack(path, existing)
     assert duplicate.ok and not duplicate.fresh and duplicate.skipped == 1
     assert not duplicate.can_import
@@ -322,7 +324,9 @@ def test_main_window_rule_pack_url_preview_only(main_window, tmp_path, monkeypat
     assert any(r.get("id") for r in main_window.config.rules)
 
 
-def test_settings_import_rule_pack_confirm_adds_and_cancel_keeps(main_window, tmp_path, monkeypatch):
+def test_settings_import_rule_pack_confirm_adds_and_cancel_keeps(
+    main_window, tmp_path, monkeypatch
+):
     path = _write(_sample_pack(proc="ui-pack-agent.exe"), tmp_path / "ui.json")
     page = main_window.settings_page
     before = len(main_window.config.rules)

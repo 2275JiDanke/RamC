@@ -22,7 +22,7 @@ def _contrast(a: str, b: str) -> float:
     return (la + 0.05) / (lb + 0.05)
 
 
-def test_default_theme_is_light_ink_monochrome(tmp_path) -> None:
+def test_default_theme_is_light_ink_with_violet_spot(tmp_path) -> None:
     cfg = Config(str(tmp_path / "config.json"))
     token = Tokens(cfg)
 
@@ -33,10 +33,15 @@ def test_default_theme_is_light_ink_monochrome(tmp_path) -> None:
     assert token.mode == "light"
     assert token.accent == "#18181B"
     assert token.on_accent == "#FFFFFF"
-    assert token.accent_text == token.accent
     assert _contrast(token.accent_text, token.surface) >= 4.5
+    assert _contrast(token.on_accent, token.accent) >= 4.5
     assert _contrast(token.text_dim, token.surface) >= 4.5
-    # 黑白灰：页面底与卡片面几乎无彩度，只靠明度分层
+    # beta0.0.22：黑白主基调 + 暖调表面 + 参考图紫色高亮点
+    assert token.spot == "#7C3AED"
+    assert token.spot != token.accent
+    assert _contrast(token.spot_text, token.surface) >= 4.5
+    assert token.spot_soft != token.surface_alt
+    # 表面保持干净的分层：白色卡片浮在微微暖灰的页面底上
     assert tk.relative_luminance(token.surface) > tk.relative_luminance(token.bg)
     assert tk.relative_luminance(token.sidebar) >= tk.relative_luminance(token.bg)
     assert token.radius("md") == 16
@@ -52,6 +57,8 @@ def test_ink_accent_flips_for_dark_mode(tmp_path) -> None:
     assert token.mode == "dark"
     assert token.accent == "#FAFAFA"  # 深色下墨白翻成白，保证可读
     assert token.on_accent == "#111113"
+    assert token.spot == "#C4B5FD"  # 深色紫色高亮点更亮，保持视觉吸引力
+    assert _contrast(token.spot_text, token.surface) >= 4.5
     assert _contrast(token.accent_text, token.surface) >= 4.5
     assert _contrast(token.text_dim, token.surface) >= 4.5
     assert tk.relative_luminance(token.surface) > tk.relative_luminance(token.bg)
@@ -68,8 +75,8 @@ def test_custom_accent_is_preserved(tmp_path) -> None:
     assert _contrast(token.accent_text, token.surface) >= 4.5
 
 
-def test_migration_v11_moves_old_default_to_ink_only(tmp_path) -> None:
-    assert CONFIG_VERSION == 11
+def test_migrations_v11_v14_chain_returns_old_default_to_ink(tmp_path) -> None:
+    assert CONFIG_VERSION == 14
 
     old_default = tmp_path / "old_default.json"
     old_default.write_text(
@@ -77,8 +84,9 @@ def test_migration_v11_moves_old_default_to_ink_only(tmp_path) -> None:
         encoding="utf-8",
     )
     cfg = Config(str(old_default))
-    assert cfg.get("version") == 11
+    assert cfg.get("version") == 14
     assert cfg.get("ui.theme_mode") == "light"
+    # v11 迁到墨白；v13 曾迁到电光蓝；v14 把被否决的蓝色默认回收为墨白
     assert str(cfg.get("ui.accent")).upper() == "#18181B"
 
     custom = tmp_path / "custom.json"
@@ -87,9 +95,37 @@ def test_migration_v11_moves_old_default_to_ink_only(tmp_path) -> None:
         encoding="utf-8",
     )
     cfg2 = Config(str(custom))
-    assert cfg2.get("version") == 11
+    assert cfg2.get("version") == 14
     assert cfg2.get("ui.theme_mode") == "dark"
     assert str(cfg2.get("ui.accent")).upper() == "#F97316"
+
+    # v12 的墨白默认：v13 蓝色后由 v14 回到墨白
+    v12_ink = tmp_path / "v12_ink.json"
+    v12_ink.write_text(
+        json.dumps({"version": 12, "ui": {"accent": "#18181B", "theme_style": "minimal"}}),
+        encoding="utf-8",
+    )
+    cfg_ink = Config(str(v12_ink))
+    assert cfg_ink.get("version") == 14
+    assert str(cfg_ink.get("ui.accent")).upper() == "#18181B"
+    assert cfg_ink.get("ui.theme_style") == "minimal"
+
+    # beta0.0.21 存量蓝色默认迁回墨白；主动选过的紫色保持
+    v13_blue = tmp_path / "v13_blue.json"
+    v13_blue.write_text(
+        json.dumps({"version": 13, "ui": {"accent": "#2563EB", "theme_style": "minimal"}}),
+        encoding="utf-8",
+    )
+    cfg_blue = Config(str(v13_blue))
+    assert cfg_blue.get("version") == 14
+    assert str(cfg_blue.get("ui.accent")).upper() == "#18181B"
+
+    v12_custom = tmp_path / "v12_custom.json"
+    v12_custom.write_text(
+        json.dumps({"version": 12, "ui": {"accent": "#7C3AED"}}),
+        encoding="utf-8",
+    )
+    assert Config(str(v12_custom)).get("ui.accent") == "#7C3AED"
 
     light_cyan = tmp_path / "light_cyan.json"
     light_cyan.write_text(

@@ -34,8 +34,8 @@ ROWS: Tuple[Tuple[str, str, str, str], ...] = (
     (
         "选择存放签名清单与安装包的本地目录",
         "選擇存放簽章清單與安裝包的本機目錄",
-        "Choose a local folder containing signed manifests and installers",
-        "署名済みマニフェストとインストーラーを置いたローカル フォルダーを選択",
+        "Choose local update folder",
+        "ローカル更新元フォルダーを選択",
     ),
     ("本地更新源目录", "本機更新來源目錄", "Local update feed folder", "ローカル更新元フォルダー"),
     (

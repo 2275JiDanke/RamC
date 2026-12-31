@@ -98,7 +98,9 @@ def test_unsigned_manifest_never_installable(tmp_path: Path) -> None:
     assert not result.can_install
     assert any(item["status"] == "unsigned" for item in result.rejections)
     target = _stage_dir(tmp_path)
-    staged, error = update_channel.stage_from_result(result, target, updates_dir=tmp_path / "updates")
+    staged, error = update_channel.stage_from_result(
+        result, target, updates_dir=tmp_path / "updates"
+    )
     assert staged is None and error
     assert target.read_bytes() == b"OLD-EXE"
     assert not (tmp_path / "updates").exists()
@@ -212,7 +214,9 @@ def test_update_settings_defaults_and_auto_flag(config) -> None:
     assert update_channel.auto_check_enabled(config) is True
 
 
-def test_cli_check_update_json_readonly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+def test_cli_check_update_json_readonly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
     case = _make_feed(tmp_path)
     monkeypatch.setattr(upd, "trusted_keys_path", lambda: case["trust"])
     data_dir = tmp_path / "data"
@@ -241,7 +245,9 @@ def test_cli_check_update_json_readonly(tmp_path: Path, monkeypatch: pytest.Monk
     assert not (data_dir / "updates").exists()
 
 
-def test_cli_check_update_unsigned_returns_nonzero(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+def test_cli_check_update_unsigned_returns_nonzero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
     case = _make_feed(tmp_path, signed=False)
     monkeypatch.setattr(upd, "trusted_keys_path", lambda: case["trust"])
     code = cli.handle(["RamC", "--check-update", str(case["feed"]), "--json"])
@@ -317,10 +323,17 @@ def test_auto_check_only_notifies_and_never_installs(config, tmp_path: Path, mon
 def test_release_docs_privacy_and_sbom() -> None:
     privacy = (ROOT / "docs" / "PRIVACY.md").read_text(encoding="utf-8")
     notes = (ROOT / "docs" / "RELEASE_NOTES.md").read_text(encoding="utf-8")
-    for expected in ("不会在后台静默下载更新", "不上传遥测", "config.json", "history.jsonl", "SBOM.md", "本地签名更新源"):
+    for expected in (
+        "不会在后台静默下载更新",
+        "不上传遥测",
+        "config.json",
+        "history.jsonl",
+        "SBOM.md",
+        "本地签名更新源",
+    ):
         assert expected in privacy
     for expected in (
-        "beta0.0.1",
+        "beta0.1.0",
         "NotSigned",
         "--check-update",
         "SBOM",

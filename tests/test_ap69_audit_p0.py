@@ -141,9 +141,7 @@ def test_eco_apply_skips_realtime_original_priority(tmp_path, monkeypatch) -> No
     monkeypatch.setattr(eco, "process_name", lambda pid: "p100.exe")
     monkeypatch.setattr(eco, "_open_process", lambda pid: 1100)
     monkeypatch.setattr(eco, "_close_handle", lambda handle: None)
-    monkeypatch.setattr(
-        eco, "_get_priority", lambda handle: 0x100
-    )
+    monkeypatch.setattr(eco, "_get_priority", lambda handle: 0x100)
     monkeypatch.setattr(
         eco, "_set_priority", lambda handle, cls: calls.append(("priority", cls)) or True
     )

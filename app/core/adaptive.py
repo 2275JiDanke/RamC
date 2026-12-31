@@ -193,7 +193,7 @@ def _detect_memory_gb() -> float:
         total = float(psutil.virtual_memory().total)
     except Exception:  # noqa: BLE001 - 探测失败回退 16 GB 安全档
         return 16.0
-    return total / float(1024 ** 3) if total > 0 else 16.0
+    return total / float(1024**3) if total > 0 else 16.0
 
 
 def _detect_battery() -> Tuple[bool, bool]:
@@ -314,7 +314,7 @@ def _detect_disk_type_windows(drive: Optional[str] = None) -> str:
         try:
             query = StoragePropertyQuery()
             query.PropertyId = 7  # StorageDeviceSeekPenaltyProperty
-            query.QueryType = 0   # PropertyStandardQuery
+            query.QueryType = 0  # PropertyStandardQuery
             descriptor = DeviceSeekPenaltyDescriptor()
             returned = wintypes.DWORD(0)
             ok = device_io(
@@ -367,7 +367,7 @@ def detect_profile(
 ) -> HardwareProfile:
     """探测（或按传入参数覆盖）当前硬件画像。"""
     if memory_bytes is not None and memory_bytes > 0:
-        memory_gb = float(memory_bytes) / float(1024 ** 3)
+        memory_gb = float(memory_bytes) / float(1024**3)
     else:
         memory_gb = _detect_memory_gb()
     if disk_type is None:
@@ -405,9 +405,7 @@ def recommend(profile: Optional[HardwareProfile] = None) -> Recommendation:
 
     if prof.on_battery:
         modifiers.append("battery")
-        values["monitor.scan_interval_sec"] = min(
-            60, int(values["monitor.scan_interval_sec"]) + 5
-        )
+        values["monitor.scan_interval_sec"] = min(60, int(values["monitor.scan_interval_sec"]) + 5)
         values["cleanup.schedule_cooldown_min"] = min(
             720, int(values["cleanup.schedule_cooldown_min"]) + 30
         )

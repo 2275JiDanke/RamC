@@ -34,7 +34,7 @@ def _server_name() -> str:
         return f"RamC_Single_Instance_{digest}"
 
 
-SERVER_NAME = _server_name()   # 无 `--data-dir` 时的默认名，供外部引用/排查
+SERVER_NAME = _server_name()  # 无 `--data-dir` 时的默认名，供外部引用/排查
 
 
 def _has_flag(argv: list[str], flag: str) -> bool:
@@ -115,9 +115,7 @@ def _instance_message(argv: list[str], start_minimized: bool, tray_visible: bool
     if url:
         # ramc:// 只负责打开预览；确认前绝不写规则。
         # 按字符边界截断，UTF-8 多字节字符不会被腰斩。
-        return _bounded_utf8(
-            RULEPACK_MESSAGE_PREFIX + url, MAX_INSTANCE_MESSAGE_BYTES
-        )
+        return _bounded_utf8(RULEPACK_MESSAGE_PREFIX + url, MAX_INSTANCE_MESSAGE_BYTES)
     if _has_flag(argv, "--recover"):
         return b"resume"
     if _wants_start_hidden(argv, start_minimized, tray_visible):
@@ -342,9 +340,7 @@ def main() -> None:
                 # 不记录对端原文，避免伪造客户端往日志里塞内容
                 logger.warning("单实例连接认证失败，已忽略")
             elif socket.bytesAvailable() > 0 or socket.waitForReadyRead(300):
-                payload = bytes(
-                    socket.read(MAX_INSTANCE_MESSAGE_BYTES + 1).data()
-                ).strip()
+                payload = bytes(socket.read(MAX_INSTANCE_MESSAGE_BYTES + 1).data()).strip()
                 if len(payload) > MAX_INSTANCE_MESSAGE_BYTES:
                     payload = payload[:MAX_INSTANCE_MESSAGE_BYTES]
         except Exception as exc:  # noqa: BLE001 - 读失败按空消息处理（未知消息不再弹窗）
@@ -381,9 +377,7 @@ def main() -> None:
     if open_url:
         launch_mode = "rulepack"
         window.show()
-        QTimer.singleShot(
-            0, window, lambda target=open_url: window.open_rule_pack_url(target)
-        )
+        QTimer.singleShot(0, window, lambda target=open_url: window.open_rule_pack_url(target))
     elif is_recover:
         launch_mode = "recover"
         if tray_visible:
@@ -392,8 +386,7 @@ def main() -> None:
             QTimer.singleShot(1500, window, _announce_recover)
         else:
             logger.info(
-                "唤醒守护拉起的实例暂时没有托盘图标（系统托盘可用=%s，托盘对象=%s），"
-                "2.5 秒后复核",
+                "唤醒守护拉起的实例暂时没有托盘图标（系统托盘可用=%s，托盘对象=%s），2.5 秒后复核",
                 QSystemTrayIcon.isSystemTrayAvailable(),
                 window.tray_controller.tray is not None,
             )

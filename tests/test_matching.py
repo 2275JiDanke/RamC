@@ -53,10 +53,15 @@ def test_exclude_keyword_blocks_match():
 
 def test_exe_hint_matches_install_path():
     """豆包装在 D 盘、命令行里没有关键字时，靠 exe 路径识别。"""
-    rule = {"id": "doubao", "name": "豆包", "process_names": ["doubao.exe"],
-            "exe_keywords": ["doubao"]}
-    assert match_reason(rule, "file_utils_host.exe", "",
-                        exe_hint="d:/ai_agent/doubao/app/doubao.exe")
+    rule = {
+        "id": "doubao",
+        "name": "豆包",
+        "process_names": ["doubao.exe"],
+        "exe_keywords": ["doubao"],
+    }
+    assert match_reason(
+        rule, "file_utils_host.exe", "", exe_hint="d:/ai_agent/doubao/app/doubao.exe"
+    )
 
 
 def test_first_match_returns_earliest_rule():
@@ -118,16 +123,25 @@ def test_new_builtin_rules_do_not_grab_common_lookalikes():
     ):
         rule, _ = first_match(DEFAULT_RULES, proc, cmd)
         assert rule is None or rule["id"] not in {
-            "kiro", "goose", "qoder", "antigravity", "zed", "codebuddy", "marscode",
+            "kiro",
+            "goose",
+            "qoder",
+            "antigravity",
+            "zed",
+            "codebuddy",
+            "marscode",
         }, (proc, cmd, rule)
 
 
 def test_disabled_rules_are_filtered_by_config(config):
     """禁用不是匹配层的事：由 Config.enabled_rules() 先过滤掉。"""
-    config.set("agents.rules", [
-        {"id": "off", "name": "Off", "process_names": ["off.exe"], "enabled": False},
-        {"id": "on", "name": "On", "process_names": ["on.exe"], "enabled": True},
-    ])
+    config.set(
+        "agents.rules",
+        [
+            {"id": "off", "name": "Off", "process_names": ["off.exe"], "enabled": False},
+            {"id": "on", "name": "On", "process_names": ["on.exe"], "enabled": True},
+        ],
+    )
 
     enabled_ids = [rule["id"] for rule in config.enabled_rules()]
 
@@ -156,8 +170,10 @@ def test_cpu_is_sum_not_average():
     status = AgentStatus(rule_id="x", name="X", running=True)
     status.processes = [
         ProcessMatch(pid=1, name="a.exe", memory_mb=100, private_mb=100, cpu_percent=95.0),
-        *[ProcessMatch(pid=i, name="idle.exe", memory_mb=10, private_mb=10, cpu_percent=0.0)
-          for i in range(2, 22)],
+        *[
+            ProcessMatch(pid=i, name="idle.exe", memory_mb=10, private_mb=10, cpu_percent=0.0)
+            for i in range(2, 22)
+        ],
     ]
     status.cpu_percent = sum(p.cpu_percent for p in status.processes)
     status.total_memory_mb = 1200
@@ -171,7 +187,8 @@ def test_cleanable_pids_skips_keep_hint():
     status = AgentStatus(rule_id="x", name="X", running=True)
     status.processes = [
         ProcessMatch(pid=1, name="a.exe", memory_mb=1, private_mb=1),
-        ProcessMatch(pid=2, name="pwsh.exe", memory_mb=1, private_mb=1,
-                     can_clean=False, keep_hint="保留"),
+        ProcessMatch(
+            pid=2, name="pwsh.exe", memory_mb=1, private_mb=1, can_clean=False, keep_hint="保留"
+        ),
     ]
     assert status.cleanable_pids == [1]

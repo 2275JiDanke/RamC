@@ -43,7 +43,10 @@ def test_instance_token_persisted_and_pipe_name_uses_it() -> None:
     tag = si.hashlib.sha256(token.encode("ascii")).hexdigest()[:16]
     assert tag in name1
     # 旧版仅按用户名推导的名字不再直接出现（避免可预测管道名）
-    assert name1 != f"RamC_Single_Instance_{si.hashlib.sha1((os.environ.get('USERNAME') or os.environ.get('USER') or 'default').encode()).hexdigest()[:8]}"
+    assert (
+        name1
+        != f"RamC_Single_Instance_{si.hashlib.sha1((os.environ.get('USERNAME') or os.environ.get('USER') or 'default').encode()).hexdigest()[:8]}"
+    )
 
 
 def test_handshake_proofs_reject_wrong_token_or_nonce() -> None:
@@ -205,7 +208,9 @@ def test_main_dispatches_only_after_authentication() -> None:
     assert "socket.read(MAX_INSTANCE_MESSAGE_BYTES + 1)" in source
     assert "socket.readAll()" not in source
     # 认证失败不记录对端原文
-    auth_warn = source[source.index("单实例连接认证失败") - 120 : source.index("单实例连接认证失败")]
+    auth_warn = source[
+        source.index("单实例连接认证失败") - 120 : source.index("单实例连接认证失败")
+    ]
     assert "payload" not in auth_warn
 
 
@@ -394,7 +399,7 @@ def test_recycle_candidate_rejects_race_between_validation_and_call(tmp_path: Pa
 
     scanner._validate_clean_target = racing  # type: ignore[method-assign]
     called = []
-    scanner.recycle_func = lambda p: (called.append(p) or (True, ""))  # type: ignore[assignment]
+    scanner.recycle_func = lambda p: called.append(p) or (True, "")  # type: ignore[assignment]
     summary = scanner.clean_items(scan.items)
     assert summary.ok_count == 0 and summary.fail_count == 1
     assert "硬链接" in summary.results[0].message

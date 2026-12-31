@@ -26,9 +26,7 @@ def _force_psutil_fallback(monkeypatch):
 
 
 class FakeProc:
-    def __init__(
-        self, pid: int, name: str, rss_mb: float, cmdline: str, ppid: int = 0
-    ) -> None:
+    def __init__(self, pid: int, name: str, rss_mb: float, cmdline: str, ppid: int = 0) -> None:
         self.info = {"pid": pid, "name": name, "ppid": ppid}
         self._name = name
         self._rss = rss_mb
@@ -41,7 +39,9 @@ class FakeProc:
         return self._cmdline
 
     def memory_info(self):
-        return SimpleNamespace(rss=int(self._rss * 1024 * 1024), private=int(self._rss * 512 * 1024))
+        return SimpleNamespace(
+            rss=int(self._rss * 1024 * 1024), private=int(self._rss * 512 * 1024)
+        )
 
     def cpu_percent(self, interval=None) -> float:
         return 0.0
@@ -104,9 +104,7 @@ def test_scan_limits_unmatched_and_skips_when_disabled(config, monkeypatch):
 def test_unmatched_refresh_is_throttled_until_rules_change(config, monkeypatch):
     rules = [{"id": "known", "name": "Known", "process_names": ["known.exe"]}]
     big = FakeProc(1, "newagent.exe", 900, r"c:\apps\newagent\newagent.exe")
-    monkeypatch.setattr(
-        scanner_module.psutil, "process_iter", lambda attrs, ad_value: iter([big])
-    )
+    monkeypatch.setattr(scanner_module.psutil, "process_iter", lambda attrs, ad_value: iter([big]))
 
     scanner = AgentScanner(config)
     scanner.scan(rules, 5.0, collect_unmatched=True)
@@ -154,14 +152,10 @@ def test_unmatched_ignore_filters_by_path_and_name(config, monkeypatch):
         "只应隐藏第一个路径，不能把 D 盘的 python 一起吞掉"
     )
 
-    scanner.scan(
-        rules, 5.0, collect_unmatched=True, unmatched_ignore=[r"name:python.exe"]
-    )
+    scanner.scan(rules, 5.0, collect_unmatched=True, unmatched_ignore=[r"name:python.exe"])
     assert {item.pid for item in scanner.last_unmatched} == {3}
 
-    scanner.scan(
-        rules, 5.0, collect_unmatched=True, unmatched_ignore=[r"cmdline:serve.py"]
-    )
+    scanner.scan(rules, 5.0, collect_unmatched=True, unmatched_ignore=[r"cmdline:serve.py"])
     assert {item.pid for item in scanner.last_unmatched} == {1, 3}
 
     # 旧格式（裸进程名）仍按 name 处理
@@ -173,9 +167,7 @@ def test_unmatched_ignore_change_recomputes_immediately(config, monkeypatch):
     """撤销忽略后不等 30 秒窗口，下一轮必须重新出现。"""
     rules = [{"id": "known", "name": "Known", "process_names": ["known.exe"]}]
     big = FakeProc(1, "NewAgent.exe", 900, r"c:\apps\newagent\newagent.exe")
-    monkeypatch.setattr(
-        scanner_module.psutil, "process_iter", lambda attrs, ad_value: iter([big])
-    )
+    monkeypatch.setattr(scanner_module.psutil, "process_iter", lambda attrs, ad_value: iter([big]))
 
     scanner = AgentScanner(config)
     scanner.scan(rules, 5.0, collect_unmatched=True, unmatched_ignore=["newagent.exe"])
@@ -195,6 +187,8 @@ def test_cmdline_cache_reads_each_process_once(config, monkeypatch):
     monkeypatch.setattr(
         scanner_module.psutil, "process_iter", lambda attrs, ad_value: iter(processes)
     )
+    # FakeProc 的创建时间固定为 1.0；AP137 起创建时间未知(0)的缓存不再复用
+    monkeypatch.setattr(scanner_module, "_win32_process_created", lambda pid: 1.0)
 
     scanner = AgentScanner(config)
     scanner.scan(rules, 5.0, collect_unmatched=True)
@@ -202,9 +196,7 @@ def test_cmdline_cache_reads_each_process_once(config, monkeypatch):
     assert len(scanner._cmdline_cache) == len(processes)
 
     scanner.scan(rules, 5.0, collect_unmatched=True)
-    assert all(proc.cmdline_calls == 1 for proc in processes), (
-        "进程存活期间命令行只应读取一次"
-    )
+    assert all(proc.cmdline_calls == 1 for proc in processes), "进程存活期间命令行只应读取一次"
 
 
 def test_win32_process_created_is_cheap_and_correct():
@@ -225,9 +217,7 @@ def test_cmdline_cache_prunes_dead_stale_and_overflow(config):
     """缓存要按死进程、代次、上限三层清理，不能只靠 seen_pids。"""
     scanner = AgentScanner(config)
     scanner._scan_generation = 100
-    scanner._cmdline_cache = {
-        pid: ("proc.exe", 1.0, "", "") for pid in (1, 2, 3, 4)
-    }
+    scanner._cmdline_cache = {pid: ("proc.exe", 1.0, "", "") for pid in (1, 2, 3, 4)}
     scanner._cmdline_touched = {1: 100, 2: 100, 3: 1, 4: 100}
 
     removed = scanner._prune_cmdline_cache({1, 2, 3})
@@ -236,9 +226,7 @@ def test_cmdline_cache_prunes_dead_stale_and_overflow(config):
     assert set(scanner._cmdline_touched) == {1, 2}
 
     cap = scanner_module.CMDLINE_CACHE_MAX
-    scanner._cmdline_cache = {
-        pid: ("proc.exe", 1.0, "", "") for pid in range(cap + 5)
-    }
+    scanner._cmdline_cache = {pid: ("proc.exe", 1.0, "", "") for pid in range(cap + 5)}
     scanner._cmdline_touched = {pid: 100 for pid in range(cap + 5)}
     removed = scanner._prune_cmdline_cache(set(range(cap + 5)))
     assert removed == 5

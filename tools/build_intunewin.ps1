@@ -17,7 +17,12 @@ Setup.exe 路径；默认取 dist 下最新的 *-Setup.exe。
 输出目录；默认 dist\intune。
 
 .PARAMETER IntuneTool
-IntuneWinAppUtil.exe 路径；也可通过环境变量 INTUNEWINAPPUTIL 或 PATH / 常见位置提供。
+IntuneWinAppUtil.exe 的显式绝对路径（非 DryRun 必填）。脚本不再读取环境变量、
+PATH、脚本目录或 Downloads 猜测工具位置，防止同名恶意程序被自动执行。
+
+.PARAMETER IntuneToolSha256
+可选，固定的 IntuneWinAppUtil.exe SHA-256（十六进制）。未提供时必须通过
+Microsoft Authenticode 签名校验（状态 Valid 且签名主体为 Microsoft）。
 
 .PARAMETER Policy
 可选，随包附带的企业策略 JSON（需符合 ramc/policy）。
@@ -44,12 +49,15 @@ param(
     [string]$Policy = "",
     [string]$PolicyTrust = "",
     [string]$Version = "",
+    [string]$IntuneToolSha256 = "",
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
-$systemModules = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules'
+$windowsDir = [Environment]::GetFolderPath([Environment+SpecialFolder]::Windows)
+if (-not $windowsDir) { throw "无法获取 Known Folder Windows" }
+$systemModules = Join-Path $windowsDir 'System32\WindowsPowerShell\v1.0\Modules'
 if (Test-Path -LiteralPath $systemModules) {
     $rest = @($env:PSModulePath -split ';' | Where-Object { $_ -and $_ -ne $systemModules })
     $env:PSModulePath = (@($systemModules) + $rest) -join ';'
@@ -63,15 +71,89 @@ function Write-Utf8NoBom([string]$Path, [string]$Text) {
     [IO.File]::WriteAllText($Path, $Text, $encoding)
 }
 
-function Resolve-FilePathStrict([string]$Path, [string]$Label) {
+function Get-CurrentUserSid {
+    return [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+}
+
+function Assert-PathChainNoReparse([string]$Path, [string]$Label) {
     if (-not $Path) { throw "缺少 $Label" }
     $full = [IO.Path]::GetFullPath($Path)
+    $root = [IO.Path]::GetPathRoot($full)
+    if (-not $root) { throw "$Label 不是绝对本地路径：$Path" }
+    $current = $root
+    $relative = $full.Substring($root.Length)
+    foreach ($part in ($relative -split '[\\/]' | Where-Object { $_ })) {
+        $current = Join-Path $current $part
+        $item = Get-Item -LiteralPath $current -Force -ErrorAction SilentlyContinue
+        if ($null -eq $item) { continue }
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "$Label 路径包含符号链接 / 重解析点，已拒绝：$current"
+        }
+    }
+}
+
+function Assert-OwnerAllowed([string]$Path, [string]$Label) {
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($null -eq $item) { return }
+    $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
+    $owner = ""
+    try {
+        $sid = $acl.GetOwner([Security.Principal.SecurityIdentifier])
+        if ($null -ne $sid) { $owner = $sid.Value }
+    } catch { }
+    if (-not $owner) {
+        try {
+            $owner = (New-Object System.Security.Principal.NTAccount($acl.Owner)).Translate([Security.Principal.SecurityIdentifier]).Value
+        } catch { $owner = "" }
+    }
+    $trusted = @('S-1-5-18', 'S-1-5-32-544', (Get-CurrentUserSid))
+    if ($trusted -notcontains $owner) {
+        throw "$Label 属主不是当前用户 / Administrators / SYSTEM（$owner），已拒绝：$Path"
+    }
+}
+
+function Resolve-FilePathStrict([string]$Path, [string]$Label) {
+    if (-not $Path) { throw "缺少 $Label" }
+    if (-not [IO.Path]::IsPathRooted($Path)) {
+        throw "$Label 必须使用显式绝对路径：$Path"
+    }
+    $full = [IO.Path]::GetFullPath($Path)
+    Assert-PathChainNoReparse $full $Label
     if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { throw "$Label 不存在：$full" }
     $item = Get-Item -LiteralPath $full -Force
     if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
         throw "$Label 不能是符号链接 / 重解析点：$full"
     }
     return $full
+}
+
+function Assert-IntuneToolVerified([string]$ToolPath, [string]$ExpectedSha256) {
+    $hash = (Get-FileHash -LiteralPath $ToolPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($ExpectedSha256) {
+        $expected = $ExpectedSha256.Trim().ToLowerInvariant()
+        if ($expected -notmatch '^[0-9a-f]{64}$') {
+            throw "IntuneToolSha256 格式不合法（应为 64 位十六进制）"
+        }
+        if ($hash -ne $expected) {
+            throw "IntuneWinAppUtil.exe 哈希不匹配：期望 $expected，实际 $hash；已拒绝执行：$ToolPath"
+        }
+        Write-Host "IntuneWinAppUtil.exe 哈希校验通过：$hash"
+        return
+    }
+    try {
+        $sig = Get-AuthenticodeSignature -FilePath $ToolPath -ErrorAction Stop
+    } catch {
+        throw "无法校验 IntuneWinAppUtil.exe 的 Authenticode 签名：$($_.Exception.Message)；请用 -IntuneToolSha256 固定哈希"
+    }
+    if ($null -eq $sig -or [string]$sig.Status -ne 'Valid') {
+        throw "IntuneWinAppUtil.exe 没有有效 Authenticode 签名（状态：$($sig.Status)）；已拒绝执行，请用 -IntuneToolSha256 固定哈希：$ToolPath"
+    }
+    $subject = ''
+    if ($sig.SignerCertificate) { $subject = [string]$sig.SignerCertificate.Subject }
+    if ($subject -notmatch '(?:^|,\s*)(?:CN|O)=Microsoft Corporation(?:,|$)') {
+        throw "IntuneWinAppUtil.exe 签名主体不是 Microsoft Corporation（$subject）；已拒绝执行：$ToolPath"
+    }
+    Write-Host "IntuneWinAppUtil.exe Microsoft 签名校验通过（$subject）"
 }
 
 function Get-SetupVersion([string]$Path) {
@@ -111,7 +193,16 @@ if (-not $Version) { $Version = Get-SetupVersion $Setup }
 if ($Version -notmatch '^[0-9]+(?:\.[0-9]+)+$') { throw "版本号格式不合法：$Version" }
 if (-not $OutputDir) { $OutputDir = Join-Path $root 'dist\intune' }
 $OutputDir = [IO.Path]::GetFullPath($OutputDir)
-New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
+Assert-PathChainNoReparse $OutputDir 'OutputDir'
+if (Test-Path -LiteralPath $OutputDir) {
+    $outItem = Get-Item -LiteralPath $OutputDir -Force
+    if (-not $outItem.PSIsContainer) { throw "OutputDir 不是目录：$OutputDir" }
+    Assert-OwnerAllowed $OutputDir 'OutputDir'
+} else {
+    New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
+    Assert-PathChainNoReparse $OutputDir 'OutputDir'
+    Assert-OwnerAllowed $OutputDir 'OutputDir'
+}
 
 $policyDoc = $null
 $trustDoc = $null
@@ -130,10 +221,21 @@ $outputPrefix = ([IO.Path]::GetFullPath($OutputDir)).TrimEnd('\') + '\'
 if (-not ([IO.Path]::GetFullPath($stage)).StartsWith($outputPrefix, [StringComparison]::OrdinalIgnoreCase)) {
     throw "staging 目录不在输出目录内，已拒绝：$stage"
 }
-if (Test-Path -LiteralPath $stage) {
+Assert-PathChainNoReparse $stage 'staging 目录'
+$existingStage = Get-Item -LiteralPath $stage -Force -ErrorAction SilentlyContinue
+if ($null -ne $existingStage) {
+    if (($existingStage.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "staging 目录是符号链接 / 重解析点，已拒绝：$stage"
+    }
+    if (-not $existingStage.PSIsContainer) {
+        throw "staging 路径不是目录：$stage"
+    }
+    Assert-OwnerAllowed $stage 'staging 目录'
     Remove-Item -LiteralPath $stage -Recurse -Force
 }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
+Assert-PathChainNoReparse $stage 'staging 目录'
+Assert-OwnerAllowed $stage 'staging 目录'
 
 $setupName = "RamC-$Version-Setup.exe"
 $stagedSetup = Join-Path $stage $setupName
@@ -208,24 +310,11 @@ if ($DryRun) {
 }
 
 if (-not $IntuneTool) {
-    if ($env:INTUNEWINAPPUTIL) { $IntuneTool = $env:INTUNEWINAPPUTIL }
-}
-if (-not $IntuneTool) {
-    $cmd = Get-Command 'IntuneWinAppUtil.exe' -ErrorAction SilentlyContinue
-    if ($cmd) { $IntuneTool = $cmd.Source }
-}
-if (-not $IntuneTool) {
-    foreach ($guess in @(
-        (Join-Path $PSScriptRoot 'IntuneWinAppUtil.exe'),
-        (Join-Path $env:USERPROFILE 'Downloads\IntuneWinAppUtil.exe')
-    )) {
-        if ($guess -and (Test-Path -LiteralPath $guess -PathType Leaf)) { $IntuneTool = $guess; break }
-    }
-}
-if (-not $IntuneTool) {
-    throw "找不到 IntuneWinAppUtil.exe。请从微软官方仓库下载 Microsoft-Win32-Content-Prep-Tool（https://github.com/microsoft/Microsoft-Win32-Content-Prep-Tool）后通过 -IntuneTool 指定；或先使用 -DryRun 检查包内容。"
+    throw "非 DryRun 必须通过 -IntuneTool 显式指定 IntuneWinAppUtil.exe 的绝对路径。脚本不会读取环境变量 / PATH / Downloads 猜测工具位置；工具需具备有效 Microsoft 签名或用 -IntuneToolSha256 固定哈希；或先使用 -DryRun 检查包内容。"
 }
 $IntuneTool = Resolve-FilePathStrict $IntuneTool 'IntuneWinAppUtil.exe'
+Assert-OwnerAllowed $IntuneTool 'IntuneWinAppUtil.exe'
+Assert-IntuneToolVerified $IntuneTool $IntuneToolSha256
 $intunewin = Join-Path $OutputDir ("RamC-$Version-Setup.intunewin")
 if (Test-Path -LiteralPath $intunewin) { Remove-Item -LiteralPath $intunewin -Force }
 & $IntuneTool -c $stage -s $setupName -o $OutputDir -q

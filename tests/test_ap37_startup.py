@@ -68,8 +68,11 @@ class FakeRegistry(RegistryBackend):
         self.binary.pop((root, subkey, name), None)
 
 
-def _manager(tmp_path: Path, registry: Optional[FakeRegistry] = None,
-             tasks: Optional[List[Dict[str, str]]] = None) -> StartupManager:
+def _manager(
+    tmp_path: Path,
+    registry: Optional[FakeRegistry] = None,
+    tasks: Optional[List[Dict[str, str]]] = None,
+) -> StartupManager:
     user = tmp_path / "user_startup"
     common = tmp_path / "common_startup"
     user.mkdir(exist_ok=True)
@@ -202,10 +205,7 @@ def test_folder_disable_restore_roundtrip(tmp_path):
     assert ok and "恢复" in message
     assert shortcut.read_text(encoding="utf-8") == "shortcut-bytes"
     assert not list(manager.disabled_dir.iterdir())
-    assert any(
-        i.name == "Demo.lnk" and i.enabled
-        for i in manager.scan(include_tasks=False).items
-    )
+    assert any(i.name == "Demo.lnk" and i.enabled for i in manager.scan(include_tasks=False).items)
 
 
 def test_folder_disable_rejects_forged_path(tmp_path):
@@ -305,10 +305,18 @@ def test_parse_logon_tasks_json_variants():
 
 
 def test_logon_tasks_are_readonly(tmp_path):
-    manager = _manager(tmp_path, tasks=[
-        {"name": "Updater", "path": "\\Vendor\\", "state": "Ready", "actions": "updater.exe /logon"},
-        {"name": "Old", "path": "\\Vendor\\", "state": "Disabled", "actions": ""},
-    ])
+    manager = _manager(
+        tmp_path,
+        tasks=[
+            {
+                "name": "Updater",
+                "path": "\\Vendor\\",
+                "state": "Ready",
+                "actions": "updater.exe /logon",
+            },
+            {"name": "Old", "path": "\\Vendor\\", "state": "Disabled", "actions": ""},
+        ],
+    )
     scan = manager.scan()
     tasks = [i for i in scan.items if i.source == SOURCE_TASK]
     assert len(tasks) == 2
@@ -337,7 +345,9 @@ def test_task_provider_error_becomes_warning(tmp_path):
 def test_filter_items_by_source():
     items = [
         StartupItem("run:hkcu:A", SOURCE_RUN_HKCU, "注册表", "A", "cmd", "loc", True, True),
-        StartupItem("folder_user:B.lnk", SOURCE_FOLDER_USER, "文件夹", "B.lnk", "cmd", "loc", True, True),
+        StartupItem(
+            "folder_user:B.lnk", SOURCE_FOLDER_USER, "文件夹", "B.lnk", "cmd", "loc", True, True
+        ),
         StartupItem("task:C", SOURCE_TASK, "登录任务", "C", "cmd", "loc", True, False),
     ]
     assert [i.name for i in filter_items(items, 0)] == ["A", "B.lnk", "C"]
@@ -361,9 +371,11 @@ def test_startup_page_render_filter_and_toggle(tmp_path):
 
     reg = FakeRegistry()
     reg.add_run("HKCU", RUN_KEY, "Alpha", "C:\\a.exe")
-    manager = _manager(tmp_path, reg, tasks=[
-        {"name": "TaskA", "path": "\\", "state": "Ready", "actions": "task.exe"}
-    ])
+    manager = _manager(
+        tmp_path,
+        reg,
+        tasks=[{"name": "TaskA", "path": "\\", "state": "Ready", "actions": "task.exe"}],
+    )
     (manager.user_folder / "FolderItem.lnk").write_text("x", encoding="utf-8")
 
     page = StartupPage(manager)
@@ -384,7 +396,8 @@ def test_startup_page_render_filter_and_toggle(tmp_path):
     page._toggle(item)
     assert page.tree.topLevelItemCount() == 3
     alpha_row = next(
-        page.tree.topLevelItem(i) for i in range(page.tree.topLevelItemCount())
+        page.tree.topLevelItem(i)
+        for i in range(page.tree.topLevelItemCount())
         if page.tree.topLevelItem(i).text(0) == "Alpha"
     )
     assert alpha_row.text(2) == "已禁用"
@@ -450,8 +463,6 @@ def test_main_window_startup_page_lazy_and_nav(main_window, tmp_path, monkeypatc
     main_window._switch_page(4, show=False)
     assert main_window._startup_page is not None
     assert main_window.nav_group.button(4).isChecked()
-    qtbot.waitUntil(
-        lambda: main_window.startup_page.tree.topLevelItemCount() == 1, timeout=5000
-    )
+    qtbot.waitUntil(lambda: main_window.startup_page.tree.topLevelItemCount() == 1, timeout=5000)
     ids = [main_window.nav_group.id(btn) for btn in main_window.nav_buttons]
     assert ids == [0, 1, 4, 5, 2, 3]

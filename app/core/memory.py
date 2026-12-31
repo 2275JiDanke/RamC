@@ -17,8 +17,10 @@ memory.py - 内存清理核心模块
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import math
+import os
 import platform
 import threading
 import time
@@ -261,7 +263,7 @@ class MemoryComposition:
     physical_available_mb: float = 0.0
     used_mb: float = 0.0
     used_percent: float = 0.0
-    system_cache_mb: float = 0.0        # 含 Standby 页，属于「随时可回收」
+    system_cache_mb: float = 0.0  # 含 Standby 页，属于「随时可回收」
     commit_used_mb: float = 0.0
     commit_limit_mb: float = 0.0
     kernel_paged_mb: float = 0.0
@@ -269,7 +271,7 @@ class MemoryComposition:
     processes: int = 0
     threads: int = 0
     handles: int = 0
-    available: bool = False             # 拿不到性能计数器时为 False，界面只显示 psutil 部分
+    available: bool = False  # 拿不到性能计数器时为 False，界面只显示 psutil 部分
 
     @property
     def commit_percent(self) -> float:
@@ -295,7 +297,9 @@ class MemoryComposition:
             if not psapi_dll.GetPerformanceInfo(ctypes.byref(info), ctypes.sizeof(info)):
                 return data
             page = info.PageSize or 4096
-            data.physical_total_mb = round(info.PhysicalTotal * page / MB, 1) or data.physical_total_mb
+            data.physical_total_mb = (
+                round(info.PhysicalTotal * page / MB, 1) or data.physical_total_mb
+            )
             data.physical_available_mb = round(info.PhysicalAvailable * page / MB, 1)
             data.system_cache_mb = round(info.SystemCache * page / MB, 1)
             data.commit_used_mb = round(info.CommitTotal * page / MB, 1)
@@ -314,9 +318,9 @@ class MemoryComposition:
 @dataclass
 class CleanupResult:
     success: bool = False
-    freed_mb: float = 0.0          # 头条数字 = 工作集回收 + 系统缓存减少
-    reclaimed_mb: float = 0.0      # L1：逐进程工作集前后差
-    cache_freed_mb: float = 0.0    # L2：系统缓存（含 Standby）减少量
+    freed_mb: float = 0.0  # 头条数字 = 工作集回收 + 系统缓存减少
+    reclaimed_mb: float = 0.0  # L1：逐进程工作集前后差
+    cache_freed_mb: float = 0.0  # L2：系统缓存（含 Standby）减少量
     available_delta_mb: float = 0.0  # 可用内存变化，仅作参考（会被系统其他活动污染）
     cleaned_processes: int = 0
     skipped_processes: int = 0
@@ -327,10 +331,10 @@ class CleanupResult:
     # ---- 代价（v0.4.1）----
     # EmptyWorkingSet 只是把页面推到待机列表，进程下次访问还得重新缺页读回来。
     # 只报「省了 800 MB」而不报代价，等于把最贵的那一半藏起来。
-    refaults: int = 0              # 清理后短时间内新增的缺页次数（采样窗口内）
-    io_read_mb: float = 0.0        # 同期磁盘读取增量
-    io_write_mb: float = 0.0       # 同期磁盘写入增量
-    cost_measured: int = 0         # 参与代价采样的进程数
+    refaults: int = 0  # 清理后短时间内新增的缺页次数（采样窗口内）
+    io_read_mb: float = 0.0  # 同期磁盘读取增量
+    io_write_mb: float = 0.0  # 同期磁盘写入增量
+    cost_measured: int = 0  # 参与代价采样的进程数
     # 逐 PID 的实测释放量：调用方拿着 PID→Agent 的归属表才能汇总出「谁最费」
     per_process_mb: Dict[int, float] = field(default_factory=dict)
 
@@ -367,7 +371,11 @@ def is_admin() -> bool:
     if not IS_WINDOWS:
         return False
     try:
-        return bool(kernel32.IsUserAnAdmin()) if hasattr(kernel32, "IsUserAnAdmin") else _is_admin_via_token()
+        return (
+            bool(kernel32.IsUserAnAdmin())
+            if hasattr(kernel32, "IsUserAnAdmin")
+            else _is_admin_via_token()
+        )
     except Exception:  # noqa: BLE001
         return False
 
@@ -497,12 +505,101 @@ def empty_process_working_set(
 
 
 def _process_created_at(proc: Any) -> float:
-    """兼容测试桩：取进程创建时间，读不到返回 0（调用方将跳过身份校验）。"""
+    """取进程创建时间，读不到返回 0（清理链路会按身份缺失 fail-closed 跳过）。"""
     try:
         value = float(proc.create_time())
     except (AttributeError, OSError, psutil.Error, TypeError, ValueError):
         return 0.0
     return value if math.isfinite(value) and value > 0 else 0.0
+
+
+def _process_session_id(pid: int) -> Optional[int]:
+    """Windows 进程所在会话 ID；调用失败返回 None。"""
+    if not IS_WINDOWS or pid <= 0:
+        return None
+    try:
+        sid = wintypes.DWORD(0)
+        ok = kernel32.ProcessIdToSessionId(int(pid), ctypes.byref(sid))
+        return int(sid.value) if ok else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _process_integrity_rid(pid: int) -> Optional[int]:
+    """读取进程令牌的完整性级别 RID（Medium=8192 / High=12288 等）；失败返回 None。"""
+    if not IS_WINDOWS or pid <= 0:
+        return None
+    handle = None
+    token = None
+    try:
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return None
+        token = wintypes.HANDLE()
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        advapi32.OpenProcessToken.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.HANDLE),
+        ]
+        advapi32.OpenProcessToken.restype = wintypes.BOOL
+        advapi32.GetTokenInformation.argtypes = [
+            wintypes.HANDLE,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        advapi32.GetTokenInformation.restype = wintypes.BOOL
+        advapi32.GetSidSubAuthorityCount.argtypes = [ctypes.c_void_p]
+        advapi32.GetSidSubAuthorityCount.restype = ctypes.POINTER(ctypes.c_ubyte)
+        advapi32.GetSidSubAuthority.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+        advapi32.GetSidSubAuthority.restype = ctypes.POINTER(wintypes.DWORD)
+        if not advapi32.OpenProcessToken(handle, TOKEN_QUERY, ctypes.byref(token)):
+            return None
+        needed = wintypes.DWORD(0)
+        advapi32.GetTokenInformation(token, 25, None, 0, ctypes.byref(needed))
+        if needed.value <= 0 or needed.value > 4096:
+            return None
+        buffer = ctypes.create_string_buffer(needed.value)
+        if not advapi32.GetTokenInformation(token, 25, buffer, needed.value, ctypes.byref(needed)):
+            return None
+        sid_ptr = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_void_p))[0]
+        if not sid_ptr:
+            return None
+        count_ptr = advapi32.GetSidSubAuthorityCount(sid_ptr)
+        if not count_ptr or count_ptr[0] == 0:
+            return None
+        rid_ptr = advapi32.GetSidSubAuthority(sid_ptr, count_ptr[0] - 1)
+        return int(rid_ptr[0]) if rid_ptr else None
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        if token:
+            with contextlib.suppress(Exception):
+                kernel32.CloseHandle(token)
+        if handle:
+            with contextlib.suppress(Exception):
+                kernel32.CloseHandle(handle)
+
+
+def _elevated_target_allowed(pid: int) -> Tuple[bool, str]:
+    """H-2：提权实例只能清理当前会话且完整性不高于自身的进程（失败关闭）。"""
+    if not is_admin():
+        return True, ""
+    own_session = _process_session_id(os.getpid())
+    target_session = _process_session_id(pid)
+    if own_session is None or target_session is None:
+        return False, "管理员实例无法确认目标会话，已跳过"
+    if own_session != target_session:
+        return False, "管理员实例拒绝清理其他会话的进程"
+    own_rid = _process_integrity_rid(os.getpid())
+    target_rid = _process_integrity_rid(pid)
+    if own_rid is None or target_rid is None:
+        return False, "管理员实例无法确认目标完整性级别，已跳过"
+    if target_rid > own_rid:
+        return False, "管理员实例拒绝清理更高完整性级别的进程"
+    return True, ""
 
 
 def _process_name(proc: Any) -> str:
@@ -669,21 +766,52 @@ def clean_system_file_cache() -> Tuple[bool, str]:
 # 全部小写，匹配时统一 name.lower()。
 HARD_PROTECTED_NAMES: Set[str] = {
     # 内核与登录会话
-    "system", "registry", "smss.exe", "csrss.exe", "wininit.exe",
-    "services.exe", "lsass.exe", "winlogon.exe", "logonui.exe",
+    "system",
+    "registry",
+    "smss.exe",
+    "csrss.exe",
+    "wininit.exe",
+    "services.exe",
+    "lsass.exe",
+    "winlogon.exe",
+    "logonui.exe",
     # 桌面与外壳：压工作集会直接掉帧 / 开始菜单迟滞
-    "dwm.exe", "fontdrvhost.exe", "sihost.exe", "explorer.exe",
-    "memory compression", "memcompression",
+    "dwm.exe",
+    "fontdrvhost.exe",
+    "sihost.exe",
+    "explorer.exe",
+    "memory compression",
+    "memcompression",
     # 安全软件：清理后立刻全盘重扫，反而更卡
-    "msmpeng.exe", "nissrv.exe", "mpdefendercoreservice.exe",
-    "avp.exe", "avpui.exe", "ekrn.exe", "hipstray.exe", "hipsdaemon.exe",
-    "zhudongfangyu.exe", "usysdiag.exe", "360tray.exe",
+    "msmpeng.exe",
+    "nissrv.exe",
+    "mpdefendercoreservice.exe",
+    "avp.exe",
+    "avpui.exe",
+    "ekrn.exe",
+    "hipstray.exe",
+    "hipsdaemon.exe",
+    "zhudongfangyu.exe",
+    "usysdiag.exe",
+    "360tray.exe",
     # 反作弊：被动过内存会被判定为作弊，风险不可接受
-    "easyanticheat.exe", "easyanticheat_eos.exe", "beservice.exe",
-    "vgc.exe", "vgtray.exe", "ace-guard.exe", "anticheatexpert.exe",
+    "easyanticheat.exe",
+    "easyanticheat_eos.exe",
+    "beservice.exe",
+    "vgc.exe",
+    "vgtray.exe",
+    "ace-guard.exe",
+    "anticheatexpert.exe",
     # 数据库与编译工具：缓存失效的代价远大于回收收益
-    "sqlservr.exe", "mysqld.exe", "postgres.exe", "mongod.exe",
-    "msbuild.exe", "cl.exe", "link.exe", "clang.exe", "gcc.exe",
+    "sqlservr.exe",
+    "mysqld.exe",
+    "postgres.exe",
+    "mongod.exe",
+    "msbuild.exe",
+    "cl.exe",
+    "link.exe",
+    "clang.exe",
+    "gcc.exe",
 }
 
 # 兼容旧名（v0.49.0 及以前的调用点与测试都引用这个名字）
@@ -860,9 +988,7 @@ def reclaimable_summary(
     保护名单（v0.50.0 起）、仅统计 can_clean 进程与运行中的 Agent。
     """
     skip = set(_bounded_skip_ids(skip_rule_ids))
-    threshold = _bounded_cleanup_int(
-        min_process_mb, 0, CLEANUP_MIN_PROCESS_MB_RANGE
-    )
+    threshold = _bounded_cleanup_int(min_process_mb, 0, CLEANUP_MIN_PROCESS_MB_RANGE)
     blocked = protected_names(protected)
     total_mb = 0.0
     count = 0
@@ -894,7 +1020,7 @@ def reclaimable_summary(
 
 
 def cleanup(
-    pids: List[int],
+    pids: List[Any],
     options: Dict[str, Any],
     respect_min_size: bool = True,
     cancel: Optional[Any] = None,
@@ -921,22 +1047,50 @@ def cleanup(
     result = CleanupResult()
     cancelled = False
     before = MemorySnapshot.capture()
+    if _is_cancelled(cancel):
+        cancelled = True
+        result.notes.append("程序退出，已中止剩余进程清理")
 
     # ---- L1：进程工作集 ----
     trimmed: List[Tuple[psutil.Process, int, Optional[Tuple[int, int, int]]]] = []
-    if options.get("process_working_set", True):
+    if options.get("process_working_set", True) and not cancelled:
         skip_small = int(options.get("min_process_memory_mb", 50)) * MB if respect_min_size else 0
         # 硬保护（系统关键 / 桌面 / 杀软 / 反作弊 / 数据库）+ 用户追加项
         protected = protected_names(options.get("protected_process_names"))
-        for pid in pids:
+        # beta0.0.4（M-1）：清理目标必须是扫描阶段捕获的 (pid, create_time)。
+        # 只传裸 PID 或缺少 create_time 时 fail-closed，禁止执行时用当前时间自我校验。
+        targets: List[Tuple[int, float]] = []
+        for raw in pids:
+            if isinstance(raw, (tuple, list)) and len(raw) >= 2:
+                try:
+                    pid_value = int(raw[0])
+                    expected_value = float(raw[1])
+                except (TypeError, ValueError):
+                    result.errors.append(f"无效清理目标: {raw!r}")
+                    continue
+            else:
+                result.errors.append(f"PID {raw}: 缺少进程创建时间，已拒绝清理")
+                continue
+            if pid_value <= 0 or not math.isfinite(expected_value) or expected_value <= 0:
+                result.errors.append(f"PID {pid_value}: 进程身份缺失，已拒绝清理")
+                continue
+            targets.append((pid_value, expected_value))
+        for pid, expected_ctime in targets:
             if _is_cancelled(cancel):
                 cancelled = True
                 result.notes.append("程序退出，已中止剩余进程清理")
                 break
             try:
+                allowed, reason = _elevated_target_allowed(pid)
+                if not allowed:
+                    result.errors.append(f"PID {pid}: {reason}")
+                    continue
                 proc = psutil.Process(pid)
                 name = _process_name(proc)
                 created_at = _process_created_at(proc)
+                if created_at <= 0 or abs(created_at - expected_ctime) > 0.01:
+                    result.errors.append(f"{name}({pid}): 进程身份已变化或无法确认，已跳过")
+                    continue
                 if name.lower() in protected:
                     result.skipped_processes += 1
                     continue
@@ -945,12 +1099,12 @@ def cleanup(
                     result.skipped_processes += 1
                     continue
                 before_counters = process_counters(proc)
-                ok, msg = empty_process_working_set(pid, created_at)
+                ok, msg = empty_process_working_set(pid, expected_ctime)
                 if not ok:
                     result.errors.append(f"{name}({pid}): {msg}")
                     continue
                 # 清理后再次核对身份；若 PID 在窗口内被复用或进程已退出，不计入成功。
-                if created_at > 0 and _process_created_at(proc) != created_at:
+                if abs(_process_created_at(proc) - expected_ctime) > 0.01:
                     result.errors.append(f"{name}({pid}): 进程身份在清理窗口内发生变化")
                     continue
                 result.cleaned_processes += 1

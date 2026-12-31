@@ -33,7 +33,9 @@ def load(path: Path) -> Tuple[Optional[Dict[str, Any]], Optional[Exception]]:
     if not path.exists():
         return None, None
     data, error = load_json_file(
-        path, max_bytes=4 * 1024 * 1024, max_depth=12,
+        path,
+        max_bytes=4 * 1024 * 1024,
+        max_depth=12,
         prefix="配置读取失败：",
     )
     if error:

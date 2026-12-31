@@ -11,7 +11,7 @@ from typing import List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from ...core import i18n
 from ...core.attribution import (
@@ -43,14 +43,14 @@ _LEGEND_H = 22.0
 
 def event_color(kind: str, token: tk.Tokens) -> str:
     """事件标记颜色：只从主题令牌派生，避免在控件里写死色值。"""
-    ok = getattr(token, "ok", token.accent)
-    warning = getattr(token, "warning", token.accent)
+    ok = getattr(token, "ok", token.spot)
+    warning = getattr(token, "warning", token.spot)
     if kind == EVENT_RULE_CHANGE:
-        return token.accent
+        return token.spot
     if kind == EVENT_PROCESS_NEW:
         return warning
     if kind == EVENT_LLM_LOAD:
-        return tk.mix(warning, token.accent, 0.35)
+        return tk.mix(warning, token.spot, 0.35)
     if kind == EVENT_LLM_UNLOAD:
         return tk.mix(warning, token.surface, 0.45)
     if kind == EVENT_CLEANUP:
@@ -122,8 +122,7 @@ class AttributionChart(QWidget):
         end = self._until or self._samples[-1].ts
         span = max(1, end - start)
         max_value = max(
-            [1.0]
-            + [m for point in self._samples for m in (point.ws_mb, point.private_mb)]
+            [1.0] + [m for point in self._samples for m in (point.ws_mb, point.private_mb)]
         )
         top, step = nice_axis(max_value)
         if top <= 0 or step <= 0:
@@ -142,7 +141,9 @@ class AttributionChart(QWidget):
         while value <= top + 1e-6 and guard < 12:
             guard += 1
             y = y_of(value)
-            painter.setPen(QPen(QColor(token.border), 1, Qt.SolidLine if value <= 0 else Qt.DashLine))
+            painter.setPen(
+                QPen(QColor(token.border), 1, Qt.SolidLine if value <= 0 else Qt.DashLine)
+            )
             painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
             painter.setPen(QColor(token.text_faint))
             painter.drawText(
@@ -173,8 +174,8 @@ class AttributionChart(QWidget):
             if samples[-1].ts != self._samples[-1].ts:
                 samples.append(self._samples[-1])
         runs = self._runs_for(samples)
-        ws_color = QColor(token.accent)
-        private_color = QColor(tk.mix(token.accent, token.text_dim, 0.58))
+        ws_color = QColor(token.spot)
+        private_color = QColor(tk.mix(token.spot, token.text_dim, 0.58))
 
         # 工作集曲线 + 淡填充
         for run in runs:
@@ -192,7 +193,7 @@ class AttributionChart(QWidget):
             fill.lineTo(x_of(samples[run[-1]].ts), plot.bottom())
             fill.lineTo(x_of(samples[run[0]].ts), plot.bottom())
             fill.closeSubpath()
-            area = QColor(token.accent)
+            area = QColor(token.spot)
             area.setAlpha(22)
             painter.setPen(Qt.NoPen)
             painter.setBrush(area)
@@ -236,10 +237,12 @@ class AttributionChart(QWidget):
         painter.setFont(token.font(10))
         x = _LEFT_PAD
         entries: List[Tuple[str, str]] = [
-            (i18n.tr("工作集"), token.accent),
-            (i18n.tr("私有提交"), tk.mix(token.accent, token.text_dim, 0.58)),
+            (i18n.tr("工作集"), token.spot),
+            (i18n.tr("私有提交"), tk.mix(token.spot, token.text_dim, 0.58)),
         ]
-        kinds_present = [kind for kind in EVENT_ALL_KINDS if any(item.kind == kind for item in self._events)]
+        kinds_present = [
+            kind for kind in EVENT_ALL_KINDS if any(item.kind == kind for item in self._events)
+        ]
         entries.extend((event_kind_label(kind), event_color(kind, token)) for kind in kinds_present)
         metrics = painter.fontMetrics()
         for label, color_hex in entries:
@@ -283,18 +286,28 @@ class AttributionCard(Card):
         self._agents: List[RecentAgent] = []
         self._report: Optional[AttributionReport] = None
 
-        head = QHBoxLayout()
-        head.setSpacing(token.sp(8))
+        title_row = QHBoxLayout()
+        title_row.setSpacing(token.sp(8))
         self.lbl_title = QLabel("内存归因")
         self.lbl_title.setObjectName("CardTitle")
-        head.addWidget(self.lbl_title)
+        self.lbl_title.setWordWrap(True)
+        title_row.addWidget(self.lbl_title)
         self.chip_state = chip("等待采样", "dim")
-        head.addWidget(self.chip_state)
-        head.addStretch(1)
+        title_row.addWidget(self.chip_state)
+        title_row.addStretch(1)
         self.range_switch = Segmented([spec.label for spec in RANGES], 1)
         self.range_switch.changed.connect(self._on_range_changed)
-        head.addWidget(self.range_switch)
-        self.body.addLayout(head)
+        if token.font_scale >= 1.3:
+            head_v = QVBoxLayout()
+            head_v.setSpacing(token.sp(8))
+            head_v.addLayout(title_row)
+            head_v.addWidget(self.range_switch, 0, Qt.AlignLeft)
+            self.body.addLayout(head_v)
+        else:
+            title_row.addWidget(self.range_switch)
+            head_h = QHBoxLayout()
+            head_h.addLayout(title_row)
+            self.body.addLayout(head_h)
 
         picker = QHBoxLayout()
         picker.setSpacing(token.sp(8))
@@ -326,6 +339,7 @@ class AttributionCard(Card):
         self.lbl_evidence_title = QLabel("Top 证据（仅时间相邻，不代表因果）")
         self.lbl_evidence_title.setTextFormat(Qt.PlainText)
         self.lbl_evidence_title.setObjectName("FieldLabel")
+        self.lbl_evidence_title.setWordWrap(True)
         self.body.addWidget(self.lbl_evidence_title)
 
         self.lbl_evidence = QLabel("")
@@ -370,9 +384,7 @@ class AttributionCard(Card):
 
     def _set_chip(self, text: str, level: str) -> None:
         self.chip_state.setText(i18n.translate_text(text))
-        self.chip_state.setObjectName(
-            {"accent": "Chip", "warn": "ChipWarn"}.get(level, "ChipDim")
-        )
+        self.chip_state.setObjectName({"accent": "Chip", "warn": "ChipWarn"}.get(level, "ChipDim"))
         style = self.chip_state.style()
         if style is not None:
             style.unpolish(self.chip_state)

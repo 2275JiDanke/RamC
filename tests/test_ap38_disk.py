@@ -395,7 +395,7 @@ def test_duplicate_analysis_groups_only_identical_content(tmp_path):
     a = _touch(root / "a.txt", b"A" * 100)
     b = _touch(root / "b.txt", b"A" * 100)
     c = _touch(root / "c.txt", b"B" * 100)  # 同大小不同内容
-    d = _touch(root / "d.txt", b"D" * 50)   # 不同大小
+    d = _touch(root / "d.txt", b"D" * 50)  # 不同大小
     e = _touch(root / "e.txt", b"D" * 50)
     scanner = DiskCleanScanner(analysis_roots=[root])
     result = scanner.analyze_duplicates(min_mb=0)
@@ -440,7 +440,7 @@ def test_format_bytes_helper():
     assert fmt_bytes(512) == "512 B"
     assert fmt_bytes(1024) == "1.0 KB"
     assert fmt_bytes(1024 * 1024 * 1.5) == "1.5 MB"
-    assert fmt_bytes(1024 ** 3 * 2) == "2.0 GB"
+    assert fmt_bytes(1024**3 * 2) == "2.0 GB"
     assert fmt_bytes(-1) == "—"
     assert fmt_bytes("bad") == "—"
 
@@ -622,9 +622,7 @@ def test_main_window_disk_page_lazy_and_nav(main_window, tmp_path, monkeypatch, 
     main_window._switch_page(5, show=False)
     assert main_window._disk_page is not None
     assert main_window.nav_group.button(5).isChecked()
-    qtbot.waitUntil(
-        lambda: main_window.disk_page.tree.topLevelItemCount() >= 1, timeout=5000
-    )
+    qtbot.waitUntil(lambda: main_window.disk_page.tree.topLevelItemCount() >= 1, timeout=5000)
     paths = [
         main_window.disk_page.tree.topLevelItem(i).data(0, Qt.UserRole)
         for i in range(main_window.disk_page.tree.topLevelItemCount())

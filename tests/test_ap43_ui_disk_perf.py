@@ -143,14 +143,14 @@ def test_settings_runtime_page_split_into_four_tabs(config, qtbot):
         assert page.body is page._runtime_bodies[page._runtime_tabs[index]]
     # 10 个运行子卡片全部保留，没有因为分区丢卡片
     built = sum(len(names) for _, names in RUN_TAB_GROUPS)
-    assert built == 10
+    assert built == 11
     titles = []
     for body in page._runtime_bodies.values():
         content = body.parentWidget()
         for label in content.findChildren(type(page.lbl_policy_state)):
             if label.objectName() == "CardTitle" and label.text() not in titles:
                 titles.append(label.text())
-    for expected in ("监控与告警", "定时清理", "备份", "自检", "诊断包", "软件更新"):
+    for expected in ("监控与告警", "定时清理", "备份", "自检", "诊断包", "软件更新", "关于与信任"):
         assert any(expected in title for title in titles), (expected, titles)
 
 

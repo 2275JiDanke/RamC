@@ -1,4 +1,3 @@
-
 """tray_controller.py - 托盘图标与右键菜单。
 
 为什么单独一层：
@@ -33,10 +32,10 @@ class TrayController(QObject):
     helpRequested = Signal()
     quitRequested = Signal()
     autoScanToggled = Signal(bool)
-    muteResetRequested = Signal()   # 清除本会话「不再提醒」的 Agent
+    muteResetRequested = Signal()  # 清除本会话「不再提醒」的应用
     scheduleSkipToggled = Signal(bool)  # 托盘「今天不再按点清理」
-    pauseToggled = Signal(bool)        # 托盘「暂停监控 1 小时 / 恢复监控」
-    silentToggled = Signal(bool)       # 托盘「静默模式」
+    pauseToggled = Signal(bool)  # 托盘「暂停监控 1 小时 / 恢复监控」
+    silentToggled = Signal(bool)  # 托盘「静默模式」
 
     def __init__(self, config, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
@@ -47,6 +46,7 @@ class TrayController(QObject):
         self._menu: Optional[QMenu] = None
         self._summary: Optional[Tuple[int, int, float, int, float]] = None
         self._paused_mins = 0
+        self._guard_line = ""
         # 菜单先建好：无托盘环境（远程桌面、部分测试）也要能通过快捷键弹菜单，
         # 而且「恢复提醒」这类动作的可用状态不该依赖托盘是否存在
         self._build_menu(tk.current())
@@ -63,7 +63,7 @@ class TrayController(QObject):
         self.tray = QSystemTrayIcon(tray_icon(token.accent), self)
         self.tray.setToolTip(escape_qt_text(f"{APP_NAME}  v{APP_VERSION}"))
         self._apply_summary()
-        if self._menu is not None:      # _build_menu 一定会建，类型上是 Optional
+        if self._menu is not None:  # _build_menu 一定会建，类型上是 Optional
             self.tray.setContextMenu(self._menu)
         self.tray.activated.connect(self._on_activated)
         self.set_visible(bool(self.config.get("general.show_tray_icon", True)))
@@ -91,7 +91,7 @@ class TrayController(QObject):
 
         # 括号里的 &X 是助记键：菜单弹出后按 Alt+X 即可选中，纯键盘也能走完全流程
         add("monitor", "显示主界面(&S)", self.showRequested, "把窗口唤到最前")
-        add("bolt", "立即优化(&O)", self.cleanAllRequested, "回收全部可清理的 Agent 工作集")
+        add("bolt", "立即优化(&O)", self.cleanAllRequested, "回收全部可清理应用的工作集")
         menu.addSeparator()
 
         self.act_auto = menu.addAction("自动扫描(&A)")
@@ -114,11 +114,9 @@ class TrayController(QObject):
 
         # 静音是会话级的，必须留一个明确的恢复入口；没有静音时置灰，避免误以为失效
         self.act_reset_mute = menu.addAction("恢复提醒(&M)")
-        self.act_reset_mute.setToolTip("清除本会话「不再提醒」的 Agent")
+        self.act_reset_mute.setToolTip("清除本会话「不再提醒」的应用")
         self.act_reset_mute.setEnabled(False)
-        self.act_reset_mute.triggered.connect(
-            lambda _checked=False: self.muteResetRequested.emit()
-        )
+        self.act_reset_mute.triggered.connect(lambda _checked=False: self.muteResetRequested.emit())
 
         # 「今天不再按点清理」：给「今天要跑编译 / 演示，别清我内存」留一个明确出口。
         # 它只停按点触发，空闲触发照旧——用户说的是「别到点清」，不是「一天都别清」。
@@ -247,9 +245,11 @@ class TrayController(QObject):
         else:
             running, total, total_mb, processes, reclaim_mb = summary
             text = (
-                i18n.tr("{running} 个 Agent · 占用 {memory}", running=running, memory=fmt_mb(total_mb))
+                i18n.tr(
+                    "{running} 个受管应用 · 占用 {memory}", running=running, memory=fmt_mb(total_mb)
+                )
                 if running
-                else i18n.tr("暂无 Agent 运行")
+                else i18n.tr("暂无受管应用运行")
             )
             if running and reclaim_mb > 0:
                 text += i18n.tr(" · 可回收 {memory}", memory=fmt_mb(reclaim_mb))
@@ -261,10 +261,28 @@ class TrayController(QObject):
                 tip_lines.append(i18n.tr("进程 {processes} 个", processes=processes))
             if reclaim_mb > 0:
                 tip_lines.append(i18n.tr("可回收 = 点「立即优化」能拿回来的工作集"))
+        if getattr(self, "_guard_line", ""):
+            tip_lines.append(self._guard_line)
         if self.act_summary is not None:
             self.act_summary.setText(text)
         if self.tray is not None:
             self.tray.setToolTip(escape_qt_text("\n".join(tip_lines)))
+
+    def set_guard_status(self, decision) -> None:
+        """托盘 tooltip 追加性能守护状态；不新增菜单项，避免影响既有快捷键。"""
+        state = str(getattr(decision, "state", "off") or "off")
+        if state == "active":
+            mode = str(getattr(decision, "mode", "guard") or "guard")
+            line = i18n.tr("性能守护中（全局压制）") if mode == "global" else i18n.tr("性能守护中")
+        elif state == "idle":
+            line = i18n.tr("性能守护：待机")
+        elif state == "paused":
+            line = i18n.tr("性能守护：已暂停")
+        else:
+            line = ""
+        if line != getattr(self, "_guard_line", ""):
+            self._guard_line = line
+            self._apply_summary()
 
     def retranslate(self) -> None:
         """语言切换后刷新菜单：静态项重译，动态摘要与暂停倒计时按新语言重算。"""

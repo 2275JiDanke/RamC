@@ -136,7 +136,9 @@ def test_summary_without_samples_is_not_passed() -> None:
 def test_startup_record_bounded_and_corrupt_tolerant(tmp_path: Path) -> None:
     path = tmp_path / stability.STARTUP_FILE
     for i in range(25):
-        assert stability.record_startup(900.0 + i, 600.0 + i, mode="visible", version="0.67.0", path=path)
+        assert stability.record_startup(
+            900.0 + i, 600.0 + i, mode="visible", version="0.67.0", path=path
+        )
     history = stability.load_startup_history(path)
     assert len(history) == stability.STARTUP_HISTORY_LIMIT
     latest = stability.latest_startup(path)
@@ -173,9 +175,7 @@ def test_crash_recovery_session_and_user_quit_semantics(tmp_path: Path) -> None:
     assert corrupt is not None and corrupt.get("corrupt") is True
 
 
-def test_portable_and_multi_user_instance_names_are_isolated(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_portable_and_multi_user_instance_names_are_isolated(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("USERNAME", "alice")
     datadir.set_override(tmp_path / "portable-a")
     name_a = single_instance.server_name()
@@ -261,9 +261,7 @@ def test_scanner_commandline_validation_is_throttled(config, monkeypatch) -> Non
     assert len(calls) == 2, "第 3 轮间隔后应重新核验 PID 复用"
 
 
-def test_hidden_window_defers_ui_rebuild_and_restores_on_show(
-    main_window, qtbot
-) -> None:
+def test_hidden_window_defers_ui_rebuild_and_restores_on_show(main_window, qtbot) -> None:
     from app.core.scanner import AgentStatus
 
     window = main_window

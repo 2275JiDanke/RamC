@@ -57,15 +57,9 @@ def _seed_hot_records(config: Config) -> None:
 def test_recommend_skips_only_hot_and_metrics_quantified() -> None:
     records = []
     for index in range(2):
-        records.append(
-            _record(100.0 + index, "doubao", mb=500.0, freed=1000.0, drop=0.10)
-        )
-        records.append(
-            _record(200.0 + index, "cursor", mb=500.0, freed=1000.0, drop=0.50)
-        )
-        records.append(
-            _record(300.0 + index, "wechat", mb=500.0, freed=1000.0, drop=0.90)
-        )
+        records.append(_record(100.0 + index, "doubao", mb=500.0, freed=1000.0, drop=0.10))
+        records.append(_record(200.0 + index, "cursor", mb=500.0, freed=1000.0, drop=0.50))
+        records.append(_record(300.0 + index, "wechat", mb=500.0, freed=1000.0, drop=0.90))
 
     items = recommend_skips(records)
     assert [item.rule_id for item in items] == ["doubao"]
@@ -270,15 +264,34 @@ def test_report_adoption_rate_and_suggestion_line() -> None:
         AdviceRow("cursor", "Cursor", "warm", 50.0, 500.0, 250.0, False),
     ]
     report = Report(
-        kind="week", title="本周周报", period=period, generated_ts=200.0,
-        cleanups=2, by_scope={"一键优化": 2}, freed_mb=1500.0, dropped_mb=350.0,
-        settled=2, unsettled=0, effective_pct=23.3, refaults=0, io_mb=0.0,
-        verdict="回弹偏高", daily=[], top_agents=[], advice=advice, skip_total=1,
-        saved_mb_min=None, schedule=ScheduleSummary(), memory=None,
+        kind="week",
+        title="本周周报",
+        period=period,
+        generated_ts=200.0,
+        cleanups=2,
+        by_scope={"一键优化": 2},
+        freed_mb=1500.0,
+        dropped_mb=350.0,
+        settled=2,
+        unsettled=0,
+        effective_pct=23.3,
+        refaults=0,
+        io_mb=0.0,
+        verdict="回弹偏高",
+        daily=[],
+        top_agents=[],
+        advice=advice,
+        skip_total=1,
+        saved_mb_min=None,
+        schedule=ScheduleSummary(),
+        memory=None,
     )
     assert report.advice_adoption_pct == 50.0
     lines = suggestion_lines(report)
-    assert "本期回弹偏高（60 秒有效回落率 < 70%）的 Agent 有 2 个，其中 1 个已加入跳过名单（采纳率 50%）。" in lines
+    assert (
+        "本期回弹偏高（60 秒有效回落率 < 70%）的 Agent 有 2 个，其中 1 个已加入跳过名单（采纳率 50%）。"
+        in lines
+    )
 
 
 def test_history_page_temporary_skip_and_metrics(config, monkeypatch) -> None:
@@ -343,5 +356,5 @@ def test_settings_summary_and_main_window_expire(main_window) -> None:
     window.config.set("cleanup.skip_until", {rid: 1.0}, autosave=False)
     assert window._expire_timed_skips() is True
     assert not window.config.is_cleanup_skipped(rid)
-    assert window.settings_page.lbl_cleanup_skip.text() == "当前没有跳过任何 Agent"
+    assert window.settings_page.lbl_cleanup_skip.text() == "当前没有跳过任何应用"
     assert window._expire_timed_skips() is False

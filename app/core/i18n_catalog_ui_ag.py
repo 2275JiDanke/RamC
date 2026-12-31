@@ -5,7 +5,12 @@ from __future__ import annotations
 from typing import Tuple
 
 ROWS: Tuple[Tuple[str, str, str, str], ...] = (
-    ("尚未检查过更新", "尚未檢查過更新", "No update check has been run yet", "更新確認はまだ実行されていません"),
+    (
+        "尚未检查过更新",
+        "尚未檢查過更新",
+        "No update check has been run yet",
+        "更新確認はまだ実行されていません",
+    ),
     (
         "上次检查：{time} · {summary}",
         "上次檢查：{time} · {summary}",

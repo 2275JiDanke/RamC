@@ -36,7 +36,7 @@ def test_override_redirects_every_kind_of_file(tmp_path) -> None:
         assert datadir.peaks_path() == tmp_path / "peaks.json"
         assert datadir.log_dir() == tmp_path / "logs"
 
-        config = Config()                       # 默认路径，必须跟随覆盖
+        config = Config()  # 默认路径，必须跟随覆盖
         assert config.path == tmp_path / "config.json"
         assert config.rules_path == tmp_path / "rules.json"
         assert config.history_store.path == tmp_path / "history.jsonl"
@@ -63,8 +63,13 @@ def test_env_var_is_honoured_when_no_flag(monkeypatch, tmp_path) -> None:
 
 
 def test_parse_data_dir_forms() -> None:
-    assert cli.parse_args(["app", "--data-dir", r"D:\Portable"])["values"]["data_dir"] == r"D:\Portable"
-    assert cli.parse_args(["app", r"--data-dir=D:\Portable"])["values"]["data_dir"] == r"D:\Portable"
+    assert (
+        cli.parse_args(["app", "--data-dir", r"D:\Portable"])["values"]["data_dir"]
+        == r"D:\Portable"
+    )
+    assert (
+        cli.parse_args(["app", r"--data-dir=D:\Portable"])["values"]["data_dir"] == r"D:\Portable"
+    )
     # 单独 --data-dir 视为「启动界面 + 覆盖目录」
     parsed = cli.parse_args(["app", "--data-dir", r"D:\Portable"])
     assert parsed["command"] == ""

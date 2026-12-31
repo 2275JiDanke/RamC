@@ -77,13 +77,11 @@ _QUOTED_PATH_RE = re.compile(r'"[^"\r\n]*[\\/][^"\r\n]*"|\'[^\'\r\n]*[\\/][^\'\r
 # Windows 盘符路径与 UNC 路径。
 # 允许紧跟在短选项字母后（如 -IC:\Users\alice\file.txt），同时仍排除 URL 协议头。
 _WIN_ABS_PATH_RE = re.compile(
-    r'(?i)(?:(?<![A-Za-z0-9_])|(?<=-[A-Za-z0-9]))'
+    r"(?i)(?:(?<![A-Za-z0-9_])|(?<=-[A-Za-z0-9]))"
     r'(?:[a-z]:[\\/]|\\\\)[^\s"\'<>|,;)\]]*'
 )
 # 相对的反斜杠路径（如 Users\alice\secret.txt）
-_WIN_REL_PATH_RE = re.compile(
-    r'(?i)(?<![A-Za-z0-9_])[A-Za-z0-9_.-]+(?:\\[^\s"\'<>|,;)\]]+)+'
-)
+_WIN_REL_PATH_RE = re.compile(r'(?i)(?<![A-Za-z0-9_])[A-Za-z0-9_.-]+(?:\\[^\s"\'<>|,;)\]]+)+')
 # POSIX 绝对路径；负向前瞻排除 URL 里的 ://（协议头后紧跟 // 不匹配这里）
 _POSIX_ABS_PATH_RE = re.compile(
     r'(?:(?<![A-Za-z0-9_:/])|(?<=-[A-Za-z0-9]))/(?![/\\])(?:[^\s"\'<>|,;)\]]*/)?[^\s"\'<>|,;)\]]*'
@@ -486,9 +484,7 @@ def _read_log_tail_no_follow(path: Path) -> bytes:
         if not stat.S_ISREG(info.st_mode):
             raise OSError("日志路径不是普通文件")
         if info.st_size > MAX_LOG_SOURCE_BYTES:
-            raise OSError(
-                f"日志文件过大（{info.st_size} B，上限 {MAX_LOG_SOURCE_BYTES} B）"
-            )
+            raise OSError(f"日志文件过大（{info.st_size} B，上限 {MAX_LOG_SOURCE_BYTES} B）")
         offset = max(0, int(info.st_size) - MAX_LOG_READ_BYTES)
         os.lseek(fd, offset, os.SEEK_SET)
         chunks: List[bytes] = []
@@ -591,9 +587,7 @@ def _snapshot_json(snapshot: Dict[str, Any]) -> str:
 def _resolve_target(target: Optional[Path], fallback_ext: str = "zip") -> Path:
     if target is None:
         try:
-            return safe_fs.absolute_local_path(
-                datadir.local_root() / default_name(fallback_ext)
-            )
+            return safe_fs.absolute_local_path(datadir.local_root() / default_name(fallback_ext))
         except (OSError, ValueError) as exc:
             raise SnapshotError(f"写问题现场快照失败：{exc}") from exc
     raw = str(target)
@@ -613,9 +607,7 @@ def _resolve_target(target: Optional[Path], fallback_ext: str = "zip") -> Path:
 
 
 def _is_reparse_info(info: os.stat_result) -> bool:
-    return stat.S_ISLNK(info.st_mode) or bool(
-        getattr(info, "st_file_attributes", 0) & 0x400
-    )
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 0x400)
 
 
 def _validate_target_path(target: Path) -> None:
@@ -627,29 +619,23 @@ def _validate_target_path(target: Path) -> None:
         except FileNotFoundError:
             parent = current.parent
             if parent == current:
-                raise SnapshotError(f"写问题现场快照失败：无法定位输出路径根目录：{target}") from None
+                raise SnapshotError(
+                    f"写问题现场快照失败：无法定位输出路径根目录：{target}"
+                ) from None
             current = parent
             continue
         except OSError as exc:
             raise SnapshotError(f"写问题现场快照失败：无法检查输出路径：{exc}") from exc
         if _is_reparse_info(info):
-            raise SnapshotError(
-                f"写问题现场快照失败：输出路径包含符号链接 / 重解析点：{current}"
-            )
+            raise SnapshotError(f"写问题现场快照失败：输出路径包含符号链接 / 重解析点：{current}")
         if current == target:
             if not stat.S_ISREG(info.st_mode):
-                raise SnapshotError(
-                    f"写问题现场快照失败：输出目标不是普通文件：{target}"
-                )
+                raise SnapshotError(f"写问题现场快照失败：输出目标不是普通文件：{target}")
             nlink = int(getattr(info, "st_nlink", 1) or 1)
             if nlink > 1:
-                raise SnapshotError(
-                    f"写问题现场快照失败：输出目标是硬链接，已拒绝覆盖：{target}"
-                )
+                raise SnapshotError(f"写问题现场快照失败：输出目标是硬链接，已拒绝覆盖：{target}")
         elif not stat.S_ISDIR(info.st_mode):
-            raise SnapshotError(
-                f"写问题现场快照失败：输出路径父级不是目录：{current}"
-            )
+            raise SnapshotError(f"写问题现场快照失败：输出路径父级不是目录：{current}")
         parent = current.parent
         if parent == current:
             break
@@ -705,16 +691,12 @@ def _check_elevated_target_access(target: Path) -> None:
                 ) from None
             current = parent
         except OSError as exc:
-            raise SnapshotError(
-                f"写问题现场快照失败：无法检查输出目录：{exc}"
-            ) from exc
+            raise SnapshotError(f"写问题现场快照失败：无法检查输出目录：{exc}") from exc
     while True:
         try:
             info = os.lstat(current)
         except OSError as exc:
-            raise SnapshotError(
-                f"写问题现场快照失败：无法检查输出目录：{exc}"
-            ) from exc
+            raise SnapshotError(f"写问题现场快照失败：无法检查输出目录：{exc}") from exc
         if _is_reparse_info(info) or not stat.S_ISDIR(info.st_mode):
             raise SnapshotError(
                 f"写问题现场快照失败：输出父级不是普通目录或包含重解析点：{current}"

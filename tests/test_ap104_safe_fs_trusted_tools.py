@@ -102,7 +102,9 @@ def test_read_rejects_reparse_target(tmp_path: Path, monkeypatch: pytest.MonkeyP
         safe_fs.read_bounded_no_follow(target, 100)
 
 
-def test_write_rejects_reparse_target_before_writing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_write_rejects_reparse_target_before_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     target = tmp_path / "out.txt"
     target.write_text("keep", encoding="utf-8")
     monkeypatch.setattr(safe_fs.os, "lstat", _fake_reparse_lstat(target))
@@ -113,7 +115,9 @@ def test_write_rejects_reparse_target_before_writing(tmp_path: Path, monkeypatch
     assert list(tmp_path.glob("*.tmp")) == []
 
 
-def test_ensure_plain_dir_creates_nested_and_rejects_reparse(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ensure_plain_dir_creates_nested_and_rejects_reparse(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     nested = safe_fs.ensure_plain_dir(tmp_path / "a" / "b")
     assert nested.is_dir() and safe_fs.is_plain_dir_no_reparse(nested)
 
@@ -156,7 +160,9 @@ def test_write_supports_string_payload_and_harden_callback(tmp_path: Path) -> No
 # ---------------------------------------------------------------------------
 # 受信系统工具
 # ---------------------------------------------------------------------------
-def test_trusted_system_tool_from_fake_system32(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_trusted_system_tool_from_fake_system32(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     system32 = tmp_path / "System32"
     system32.mkdir()
     tool = system32 / "icacls.exe"
@@ -175,7 +181,15 @@ def test_trusted_system_tool_from_fake_system32(tmp_path: Path, monkeypatch: pyt
 
 @pytest.mark.parametrize(
     "name",
-    ["", r"..\icacls.exe", r"sub/icacls.exe", r"C:\Windows\icacls.exe", "icacls.exe:ads", "bad name.exe", "..exe"],
+    [
+        "",
+        r"..\icacls.exe",
+        r"sub/icacls.exe",
+        r"C:\Windows\icacls.exe",
+        "icacls.exe:ads",
+        "bad name.exe",
+        "..exe",
+    ],
 )
 def test_trusted_system_tool_rejects_non_names(name: str) -> None:
     with pytest.raises(OSError):
@@ -222,7 +236,9 @@ def test_schedule_and_watchdog_use_trusted_schtasks(
 # ---------------------------------------------------------------------------
 # key_guard：ACL 先收紧再写明文、备份 / 目标链接拒绝
 # ---------------------------------------------------------------------------
-def test_private_key_acl_tightened_before_plaintext(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_private_key_acl_tightened_before_plaintext(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     if os.name != "nt":
         pytest.skip("Windows ACL")
     from tools import key_guard
@@ -248,7 +264,9 @@ def test_private_key_acl_tightened_before_plaintext(tmp_path: Path, monkeypatch:
     assert entries[0][3] & 0x1F01FF == 0x1F01FF
 
 
-def test_private_key_write_failure_leaves_no_plaintext(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_private_key_write_failure_leaves_no_plaintext(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from tools import key_guard
 
     def fail(_path: Path) -> None:
@@ -262,7 +280,9 @@ def test_private_key_write_failure_leaves_no_plaintext(tmp_path: Path, monkeypat
     assert list(tmp_path.iterdir()) == []
 
 
-def test_private_key_rejects_reparse_target_and_backup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_private_key_rejects_reparse_target_and_backup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from tools import key_guard
 
     target = tmp_path / "private.json"
@@ -277,7 +297,9 @@ def test_private_key_rejects_reparse_target_and_backup(tmp_path: Path, monkeypat
     assert not (tmp_path / "private.json.bak").exists()
 
 
-def test_private_key_refuses_missing_trusted_icacls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_private_key_refuses_missing_trusted_icacls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     if os.name != "nt":
         pytest.skip("Windows ACL")
     from tools import key_guard
@@ -330,20 +352,16 @@ def test_static_guard_blocks_resolve_replace_and_resolved_writes() -> None:
 
 def test_static_guard_blocks_unresolvable_write_paths() -> None:
     env_write = (
-        "import os\n"
-        "target = os.environ['LOCALAPPDATA'] + '\\\\x.json'\n"
-        "os.replace(tmp, target)\n"
+        "import os\ntarget = os.environ['LOCALAPPDATA'] + '\\\\x.json'\nos.replace(tmp, target)\n"
     )
     assert any(
-        issue.rule == "WRITE_UNRESOLVABLE_PATH"
-        for issue in scan_unresolvable_writes(env_write)
+        issue.rule == "WRITE_UNRESOLVABLE_PATH" for issue in scan_unresolvable_writes(env_write)
     )
     unc_write = "def f(path):\n    path.write_text('x')\n"
     assert scan_unresolvable_writes(unc_write) == []
     literal_unc = "import os\nos.replace(tmp, r'\\\\server\\share\\x.json')\n"
     assert any(
-        issue.rule == "WRITE_UNRESOLVABLE_PATH"
-        for issue in scan_unresolvable_writes(literal_unc)
+        issue.rule == "WRITE_UNRESOLVABLE_PATH" for issue in scan_unresolvable_writes(literal_unc)
     )
     safe = (
         "import os\nfrom app.core import safe_fs\n"
@@ -392,7 +410,9 @@ def test_write_manifest_rejects_unc_ads_and_target_reparse(
         update.write_manifest(manifest, target)
 
 
-def test_write_template_rejects_unc_and_link(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_write_template_rejects_unc_and_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from app.core import policy
 
     if os.name == "nt":

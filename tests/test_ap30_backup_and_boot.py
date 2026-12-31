@@ -65,9 +65,7 @@ def test_normalize_and_xml_shape():
 
 
 def test_weekdays_only_uses_weekly_schedule():
-    xml = schedule_task.build_task_xml(
-        "C:\\App\\RamC.exe", "PC\\me", ["09:00"], weekdays_only=True
-    )
+    xml = schedule_task.build_task_xml("C:\\App\\RamC.exe", "PC\\me", ["09:00"], weekdays_only=True)
     assert "<ScheduleByWeek>" in xml
     assert "<Monday" in xml and "<Friday" in xml
     assert "<ScheduleByDay>" not in xml
@@ -194,7 +192,9 @@ def test_scheduled_clean_skips_on_battery_and_scene(config, monkeypatch):
     assert run_scheduled_clean(config) == 0
     # 电池关掉后进入场景判断：锁屏 / 全屏都要让路
     monkeypatch.setattr("app.core.schedule.is_on_battery", lambda: False)
-    monkeypatch.setattr("app.core.presence.detect", lambda: Presence(scene=SCENE_LOCKED, locked=True))
+    monkeypatch.setattr(
+        "app.core.presence.detect", lambda: Presence(scene=SCENE_LOCKED, locked=True)
+    )
     assert run_scheduled_clean(config) == 0
     assert config.get("meta.schedule_last_ts", 0) == 0
 
@@ -243,16 +243,18 @@ def test_scheduled_clean_cleans_and_records(config, monkeypatch):
     )
     assert run_scheduled_clean(config) == 0
     assert config.get("meta.schedule_last_ts", 0) > 0
-    assert str(config.get("meta.schedule_last_slot", "")).startswith(
-        date.today().isoformat()
-    )
+    assert str(config.get("meta.schedule_last_slot", "")).startswith(date.today().isoformat())
     records = config.history()
     assert records and records[0]["scope"] == "定时清理（计划任务兜底）"
     assert records[0]["freed"] == 512.0
 
 
 def test_pick_cleanable_pids_respects_quiet_and_skip():
-    statuses = [_status(pid=1), _status("cursor", pid=2, cpu=90.0, idle=0.0), _status("edge", pid=3)]
+    statuses = [
+        _status(pid=1),
+        _status("cursor", pid=2, cpu=90.0, idle=0.0),
+        _status("edge", pid=3),
+    ]
     # quiet_only：只取低活跃的 1 和 3
     assert pick_cleanable_pids(statuses, quiet_only=True) == [1, 3]
     # 跳过名单优先于活跃度

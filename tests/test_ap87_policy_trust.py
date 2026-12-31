@@ -63,7 +63,9 @@ def _signed_file(
     target = _write_json(tmp_path / "policy.json", policy.sign_policy_data(payload, private_key))
     trust = tmp_path / "policy_trust.json"
     if with_trust:
-        written, _key_id, error = policy.trust_policy_key(public_key, path=trust, label="测试管理员")
+        written, _key_id, error = policy.trust_policy_key(
+            public_key, path=trust, label="测试管理员"
+        )
         assert written is not None and not error
     return target, trust
 
@@ -153,9 +155,7 @@ def test_malformed_trust_table_blocks_unsigned_downgrade(tmp_path) -> None:
 
 def test_signed_policy_rejects_stale_or_forged_trust_entry(tmp_path, keypair) -> None:
     private_key, _public_key = keypair
-    policy_path, trust_path = _signed_file(
-        tmp_path, private_key, keypair[1], with_trust=False
-    )
+    policy_path, trust_path = _signed_file(tmp_path, private_key, keypair[1], with_trust=False)
     forged = _write_json(
         trust_path,
         {
@@ -200,7 +200,12 @@ def test_machine_trust_path_security_failure_is_rejected(tmp_path, monkeypatch, 
         {
             "schema": policy.POLICY_TRUST_SCHEMA,
             "version": 1,
-            "keys": [{"key_id": policy._normalize_policy_key(public_key)["key_id"], "public_key": public_key}],
+            "keys": [
+                {
+                    "key_id": policy._normalize_policy_key(public_key)["key_id"],
+                    "public_key": public_key,
+                }
+            ],
         },
     )
     monkeypatch.setattr(datadir, "machine_program_data_root", lambda: tmp_path / "pd")
@@ -224,7 +229,10 @@ def test_revision_and_ignored_reasons_in_snapshot(tmp_path) -> None:
     )
     assert snapshot.ok and snapshot.file_ok
     assert snapshot.settings["monitor.silent_mode"] is True
-    assert any(item["source"] == "gpo" and item["value_name"] == "ScanIntervalSec" for item in snapshot.ignored)
+    assert any(
+        item["source"] == "gpo" and item["value_name"] == "ScanIntervalSec"
+        for item in snapshot.ignored
+    )
     public = snapshot.public_dict()
     assert public["sources"]["file"]["revision"] == 1
     assert public["sources"]["registry"]["ignored_count"] == 1
@@ -235,7 +243,9 @@ def test_revision_and_ignored_reasons_in_snapshot(tmp_path) -> None:
 def test_config_change_detection_reports_restart_required(tmp_path, keypair) -> None:
     private_key, public_key = keypair
     policy_path, trust_path = _signed_file(tmp_path, private_key, public_key, revision=1)
-    cfg = Config(str(tmp_path / "config.json"), policy_path=policy_path, policy_trust_path=trust_path)
+    cfg = Config(
+        str(tmp_path / "config.json"), policy_path=policy_path, policy_trust_path=trust_path
+    )
     assert cfg.policy.settings["monitor.scan_interval_sec"] == 15
     assert cfg.check_policy_change().changed is False
 
@@ -252,7 +262,9 @@ def test_config_change_detection_reports_restart_required(tmp_path, keypair) -> 
     assert cfg.policy_pending_change is not None and cfg.policy_pending is not None
 
     # 重启（新 Config）后生效
-    reloaded = Config(str(tmp_path / "config.json"), policy_path=policy_path, policy_trust_path=trust_path)
+    reloaded = Config(
+        str(tmp_path / "config.json"), policy_path=policy_path, policy_trust_path=trust_path
+    )
     assert reloaded.get("monitor.scan_interval_sec") == 30
     assert reloaded.policy_pending_change is None
 
@@ -260,7 +272,9 @@ def test_config_change_detection_reports_restart_required(tmp_path, keypair) -> 
 def test_config_change_detection_broken_policy_keeps_running_snapshot(tmp_path, keypair) -> None:
     private_key, public_key = keypair
     policy_path, trust_path = _signed_file(tmp_path, private_key, public_key)
-    cfg = Config(str(tmp_path / "config.json"), policy_path=policy_path, policy_trust_path=trust_path)
+    cfg = Config(
+        str(tmp_path / "config.json"), policy_path=policy_path, policy_trust_path=trust_path
+    )
     policy_path.write_text("{broken", encoding="utf-8")
     change = cfg.check_policy_change()
     assert change.changed and not change.ok and not change.restart_required
@@ -271,10 +285,17 @@ def test_config_change_detection_broken_policy_keeps_running_snapshot(tmp_path, 
 def test_cli_status_adds_sources_ignored_and_revision(tmp_path, capsys, monkeypatch) -> None:
     private_key, public_key = _keypair()
     policy_path, _trust = _signed_file(tmp_path, private_key, public_key)
-    code = cli.handle([
-        "prog", "--policy-file", str(policy_path), "--data-dir", str(tmp_path / "d1"),
-        "--policy-status", "--json",
-    ])
+    code = cli.handle(
+        [
+            "prog",
+            "--policy-file",
+            str(policy_path),
+            "--data-dir",
+            str(tmp_path / "d1"),
+            "--policy-status",
+            "--json",
+        ]
+    )
     payload = json.loads(capsys.readouterr().out)
     assert code == 0 and payload["ok"] is True
     assert payload["source"] == "file" and payload["revision"] == 1
@@ -288,10 +309,18 @@ def test_cli_report_export_and_parse_args(tmp_path, capsys) -> None:
     private_key, public_key = _keypair()
     policy_path, _trust = _signed_file(tmp_path, private_key, public_key, revision=3)
     report_path = tmp_path / "out" / "report.json"
-    code = cli.handle([
-        "prog", "--policy-file", str(policy_path), "--data-dir", str(tmp_path / "d2"),
-        "--policy-report", str(report_path), "--json",
-    ])
+    code = cli.handle(
+        [
+            "prog",
+            "--policy-file",
+            str(policy_path),
+            "--data-dir",
+            str(tmp_path / "d2"),
+            "--policy-report",
+            str(report_path),
+            "--json",
+        ]
+    )
     payload = json.loads(capsys.readouterr().out)
     assert code == 0 and payload["ok"] is True
     assert payload["conclusion"] == "compliant"
@@ -317,10 +346,18 @@ def test_cli_report_non_compliant_returns_nonzero(tmp_path, capsys) -> None:
     raw["settings"]["monitor.scan_interval_sec"] = 99999
     _write_json(bad, raw)
     out = tmp_path / "report.json"
-    code = cli.handle([
-        "prog", "--policy-file", str(bad), "--data-dir", str(tmp_path / "d3"),
-        "--policy-report", str(out), "--json",
-    ])
+    code = cli.handle(
+        [
+            "prog",
+            "--policy-file",
+            str(bad),
+            "--data-dir",
+            str(tmp_path / "d3"),
+            "--policy-report",
+            str(out),
+            "--json",
+        ]
+    )
     payload = json.loads(capsys.readouterr().out)
     assert code == 1 and payload["ok"] is False
     assert payload["conclusion"] == "non_compliant"
@@ -357,15 +394,36 @@ def test_policy_sign_tool_sign_verify_trust(tmp_path, capsys) -> None:
     public_file = _write_json(tmp_path / "public.json", public_key)
     base_file = _write_json(tmp_path / "base.json", _base_policy())
     signed_file = tmp_path / "signed.json"
-    assert policy_sign.main([
-        "sign", str(base_file), "--private", str(private_file), "--out", str(signed_file),
-        "--revision", "4",
-    ]) == 0
+    assert (
+        policy_sign.main(
+            [
+                "sign",
+                str(base_file),
+                "--private",
+                str(private_file),
+                "--out",
+                str(signed_file),
+                "--revision",
+                "4",
+            ]
+        )
+        == 0
+    )
     assert "版本 4" in capsys.readouterr().out
     trust_file = tmp_path / "policy_trust.json"
-    assert policy_sign.main([
-        "trust-key", str(public_file), "--store", str(trust_file), "--label", "管理员",
-    ]) == 0
+    assert (
+        policy_sign.main(
+            [
+                "trust-key",
+                str(public_file),
+                "--store",
+                str(trust_file),
+                "--label",
+                "管理员",
+            ]
+        )
+        == 0
+    )
     capsys.readouterr()
     assert policy_sign.main(["verify", str(signed_file), "--trust", str(trust_file), "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
@@ -383,7 +441,9 @@ def test_policy_sign_tool_sign_verify_trust(tmp_path, capsys) -> None:
 def test_settings_policy_card_shows_signature_version_and_pending(tmp_path, keypair, qtbot) -> None:
     private_key, public_key = keypair
     policy_path, trust_path = _signed_file(tmp_path, private_key, public_key, revision=1)
-    cfg = Config(str(tmp_path / "config.json"), policy_path=policy_path, policy_trust_path=trust_path)
+    cfg = Config(
+        str(tmp_path / "config.json"), policy_path=policy_path, policy_trust_path=trust_path
+    )
     page = SettingsPage(cfg)
     qtbot.addWidget(page)
     text = page.lbl_policy_state.text()
@@ -392,7 +452,9 @@ def test_settings_policy_card_shows_signature_version_and_pending(tmp_path, keyp
 
     _write_json(
         policy_path,
-        policy.sign_policy_data(_base_policy({"monitor.scan_interval_sec": 30}, revision=2), private_key),
+        policy.sign_policy_data(
+            _base_policy({"monitor.scan_interval_sec": 30}, revision=2), private_key
+        ),
     )
     cfg.check_policy_change()
     page._refresh_policy_state()
@@ -426,7 +488,9 @@ def test_installer_validates_and_deploys_policy_trust_table(tmp_path, monkeypatc
     base = tmp_path / "ProgramData"
     base.mkdir()
     monkeypatch.setattr(module, "_program_data_dir", lambda: base)
-    monkeypatch.setattr(module, "_ensure_secure_policy_dir", lambda target: target.mkdir(exist_ok=True))
+    monkeypatch.setattr(
+        module, "_ensure_secure_policy_dir", lambda target: target.mkdir(exist_ok=True)
+    )
     monkeypatch.setattr(module, "_apply_admin_security", lambda path, is_dir: None)
     monkeypatch.setattr(module, "_validate_policy_object", lambda path, is_dir, **kwargs: None)
     target = module.deploy_machine_policy_trust(source)

@@ -244,9 +244,7 @@ def register_restart() -> bool:
         # v0.42.0 及之前误把四个 NO_* 全置位，等于把自动重启彻底关掉了。
         flags = 0
         restart_args = subprocess.list2cmdline(["--recover", *datadir.cli_args()])
-        result = int(
-            ctypes.windll.kernel32.RegisterApplicationRestart(restart_args, flags)
-        )
+        result = int(ctypes.windll.kernel32.RegisterApplicationRestart(restart_args, flags))
         return result == 0
     except Exception:  # noqa: BLE001 - 登记失败不影响运行
         return False

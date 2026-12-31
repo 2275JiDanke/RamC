@@ -55,9 +55,9 @@ class FakeWinreg:
     def EnumKey(self, key: _FakeHandle, index: int) -> str:
         prefix = key.path + "\\"
         children = sorted(
-            path[len(prefix):]
+            path[len(prefix) :]
             for path in self.keys
-            if path.startswith(prefix) and "\\" not in path[len(prefix):]
+            if path.startswith(prefix) and "\\" not in path[len(prefix) :]
         )
         if index >= len(children):
             raise OSError("no more data")
@@ -72,7 +72,9 @@ class FakeWinreg:
             raise FileNotFoundError(name)
         return values[name]
 
-    def SetValueEx(self, key: _FakeHandle, name: str, reserved: int, kind: int, value: object) -> None:
+    def SetValueEx(
+        self, key: _FakeHandle, name: str, reserved: int, kind: int, value: object
+    ) -> None:
         self.add_key(key.path)[name] = (value, kind)
 
     def DeleteValue(self, key: _FakeHandle, name: str) -> None:
@@ -99,7 +101,7 @@ def fake_reg(monkeypatch):
 # ---------- 纯函数 ----------
 def test_command_exe_path_handles_quotes_and_bare_path() -> None:
     assert autostart.command_exe_path(WANT) == r"C:\Apps\RamC\release\v0.38.0\RamC-0.38.0.exe"
-    assert autostart.command_exe_path('F:\\x\\a.exe --autostart') == r"F:\x\a.exe"
+    assert autostart.command_exe_path("F:\\x\\a.exe --autostart") == r"F:\x\a.exe"
     assert autostart.command_exe_path("") == ""
 
 
@@ -112,7 +114,9 @@ def test_mark_disabled_reads_first_byte_low_bit() -> None:
 
 # ---------- 开关读写 ----------
 def test_set_autostart_writes_command_and_clears_disabled_mark(fake_reg) -> None:
-    fake_reg.set_value(autostart.APPROVED_KEY, autostart.VALUE_NAME, bytes([3, 0, 0, 0]) + b"\x00" * 8, 3)
+    fake_reg.set_value(
+        autostart.APPROVED_KEY, autostart.VALUE_NAME, bytes([3, 0, 0, 0]) + b"\x00" * 8, 3
+    )
 
     assert autostart.set_autostart(True) == "已启用开机自启（已清除系统禁用标记）"
     assert autostart.registered_command() == WANT
@@ -150,7 +154,9 @@ def test_sync_writes_when_missing(fake_reg) -> None:
 
 def test_sync_clears_disabled_mark_even_if_path_current(fake_reg) -> None:
     fake_reg.set_value(autostart.RUN_KEY, autostart.VALUE_NAME, WANT, FakeWinreg.REG_SZ)
-    fake_reg.set_value(autostart.APPROVED_KEY, autostart.VALUE_NAME, bytes([3, 0, 0, 0]) + b"\x00" * 8, 3)
+    fake_reg.set_value(
+        autostart.APPROVED_KEY, autostart.VALUE_NAME, bytes([3, 0, 0, 0]) + b"\x00" * 8, 3
+    )
 
     healed = autostart.sync_autostart(True)
     assert "禁用" in healed
@@ -183,7 +189,12 @@ def test_describe_flags_invalid_registered_path(fake_reg) -> None:
     # 指向真实存在的文件（当前解释器）才算有效
     import sys
 
-    fake_reg.set_value(autostart.RUN_KEY, autostart.VALUE_NAME, f'"{sys.executable}" --autostart', FakeWinreg.REG_SZ)
+    fake_reg.set_value(
+        autostart.RUN_KEY,
+        autostart.VALUE_NAME,
+        f'"{sys.executable}" --autostart',
+        FakeWinreg.REG_SZ,
+    )
     text, ok = autostart.describe()
     assert ok is True and sys.executable in text
 
@@ -195,7 +206,9 @@ def fake_notify(monkeypatch):
     base = tray_promote.NOTIFY_KEY
     fake.add_key(base)
     fake.add_key(base + "\\111111")
-    fake.set_value(base + "\\111111", "ExecutablePath", "C:/Apps/RamC/release/v0.38.0/RamC-0.38.0.exe", 1)
+    fake.set_value(
+        base + "\\111111", "ExecutablePath", "C:/Apps/RamC/release/v0.38.0/RamC-0.38.0.exe", 1
+    )
     fake.set_value(base + "\\111111", "UID", 0, 4)
     fake.add_key(base + "\\222222")
     fake.set_value(base + "\\222222", "ExecutablePath", r"D:\Other\other.exe", 1)
@@ -215,7 +228,9 @@ def test_ensure_promoted_writes_flag_once(fake_notify) -> None:
     assert tray_promote.ensure_promoted(exe) is True
     stored = fake_notify.keys[tray_promote.NOTIFY_KEY + "\\111111"]["IsPromoted"]
     assert stored == (1, FakeWinreg.REG_DWORD)
-    assert "IsPromoted" not in fake_notify.keys[tray_promote.NOTIFY_KEY + "\\222222"], "别的 exe 不该被动到"
+    assert "IsPromoted" not in fake_notify.keys[tray_promote.NOTIFY_KEY + "\\222222"], (
+        "别的 exe 不该被动到"
+    )
 
     assert tray_promote.ensure_promoted(exe) is False, "已经是 1 就不必反复写"
 

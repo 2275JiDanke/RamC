@@ -19,3 +19,11 @@ def escape_qt_text(value: Any) -> str:
 def plain_text(value: Any) -> str:
     """不做 HTML 转义、仅统一为字符串的展示文本（配合 PlainText 控件使用）。"""
     return "" if value is None else str(value)
+
+
+def button_text(value: Any) -> str:
+    """QCheckBox / QPushButton 等纯文本按钮类控件的显示文本。
+
+    这些控件不吃 HTML，但会把 ``&`` 当作助记符前缀；转义成 ``&&`` 才能原样显示。
+    """
+    return plain_text(value).replace("&", "&&")

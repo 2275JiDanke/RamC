@@ -56,10 +56,11 @@ EXCLUDED_DIR_NAMES = {
     "__pycache__",
     "node_modules",
     "release",
+    "scratch",
 }
 EXCLUDED_DIR_PREFIXES = ("dist", "build")
-EXCLUDED_FILE_NAMES = {".DS_Store", "version_info.txt"}
-EXCLUDED_FILE_SUFFIXES = (".pyc", ".pyo", ".log")
+EXCLUDED_FILE_NAMES = {".DS_Store", ".env", "version_info.txt"}
+EXCLUDED_FILE_SUFFIXES = (".pyc", ".pyo", ".log", ".pem", ".key", ".pfx", ".p12")
 EXCLUDED_RELATIVE_PATHS = {
     "docs/ap80_baseline_eval.json",
     "tools/benchmark_ap80_baseline.py",
@@ -129,7 +130,11 @@ def build_setup_zip(setup_exe: Path, target: Path) -> Path:
 
 def write_manifest(release_dir: Path) -> Path:
     entries = sorted(
-        (path for path in release_dir.iterdir() if path.is_file() and path.name != "SHA256SUMS.txt"),
+        (
+            path
+            for path in release_dir.iterdir()
+            if path.is_file() and path.name != "SHA256SUMS.txt"
+        ),
         key=lambda path: path.name,
     )
     lines = [f"{sha256_file(path)}  {path.name}  {path.stat().st_size}" for path in entries]
@@ -143,6 +148,7 @@ def verify_manifest(release_dir: Path) -> tuple[bool, list[str]]:
     if not manifest.is_file():
         return False, [f"缺少校验清单：{manifest}"]
     problems: list[str] = []
+    listed: set[str] = set()
     for line in manifest.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
@@ -151,6 +157,13 @@ def verify_manifest(release_dir: Path) -> tuple[bool, list[str]]:
             problems.append(f"清单行格式不对：{line}")
             continue
         expected_hash, name, expected_size = parts
+        if name in listed:
+            problems.append(f"清单重复条目：{name}")
+            continue
+        listed.add(name)
+        if Path(name).name != name or name in (".", ".."):
+            problems.append(f"清单文件名不安全：{name}")
+            continue
         path = release_dir / name
         if not path.is_file():
             problems.append(f"缺少文件：{name}")
@@ -162,6 +175,18 @@ def verify_manifest(release_dir: Path) -> tuple[bool, list[str]]:
                 f"{name} 不一致：SHA256 {actual_hash[:12]}… / {expected_hash[:12]}…，"
                 f"字节 {actual_size} / {expected_size}"
             )
+    # AP138（L-6）：双向比对，归档目录里出现清单外的文件同样判失败
+    try:
+        actual_names = {
+            path.name
+            for path in release_dir.iterdir()
+            if path.is_file() and path.name != "SHA256SUMS.txt"
+        }
+    except OSError as exc:
+        problems.append(f"读取归档目录失败：{exc}")
+        actual_names = set()
+    for extra in sorted(actual_names - listed):
+        problems.append(f"清单外多余文件：{extra}")
     return not problems, problems
 
 
@@ -172,9 +197,7 @@ def archive(version: str, force: bool, dry_run: bool) -> Path:
     required = (single_exe, portable, setup_exe)
     missing = [str(path) for path in required if not path.is_file()]
     if missing:
-        raise SystemExit(
-            "缺少构建产物，先按 README 打包：\n  " + "\n  ".join(missing)
-        )
+        raise SystemExit("缺少构建产物，先按 README 打包：\n  " + "\n  ".join(missing))
 
     target_dir = RELEASE_ROOT / f"v{version}"
     if target_dir.exists() and not force:
@@ -223,10 +246,14 @@ def print_release_summary(release_dir: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="归档 RamC 发布产物并生成校验清单")
-    parser.add_argument("--version", default=None, help="默认取 app/core/constants.py 的 APP_VERSION")
+    parser.add_argument(
+        "--version", default=None, help="默认取 app/core/constants.py 的 APP_VERSION"
+    )
     parser.add_argument("--force", action="store_true", help="覆盖已存在的 release/v<版本>/")
     parser.add_argument("--dry-run", action="store_true", help="只打印计划，不复制/压缩")
-    parser.add_argument("--verify-only", action="store_true", help="只复核已有归档的 SHA256 与字节数")
+    parser.add_argument(
+        "--verify-only", action="store_true", help="只复核已有归档的 SHA256 与字节数"
+    )
     args = parser.parse_args()
 
     version = args.version or app_version()

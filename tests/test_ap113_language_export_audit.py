@@ -174,7 +174,9 @@ def test_policy_and_rule_pack_compliance_reports_localized():
         assert not _CJK.search(check["detail"]), check
 
     i18n.set_language("ja")
-    rep_ja = policy.compliance_report(policy.Policy(path=Path("missing.json")), app_version="0.70.1")
+    rep_ja = policy.compliance_report(
+        policy.Policy(path=Path("missing.json")), app_version="0.70.1"
+    )
     assert rep_ja["conclusion_label"] != "No enterprise policy configured"
     assert _KANA.search(rep_ja["conclusion_label"])
 

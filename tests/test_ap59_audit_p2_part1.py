@@ -51,7 +51,11 @@ def test_notification_dialog_labels_use_plain_text(qtbot, tmp_path):
     assert dialog.cards
     card = dialog.cards[0]
     assert card.lbl_body is not None
-    labels = [label for label in card.findChildren(QLabel) if label.objectName() in {"NotifTitle", "FieldDesc", "ChipDim"}]
+    labels = [
+        label
+        for label in card.findChildren(QLabel)
+        if label.objectName() in {"NotifTitle", "FieldDesc", "ChipDim"}
+    ]
     assert {label.objectName() for label in labels} == {"NotifTitle", "FieldDesc", "ChipDim"}
     assert all(label.textFormat() == Qt.PlainText for label in labels)
 

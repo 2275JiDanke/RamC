@@ -42,15 +42,24 @@ def test_switch_page_builds_only_the_target_page(main_window):
 def test_deferred_scan_timings_are_applied_when_settings_page_builds(main_window):
     from app.core.scanner import ScanTimings
 
-    timings = ScanTimings(
-        enum_ms=1.0, cmdline_ms=2.0, match_ms=3.0, memory_ms=4.0,
-        parent_ms=5.0, unmatched_ms=6.0, total_ms=21.0,
-    ) if _timings_support_kwargs() else ScanTimings()
+    timings = (
+        ScanTimings(
+            enum_ms=1.0,
+            cmdline_ms=2.0,
+            match_ms=3.0,
+            memory_ms=4.0,
+            parent_ms=5.0,
+            unmatched_ms=6.0,
+            total_ms=21.0,
+        )
+        if _timings_support_kwargs()
+        else ScanTimings()
+    )
     main_window._on_scan_timings(timings)
-    assert main_window._settings_page is None          # 没被顺手建出来
+    assert main_window._settings_page is None  # 没被顺手建出来
     assert main_window._pending_scan_timings is not None
     main_window._switch_page(2, show=False)
-    assert main_window._pending_scan_timings is None   # 建页时补上并清空
+    assert main_window._pending_scan_timings is None  # 建页时补上并清空
 
 
 def _timings_support_kwargs() -> bool:
@@ -68,7 +77,7 @@ def test_hide_schedules_trim_and_showing_stops_timer(main_window):
         main_window.hide()
         main_window._trim_self_now()
         assert trim.called
-        assert not main_window._trim_timer.isActive()   # 可见/退出时会停掉周期补刀
+        assert not main_window._trim_timer.isActive()  # 可见/退出时会停掉周期补刀
         main_window.show()
         assert not main_window._trim_timer.isActive()
 
@@ -90,8 +99,8 @@ def test_trim_skips_when_window_visible(main_window):
 
 def test_own_memory_counters_shape():
     counters = own_memory_counters()
-    if counters is None:      # 非 Windows 或读数失败
+    if counters is None:  # 非 Windows 或读数失败
         return
     private, ws, private_ws = counters
     assert private > 0 and ws > 0 and private_ws > 0
-    assert private_ws <= ws   # 私有工作集是工作集的子集
+    assert private_ws <= ws  # 私有工作集是工作集的子集

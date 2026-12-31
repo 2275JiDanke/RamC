@@ -46,7 +46,11 @@ def test_registered_command_parses_query_output(monkeypatch) -> None:
     monkeypatch.setattr(
         watchdog,
         "_run_schtasks",
-        lambda args: (0, f"<Task><Actions><Exec><Command>{EXE}</Command></Exec></Actions></Task>", ""),
+        lambda args: (
+            0,
+            f"<Task><Actions><Exec><Command>{EXE}</Command></Exec></Actions></Task>",
+            "",
+        ),
     )
     assert watchdog.registered_command() == EXE
 

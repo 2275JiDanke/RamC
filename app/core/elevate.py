@@ -106,7 +106,12 @@ def relaunch_as_admin() -> tuple[bool, str]:
     exe, params = current_target()
     try:
         result = ctypes.windll.shell32.ShellExecuteW(
-            None, "runas", exe, params, None, 1  # SW_SHOWNORMAL
+            None,
+            "runas",
+            exe,
+            params,
+            None,
+            1,  # SW_SHOWNORMAL
         )
     except Exception as exc:  # pragma: no cover - 依赖系统环境
         return False, f"提权调用失败：{exc}"

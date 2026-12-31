@@ -82,9 +82,7 @@ def _write(pack: Dict[str, Any], path: Path) -> Path:
     return saved
 
 
-def _signed(
-    pack: Dict[str, Any], private_key: Dict[str, str], path: Path
-) -> Path:
+def _signed(pack: Dict[str, Any], private_key: Dict[str, str], path: Path) -> Path:
     return _write(rp.sign_pack_with_private_key(pack, private_key), path)
 
 
@@ -182,7 +180,9 @@ def test_min_max_app_version_enforced(tmp_path: Path) -> None:
     assert not high.ok and "<= 0.68.5" in high.error and not high.compatible
     # 1~4 段版本号按补零比较
     assert rp.evaluate_requirements({"min_app_version": "0.68"}, app_version="0.68.0")[0]
-    assert rp.evaluate_requirements({"max_app_version": "0.68.0.1"}, app_version="0.68.1")[0] is False
+    assert (
+        rp.evaluate_requirements({"max_app_version": "0.68.0.1"}, app_version="0.68.1")[0] is False
+    )
 
 
 def test_platform_requirement_enforced(tmp_path: Path) -> None:
@@ -218,9 +218,7 @@ def test_deprecation_warns_before_expiry_and_rejects_at_or_after_expiry(tmp_path
     assert auto["deprecation"]["deprecated"] is True
 
 
-def test_organization_trust_store_write_and_enforcement(
-    tmp_path: Path, keypair, keypair2
-) -> None:
+def test_organization_trust_store_write_and_enforcement(tmp_path: Path, keypair, keypair2) -> None:
     private_key, public_key = keypair
     other_private, _other_public = keypair2
     org = _org_trust(tmp_path, public_key)
@@ -242,7 +240,9 @@ def test_organization_trust_store_write_and_enforcement(
     assert untrusted.organization_enforced and "未受组织信任" in untrusted.error
     assert untrusted.trust_source == "none"
 
-    unsigned = rp.load_pack(_write(_pack(proc="unsigned.exe"), tmp_path / "unsigned.json"), org_trust_path=org)
+    unsigned = rp.load_pack(
+        _write(_pack(proc="unsigned.exe"), tmp_path / "unsigned.json"), org_trust_path=org
+    )
     assert not unsigned.ok and unsigned.signature_status == "unsigned"
     assert "未签名规则包被拒绝" in unsigned.error
 
@@ -250,7 +250,9 @@ def test_organization_trust_store_write_and_enforcement(
 def test_corrupt_or_missing_org_trust_fails_closed(tmp_path: Path, keypair, monkeypatch) -> None:
     private_key, _public_key = keypair
     pack = _signed(_pack(proc="failclosed.exe"), private_key, tmp_path / "signed.json")
-    monkeypatch.setattr(datadir, "organization_rule_pack_trust_path", lambda: tmp_path / "missing.json")
+    monkeypatch.setattr(
+        datadir, "organization_rule_pack_trust_path", lambda: tmp_path / "missing.json"
+    )
     normal = rp.load_pack(pack)
     assert normal.ok and normal.signature_status == "valid_untrusted"
     assert not normal.organization_enforced
@@ -265,9 +267,7 @@ def test_corrupt_or_missing_org_trust_fails_closed(tmp_path: Path, keypair, monk
     assert "规则包被拒绝" in rejected.error and "组织级规则包信任表无效" in rejected.error
 
 
-def test_user_trust_cannot_bypass_organization_trust(
-    tmp_path: Path, keypair, keypair2
-) -> None:
+def test_user_trust_cannot_bypass_organization_trust(tmp_path: Path, keypair, keypair2) -> None:
     _private_key, public_key = keypair
     other_private, other_public = keypair2
     datadir.set_override(tmp_path / "data")
@@ -294,13 +294,21 @@ def test_audit_log_records_applied_rejected_and_caps_entries(tmp_path: Path, mon
     expired_path = _write(
         _pack(
             proc="audit-expired.exe",
-            deprecation={"deprecated": True, "reason": "过期", "expires_at": "2026-01-01T00:00:00+00:00"},
+            deprecation={
+                "deprecated": True,
+                "reason": "过期",
+                "expires_at": "2026-01-01T00:00:00+00:00",
+            },
         ),
         tmp_path / "expired.json",
     )
     expired_preview = rp.load_pack(expired_path, now=datetime(2026, 12, 20, tzinfo=UTC))
     assert not rp.record_pack_audit(
-        expired_preview, action="import", applied=False, error=expired_preview.error, source=str(expired_path)
+        expired_preview,
+        action="import",
+        applied=False,
+        error=expired_preview.error,
+        source=str(expired_path),
     )
     log, error = rp.load_audit_log()
     assert error == "" and log["schema"] == rp.AUDIT_SCHEMA and len(log["entries"]) == 2
@@ -314,7 +322,12 @@ def test_audit_log_records_applied_rejected_and_caps_entries(tmp_path: Path, mon
         assert not rp.record_audit_event({"action": "probe", "index": index})
     capped, error = rp.load_audit_log()
     assert error == "" and [item["index"] for item in capped["entries"]] == [2, 3, 4]
-    assert json.loads((tmp_path / "data" / "rule_pack_audit.json").read_text(encoding="utf-8"))["version"] == 1
+    assert (
+        json.loads((tmp_path / "data" / "rule_pack_audit.json").read_text(encoding="utf-8"))[
+            "version"
+        ]
+        == 1
+    )
 
 
 def test_corrupt_audit_log_returns_error_and_refuses_overwrite(tmp_path: Path) -> None:
@@ -328,9 +341,7 @@ def test_corrupt_audit_log_returns_error_and_refuses_overwrite(tmp_path: Path) -
     assert audit_file.read_text(encoding="utf-8") == original
 
 
-def test_compliance_report_conclusions_and_audit_summary(
-    tmp_path: Path, keypair, keypair2
-) -> None:
+def test_compliance_report_conclusions_and_audit_summary(tmp_path: Path, keypair, keypair2) -> None:
     private_key, public_key = keypair
     other_private, _other_public = keypair2
     org = _org_trust(tmp_path, public_key)
@@ -339,15 +350,23 @@ def test_compliance_report_conclusions_and_audit_summary(
     expired = _signed(
         _pack(
             proc="report-expired.exe",
-            deprecation={"deprecated": True, "reason": "过期", "expires_at": "2026-01-01T00:00:00+00:00"},
+            deprecation={
+                "deprecated": True,
+                "reason": "过期",
+                "expires_at": "2026-01-01T00:00:00+00:00",
+            },
         ),
         private_key,
         tmp_path / "expired.json",
     )
-    untrusted = _signed(_pack(proc="report-untrusted.exe"), other_private, tmp_path / "untrusted.json")
+    untrusted = _signed(
+        _pack(proc="report-untrusted.exe"), other_private, tmp_path / "untrusted.json"
+    )
     audit = tmp_path / "audit.json"
     rp.record_audit_event({"action": "import", "ok": True, "applied": True, "added": 1}, path=audit)
-    rp.record_audit_event({"action": "import", "ok": False, "applied": False, "error": "过期"}, path=audit)
+    rp.record_audit_event(
+        {"action": "import", "ok": False, "applied": False, "error": "过期"}, path=audit
+    )
 
     report = rp.build_compliance_report(
         [signed, unsigned, expired, untrusted],
@@ -361,7 +380,10 @@ def test_compliance_report_conclusions_and_audit_summary(
     assert report["schema"] == rp.REPORT_SCHEMA and report["version"] == 1
     assert report["conclusion"] == "non_compliant" and report["ok"] is False
     assert [item["conclusion"] for item in report["packs"]] == [
-        "compliant", "rejected", "rejected", "rejected"
+        "compliant",
+        "rejected",
+        "rejected",
+        "rejected",
     ]
     assert report["organization_trust"]["enforced"] is True
     assert report["audit"]["count"] == 2
@@ -372,7 +394,10 @@ def test_compliance_report_conclusions_and_audit_summary(
     assert checks["pack_compliance"]["ok"] is False
 
     compliant = rp.build_compliance_report(
-        [signed], [], org_trust_path=org, audit_path_override=audit,
+        [signed],
+        [],
+        org_trust_path=org,
+        audit_path_override=audit,
         now=datetime(2026, 12, 20, tzinfo=UTC),
     )
     assert compliant["conclusion"] == "compliant" and compliant["ok"] is True
@@ -385,7 +410,10 @@ def test_compliance_report_conclusions_and_audit_summary(
         tmp_path / "deprecated.json",
     )
     dep_report = rp.build_compliance_report(
-        [deprecated_pack], [], org_trust_path=org, audit_path_override=audit,
+        [deprecated_pack],
+        [],
+        org_trust_path=org,
+        audit_path_override=audit,
         now=datetime(2026, 12, 20, tzinfo=UTC),
     )
     assert dep_report["packs"][0]["conclusion"] == "attention"
@@ -393,7 +421,9 @@ def test_compliance_report_conclusions_and_audit_summary(
 
     bad_org = tmp_path / "bad_org.json"
     bad_org.write_text("{}", encoding="utf-8")
-    bad_report = rp.build_compliance_report([signed], [], org_trust_path=bad_org, audit_path_override=audit)
+    bad_report = rp.build_compliance_report(
+        [signed], [], org_trust_path=bad_org, audit_path_override=audit
+    )
     assert bad_report["conclusion"] == "non_compliant" and bad_report["ok"] is False
 
     target, error = rp.write_compliance_report(tmp_path / "report.json", compliant)
@@ -402,10 +432,17 @@ def test_compliance_report_conclusions_and_audit_summary(
 
 
 def test_cli_parse_report_and_audit_options() -> None:
-    parsed = cli.parse_args([
-        "prog", "--rule-pack-report", "out.json",
-        "--rule-pack", "a.json", "--rule-pack", "b.json",
-    ])
+    parsed = cli.parse_args(
+        [
+            "prog",
+            "--rule-pack-report",
+            "out.json",
+            "--rule-pack",
+            "a.json",
+            "--rule-pack",
+            "b.json",
+        ]
+    )
     assert parsed["command"] == "rule_pack_report"
     assert parsed["values"]["path"] == "out.json"
     assert parsed["values"]["packs"] == ["a.json", "b.json"]
@@ -424,10 +461,17 @@ def test_cli_import_audit_and_rejection_under_org_trust(
     org = _org_trust(tmp_path, public_key)
     monkeypatch.setattr(datadir, "organization_rule_pack_trust_path", lambda: org)
     unsigned = _write(_pack(proc="cli-unsigned.exe"), tmp_path / "unsigned.json")
-    rejected_code = cli.handle([
-        "prog", "--data-dir", str(data_dir),
-        "--import-pack", str(unsigned), "--apply", "--json",
-    ])
+    rejected_code = cli.handle(
+        [
+            "prog",
+            "--data-dir",
+            str(data_dir),
+            "--import-pack",
+            str(unsigned),
+            "--apply",
+            "--json",
+        ]
+    )
     assert rejected_code == 1
     log, error = rp.load_audit_log(data_dir / "rule_pack_audit.json")
     assert error == "" and len(log["entries"]) == 1
@@ -435,10 +479,17 @@ def test_cli_import_audit_and_rejection_under_org_trust(
     assert "未签名规则包被拒绝" in log["entries"][0]["error"]
 
     trusted = _signed(_pack(proc="cli-trusted.exe"), private_key, tmp_path / "trusted.json")
-    ok_code = cli.handle([
-        "prog", "--data-dir", str(data_dir),
-        "--import-pack", str(trusted), "--apply", "--json",
-    ])
+    ok_code = cli.handle(
+        [
+            "prog",
+            "--data-dir",
+            str(data_dir),
+            "--import-pack",
+            str(trusted),
+            "--apply",
+            "--json",
+        ]
+    )
     assert ok_code == 0
     log, error = rp.load_audit_log(data_dir / "rule_pack_audit.json")
     assert error == "" and len(log["entries"]) == 2
@@ -446,9 +497,7 @@ def test_cli_import_audit_and_rejection_under_org_trust(
     assert log["entries"][1]["trust_source"] == "organization"
 
 
-def test_cli_report_and_audit_commands(
-    tmp_path: Path, keypair, monkeypatch, capsys
-) -> None:
+def test_cli_report_and_audit_commands(tmp_path: Path, keypair, monkeypatch, capsys) -> None:
     private_key, public_key = keypair
     data_dir = tmp_path / "data"
     org = _org_trust(tmp_path, public_key)
@@ -457,26 +506,46 @@ def test_cli_report_and_audit_commands(
     expired = _signed(
         _pack(
             proc="cli-report-expired.exe",
-            deprecation={"deprecated": True, "reason": "过期", "expires_at": "2026-01-01T00:00:00+00:00"},
+            deprecation={
+                "deprecated": True,
+                "reason": "过期",
+                "expires_at": "2026-01-01T00:00:00+00:00",
+            },
         ),
         private_key,
         tmp_path / "expired.json",
     )
     bad_out = tmp_path / "bad_report.json"
-    code = cli.handle([
-        "prog", "--data-dir", str(data_dir),
-        "--rule-pack-report", str(bad_out), "--rule-pack", str(expired), "--json",
-    ])
+    code = cli.handle(
+        [
+            "prog",
+            "--data-dir",
+            str(data_dir),
+            "--rule-pack-report",
+            str(bad_out),
+            "--rule-pack",
+            str(expired),
+            "--json",
+        ]
+    )
     assert code == 1
     payload = json.loads(capsys.readouterr().out)
     assert payload["ok"] is False and payload["conclusion"] == "non_compliant"
     assert json.loads(bad_out.read_text(encoding="utf-8"))["conclusion"] == "non_compliant"
 
     good_out = tmp_path / "good_report.json"
-    code = cli.handle([
-        "prog", "--data-dir", str(data_dir),
-        "--rule-pack-report", str(good_out), "--rule-pack", str(good), "--json",
-    ])
+    code = cli.handle(
+        [
+            "prog",
+            "--data-dir",
+            str(data_dir),
+            "--rule-pack-report",
+            str(good_out),
+            "--rule-pack",
+            str(good),
+            "--json",
+        ]
+    )
     assert code == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["ok"] is True and payload["conclusion"] == "compliant"
@@ -494,7 +563,10 @@ def test_sign_tool_org_trust_key_and_verify(tmp_path: Path, keypair, capsys) -> 
     key_file = tmp_path / "public_key.json"
     key_file.write_text(json.dumps(public_key), encoding="utf-8")
     org = tmp_path / "org_trust.json"
-    assert rule_pack_sign.trust_key_file(key_file, label="签名工具", organization=True, trust_file=org) == 0
+    assert (
+        rule_pack_sign.trust_key_file(key_file, label="签名工具", organization=True, trust_file=org)
+        == 0
+    )
     assert "组织级=True" in capsys.readouterr().out
     stored = rp.load_organization_trust(org)
     assert stored.ok and stored.keys[0]["label"] == "签名工具"

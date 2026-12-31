@@ -91,6 +91,11 @@ class Presence:
     camera: bool = False
     mic: bool = False
     locked: bool = False
+    # AP137（L-4）：前台 / 锁屏探测失败标记；守护遇到它必须本轮 fail-closed 暂停
+    probe_failed: bool = False
+    # beta0.0.9（AP154）：音频占用（麦克风 / 摄像头采集）与电源状态（插电 True / 电池 False / 未知 None）
+    audio_active: bool = False
+    power_plugged: Optional[bool] = None
 
     @property
     def active(self) -> bool:
@@ -129,21 +134,25 @@ _user32 = _load_lib("user32") if IS_WINDOWS else None
 _shell32 = _load_lib("shell32") if IS_WINDOWS else None
 
 
-def _foreground() -> Tuple[int, str]:
-    """前台窗口的 (PID, 小写进程名)。取不到返回 (0, "")。"""
+def _foreground_status() -> Tuple[int, str, bool]:
+    """前台窗口的 (PID, 小写进程名, 探测是否成功)。
+
+    AP137：API 调用本身抛异常 / 系统库缺失属于探测失败（ok=False），与
+    「当前确实没有前台窗口」（hwnd=0，ok=True）区分开，供守护 fail-closed。
+    """
     if _user32 is None:
-        return 0, ""
+        return 0, "", False
     try:
         hwnd = _user32.GetForegroundWindow()
         if not hwnd:
-            return 0, ""
+            return 0, "", True
         pid = ctypes.c_ulong(0)
         _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         value = int(pid.value)
         if value <= 0:
-            return 0, ""
+            return 0, "", False
     except Exception:  # noqa: BLE001
-        return 0, ""
+        return 0, "", False
     name = ""
     try:
         import psutil
@@ -151,7 +160,27 @@ def _foreground() -> Tuple[int, str]:
         name = psutil.Process(value).name().lower()
     except Exception:  # noqa: BLE001 - 进程刚好退出 / 权限不足
         name = ""
-    return value, name
+    return value, name, True
+
+
+def _foreground() -> Tuple[int, str]:
+    """前台窗口的 (PID, 小写进程名)。取不到返回 (0, "")。"""
+    pid, name, _ok = _foreground_status()
+    return pid, name
+
+
+def _input_desktop_status() -> Optional[bool]:
+    """能否打开当前输入桌面；返回 None 表示探测失败（无法判断）。"""
+    if _user32 is None:
+        return None
+    try:
+        handle = _user32.OpenInputDesktop(0, False, 0x0001)  # DESKTOP_READOBJECTS
+        if not handle:
+            return False
+        _user32.CloseDesktop(handle)
+        return True
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _input_desktop_available() -> bool:
@@ -160,25 +189,26 @@ def _input_desktop_available() -> bool:
     打不开只当「可能锁屏」的一半证据：还必须「没有前台进程」才判锁屏，
     这样远程桌面、UAC 安全桌面等边缘情况不会把普通使用误判成锁屏。
     """
-    if _user32 is None:
-        return True
-    try:
-        handle = _user32.OpenInputDesktop(0, False, 0x0001)  # DESKTOP_READOBJECTS
-        if not handle:
-            return False
-        _user32.CloseDesktop(handle)
-        return True
-    except Exception:  # noqa: BLE001 - 探测不了就当没锁屏，避免误避让
-        return True
+    status = _input_desktop_status()
+    return True if status is None else bool(status)
+
+
+def _locked_state_status(exe: str) -> Tuple[bool, bool]:
+    """返回 (是否锁屏, 探测是否失败)。"""
+    if exe in _LOCK_EXES:
+        return True, False
+    if exe:
+        return False, False
+    status = _input_desktop_status()
+    if status is None:
+        return False, True
+    return (not status), False
 
 
 def _locked_state(exe: str) -> bool:
     """是否锁屏：锁屏界面进程命中，或「没有前台 + 输入桌面打不开」。"""
-    if exe in _LOCK_EXES:
-        return True
-    if exe:
-        return False
-    return not _input_desktop_available()
+    locked, _failed = _locked_state_status(exe)
+    return locked
 
 
 def _notification_state() -> int:
@@ -370,20 +400,31 @@ def _scene_from(
 
 
 def detect() -> Presence:
-    """探测一次。任何一路失败都退化成「该路没信号」，不影响其它几路。"""
-    pid, exe = _foreground()
+    """探测一次。普通信号失败仍按中性值降级；唯独前台 / 锁屏探测失败会置
+    probe_failed=True，让性能守护本轮 fail-closed 暂停，而不是误以为前台 PID=0。
+    """
+    pid, exe, fg_ok = _foreground_status()
     camera = _capability_in_use("webcam")
     mic = _capability_in_use("microphone")
-    locked = _locked_state(exe)
+    locked, lock_failed = _locked_state_status(exe)
     # 桌面 / 任务栏本身就是「满屏且无标题栏」；本程序自己是无边框窗口，
     # 最大化后同样满足几何条件——两者都不该算作需要避让的场景。
     fullscreen = (
-        not locked
+        fg_ok
+        and not locked
         and bool(exe)
         and exe != "explorer.exe"
         and exe not in _SELF_EXES
         and _foreground_fullscreen()
     )
+    power_plugged: Optional[bool] = None
+    try:
+        import psutil
+
+        battery = psutil.sensors_battery()
+        power_plugged = True if battery is None else bool(getattr(battery, "power_plugged", True))
+    except Exception:  # noqa: BLE001 - 台式机 / 读取失败保持 None
+        power_plugged = None
     return Presence(
         scene=_scene_from(_notification_state(), camera, mic, fullscreen, locked),
         foreground_pid=pid,
@@ -391,6 +432,9 @@ def detect() -> Presence:
         camera=camera,
         mic=mic,
         locked=locked,
+        probe_failed=bool(not fg_ok or lock_failed),
+        audio_active=bool(mic),
+        power_plugged=power_plugged,
     )
 
 
@@ -459,9 +503,9 @@ class PresenceMonitor:
             return self._cached
         try:
             value = self._probe()
-            self._cached = value if isinstance(value, Presence) else Presence()
-        except Exception:  # noqa: BLE001 - 探测失败 = 没有场景
-            self._cached = Presence()
+            self._cached = value if isinstance(value, Presence) else Presence(probe_failed=True)
+        except Exception:  # noqa: BLE001 - 探测失败必须显式标记，供守护 fail-closed
+            self._cached = Presence(probe_failed=True)
         self._stamp = now
         self._primed = True
         return self._cached

@@ -74,6 +74,7 @@ def classify_scope(scope: Any) -> str:
         return "manual"
     return "other"
 
+
 def display_scope(value: Any) -> str:
     """界面 / CSV / 导出里的来源显示；记录内的原始 scope 仍保留中文规范值用于筛选。"""
     text = str(value or "清理").strip() or "清理"
@@ -175,9 +176,7 @@ def write_history_csv(path: Path, records: Iterable[Dict[str, Any]]) -> Path:
     return target
 
 
-def write_csv_rows(
-    path: Path, header: Iterable[str], rows: Iterable[Iterable[Any]]
-) -> Path:
+def write_csv_rows(path: Path, header: Iterable[str], rows: Iterable[Iterable[Any]]) -> Path:
     """通用 CSV 写出（带 BOM）；供按周汇总等「非逐条记录」的视图复用。"""
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\r\n")
@@ -270,7 +269,7 @@ class HistoryStore:
 
     def _compact(self) -> None:
         """只保留最近 max_records 条，原子替换，避免文件无线增长。"""
-        keep = list(reversed(self.records()))     # 转成从旧到新写回
+        keep = list(reversed(self.records()))  # 转成从旧到新写回
         self.path.parent.mkdir(parents=True, exist_ok=True)
         handle, tmp_path = tempfile.mkstemp(
             prefix="res_hist_", suffix=".jsonl", dir=str(self.path.parent)
@@ -294,7 +293,7 @@ class HistoryStore:
         if not legacy or self.count() > 0:
             return 0
         moved = 0
-        for record in reversed(legacy):     # 旧数据是倒序，写回要从旧到新
+        for record in reversed(legacy):  # 旧数据是倒序，写回要从旧到新
             if isinstance(record, dict) and self.append(record):
                 moved += 1
         if moved:

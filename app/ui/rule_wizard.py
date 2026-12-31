@@ -38,6 +38,7 @@ from ..core.rule_conflict import find_conflicts, format_conflicts
 from ..core.rule_templates import TEMPLATES
 from . import tokens as tk
 from .components import Switch, divider
+from .rule_condition_text import mcp_toggle_hint, mcp_toggle_label
 from .safe_text import escape_qt_text
 
 
@@ -115,7 +116,7 @@ class RuleWizardDialog(QDialog):
 
         if self._initial_process:
             self.edt_names.setText(self._initial_process.lower())
-            self.edt_name.setText(self._initial_process.rsplit(".", 1)[0] or "自定义 Agent")
+            self.edt_name.setText(self._initial_process.rsplit(".", 1)[0] or "自定义应用")
         self._sync_step()
 
     # ---------- 页面 1：起点 ----------
@@ -137,9 +138,7 @@ class RuleWizardDialog(QDialog):
         blank.setData(Qt.UserRole, "")
         self.list_start.addItem(blank)
         for template in TEMPLATES:
-            item = QListWidgetItem(
-                f"{i18n.tr(template.name)} —— {i18n.tr(template.summary)}"
-            )
+            item = QListWidgetItem(f"{i18n.tr(template.name)} —— {i18n.tr(template.summary)}")
             item.setData(Qt.UserRole, template.id)
             item.setToolTip(escape_qt_text(i18n.tr(template.match_hint)))
             self.list_start.addItem(item)
@@ -196,14 +195,17 @@ class RuleWizardDialog(QDialog):
         self.chk_children = Switch(True)
         mcp_box = QVBoxLayout()
         mcp_box.setSpacing(2)
-        mcp_box.addWidget(QLabel("识别 MCP 服务器"))
-        mcp_hint = QLabel("命令行含 @modelcontextprotocol/、mcp-server、fastmcp 等标记")
+        mcp_label = QLabel(mcp_toggle_label())
+        mcp_label.setTextFormat(Qt.PlainText)
+        mcp_box.addWidget(mcp_label)
+        mcp_hint = QLabel(mcp_toggle_hint())
+        mcp_hint.setTextFormat(Qt.PlainText)
         mcp_hint.setObjectName("Hint")
         mcp_box.addWidget(mcp_hint)
         child_box = QVBoxLayout()
         child_box.setSpacing(2)
         child_box.addWidget(QLabel("合并子进程"))
-        child_hint = QLabel("该 Agent 派生的渲染器 / 辅助服务并入同一条规则")
+        child_hint = QLabel("该应用派生的渲染器 / 辅助服务并入同一条规则")
         child_hint.setObjectName("Hint")
         child_box.addWidget(child_hint)
         switches.addWidget(self.chk_mcp)
@@ -213,7 +215,7 @@ class RuleWizardDialog(QDialog):
         layout.addLayout(switches)
 
         limit_row = QHBoxLayout()
-        limit_row.addWidget(QLabel("单 Agent 限值"))
+        limit_row.addWidget(QLabel("单个应用限值"))
         self.spin_limit = QSpinBox()
         self.spin_limit.setRange(0, ALERT_MB_MAX)
         self.spin_limit.setSingleStep(100)
@@ -314,7 +316,7 @@ class RuleWizardDialog(QDialog):
 
     def values(self) -> Dict[str, Any]:
         return {
-            "name": self.edt_name.text().strip() or "自定义 Agent",
+            "name": self.edt_name.text().strip() or "自定义应用",
             "vendor": self.edt_vendor.text().strip() or "自定义",
             "process_names": _parse_list(self.edt_names.text()),
             "parent_names": _parse_list(self.edt_parents.text()),
@@ -384,7 +386,11 @@ class RuleWizardDialog(QDialog):
 
     def _sync_step(self) -> None:
         index = self.stack.currentIndex()
-        titles = ("第 1 / 3 步 · 选择起点", "第 2 / 3 步 · 填写匹配条件", "第 3 / 3 步 · 试算与冲突预检")
+        titles = (
+            "第 1 / 3 步 · 选择起点",
+            "第 2 / 3 步 · 填写匹配条件",
+            "第 3 / 3 步 · 试算与冲突预检",
+        )
         descs = (
             "可以先用内置模板把常见工具的条件填好，也可以从空白规则开始。",
             "多项用英文逗号分隔；所有条件之间是「或」，排除关键字命中则整条规则失效。",
@@ -420,23 +426,25 @@ class RuleWizardDialog(QDialog):
             )
             if direct:
                 self.lbl_preview.setStyleSheet(f"color: {token.accent};")
-                self.lbl_preview.setText(i18n.tr(
-                    "新规则「{name}」会命中：{reason}", name=values["name"], reason=direct
-                ))
-            else:
-                existing = check_process(
-                    self.rules, name, cmd, exe, parent, publisher
+                self.lbl_preview.setText(
+                    i18n.tr("新规则「{name}」会命中：{reason}", name=values["name"], reason=direct)
                 )
+            else:
+                existing = check_process(self.rules, name, cmd, exe, parent, publisher)
                 if existing.hit:
                     self.lbl_preview.setStyleSheet(f"color: {token.warning};")
-                    self.lbl_preview.setText(i18n.tr(
-                        "新规则不会命中；该进程目前由现有规则「{rule}」命中（{reason}）。新规则排在最后，可能需要上移。",
-                        rule=existing.rule_name,
-                        reason=existing.reason,
-                    ))
+                    self.lbl_preview.setText(
+                        i18n.tr(
+                            "新规则不会命中；该进程目前由现有规则「{rule}」命中（{reason}）。新规则排在最后，可能需要上移。",
+                            rule=existing.rule_name,
+                            reason=existing.reason,
+                        )
+                    )
                 else:
                     self.lbl_preview.setStyleSheet(f"color: {token.text_dim};")
-                    self.lbl_preview.setText(i18n.tr("新规则不会命中这条示例，也不会归到任何现有规则。"))
+                    self.lbl_preview.setText(
+                        i18n.tr("新规则不会命中这条示例，也不会归到任何现有规则。")
+                    )
 
         conflicts = find_conflicts(values, self.rules)
         if conflicts:

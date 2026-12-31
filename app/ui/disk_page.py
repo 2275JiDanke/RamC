@@ -75,6 +75,59 @@ AGE_LABELS: Dict[int, str] = {
 }
 
 
+_OS_ERROR_PHRASES = {
+    "拒绝访问。": {
+        "zh-TW": "存取被拒。",
+        "en": "Access denied.",
+        "ja": "アクセスが拒否されました。",
+    },
+    "系统找不到指定的文件。": {
+        "zh-TW": "系統找不到指定的檔案。",
+        "en": "The system cannot find the file specified.",
+        "ja": "指定されたファイルが見つかりません。",
+    },
+    "系统找不到指定的路径。": {
+        "zh-TW": "系統找不到指定的路徑。",
+        "en": "The system cannot find the path specified.",
+        "ja": "指定されたパスが見つかりません。",
+    },
+    "另一个程序正在使用此文件，进程无法访问。": {
+        "zh-TW": "另一個程式正在使用此檔案，處理程序無法存取。",
+        "en": "The process cannot access the file because it is being used by another process.",
+        "ja": "別のプロセスがこのファイルを使用しているため、プロセスはファイルにアクセスできません。",
+    },
+    "文件名、目录名或卷标语法不正确。": {
+        "zh-TW": "檔案名稱、目錄名稱或磁碟區標籤語法不正確。",
+        "en": "The file name, directory name, or volume label syntax is incorrect.",
+        "ja": "ファイル名、ディレクトリ名、またはボリューム ラベルの構文が正しくありません。",
+    },
+    "文件名或扩展名太长。": {
+        "zh-TW": "檔案名稱或副檔名太長。",
+        "en": "The file name or extension is too long.",
+        "ja": "ファイル名または拡張子が長すぎます。",
+    },
+}
+
+
+def _localized_warnings(warnings: Any, limit: int) -> str:
+    """扫描核心输出的是简体中文警告，展示前按当前语言逐条翻译。
+
+    OSError 的系统错误文本来自中文版 Windows（例如「拒绝访问。」），
+    核心模板翻译后仍会残留；这里按当前语言把常见 WinError 文本一并本地化。
+    """
+    locale = i18n.current_locale()
+    items: List[str] = []
+    for raw in list(warnings or [])[: max(0, int(limit))]:
+        text = i18n.translate_text(str(raw))
+        if locale != "zh-CN":
+            for zh_phrase, translations in _OS_ERROR_PHRASES.items():
+                if zh_phrase in text:
+                    text = text.replace(zh_phrase, translations.get(locale, zh_phrase))
+        items.append(text)
+    separator = "；" if locale in ("zh-CN", "zh-TW") else "; "
+    return separator.join(items)
+
+
 class _DiskScanBridge(QObject):
     """后台扫描线程 → 主线程的完成通知。"""
 
@@ -195,9 +248,7 @@ class DiskPage(QWidget):
         self._scan_error_message: Optional[str] = None
         self._last_clean_summary: Optional[tuple[int, int, int, str]] = None
         self._last_clean_record: Optional[DiskLastClean] = (
-            load_last_clean(self._state_path)
-            if self._state_path is not None
-            else None
+            load_last_clean(self._state_path) if self._state_path is not None else None
         )
         self._items_by_path: Dict[str, DiskItem] = {}
         self._checked_paths: set[str] = set()
@@ -207,9 +258,7 @@ class DiskPage(QWidget):
 
         token = tk.current()
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(
-            token.sp(28), token.sp(18), token.sp(28), token.sp(16)
-        )
+        outer.setContentsMargins(token.sp(28), token.sp(18), token.sp(28), token.sp(16))
         outer.setSpacing(token.sp(16))
 
         self.header = ConsoleHeader(
@@ -240,9 +289,7 @@ class DiskPage(QWidget):
 
         content = ConsoleBackdrop()
         body = QVBoxLayout(content)
-        body.setContentsMargins(
-            token.sp(2), token.sp(10), token.sp(10), token.sp(14)
-        )
+        body.setContentsMargins(token.sp(2), token.sp(10), token.sp(10), token.sp(14))
         body.setSpacing(token.sp(18))
         self._body_layout = body
         scroll.setWidget(content)
@@ -504,7 +551,9 @@ class DiskPage(QWidget):
         self.btn_large.clicked.connect(self._analyze_large)
         head.addWidget(self.btn_large)
         card.body.addLayout(head)
-        desc = QLabel("统计下载 / 文档 / 桌面 / 图片 / 视频 / 音乐目录中 ≥100 MB 的文件；仅展示，不提供删除。")
+        desc = QLabel(
+            "统计下载 / 文档 / 桌面 / 图片 / 视频 / 音乐目录中 ≥100 MB 的文件；仅展示，不提供删除。"
+        )
         desc.setObjectName("Hint")
         desc.setWordWrap(True)
         card.body.addWidget(desc)
@@ -640,16 +689,16 @@ class DiskPage(QWidget):
                 )
             )
         else:
-            self.statusMessage.emit(
-                i18n.tr("磁盘扫描完成：当前范围内没有可清理文件")
-            )
+            self.statusMessage.emit(i18n.tr("磁盘扫描完成：当前范围内没有可清理文件"))
 
     def _on_scan_failed(self, message: str) -> None:
         self._scan_running = False
         self._scan_error_message = message
         self.btn_scan.setEnabled(True)
         self.btn_refresh.setEnabled(True)
-        self.lbl_scan_note.setText(with_next_step(i18n.tr("扫描失败；可稍后重试"), "disk_scan_failed"))
+        self.lbl_scan_note.setText(
+            with_next_step(i18n.tr("扫描失败；可稍后重试"), "disk_scan_failed")
+        )
         self.statusMessage.emit(
             with_next_step(i18n.tr("磁盘扫描失败：{message}", message=message), "disk_scan_failed")
         )
@@ -674,9 +723,7 @@ class DiskPage(QWidget):
 
     def selected_items(self) -> List[DiskItem]:
         return [
-            self._items_by_path[path]
-            for path in self._items_by_path
-            if path in self._checked_paths
+            self._items_by_path[path] for path in self._items_by_path if path in self._checked_paths
         ]
 
     def _render(self) -> None:
@@ -701,7 +748,7 @@ class DiskPage(QWidget):
         )
         if scan.warnings:
             self.lbl_warnings.setText(
-                i18n.tr("注意：{items}", items="；".join(scan.warnings[:4]))
+                i18n.tr("注意：{items}", items=_localized_warnings(scan.warnings, 4))
             )
             self.lbl_warnings.setVisible(True)
         else:
@@ -785,9 +832,7 @@ class DiskPage(QWidget):
                 row = self.tree.topLevelItem(index)
                 if row is not None:
                     row.setCheckState(0, state)
-            self._checked_paths = (
-                {item.path for item in self._scan.items} if checked else set()
-            )
+            self._checked_paths = {item.path for item in self._scan.items} if checked else set()
         finally:
             self._rendering = False
         self._update_selection_stats()
@@ -798,14 +843,10 @@ class DiskPage(QWidget):
         self.stat_selected.set_value(
             str(len(selected)), i18n.tr("个"), "accent" if selected else "text"
         )
-        self.stat_selected_bytes.set_value(
-            fmt_bytes(total_bytes) if selected else "—", ""
-        )
+        self.stat_selected_bytes.set_value(fmt_bytes(total_bytes) if selected else "—", "")
         self.btn_clean.setEnabled(bool(selected))
         self.btn_clean.setText(
-            i18n.tr("清理选中项（{n}）", n=len(selected))
-            if selected
-            else i18n.tr("清理选中项")
+            i18n.tr("清理选中项（{n}）", n=len(selected)) if selected else i18n.tr("清理选中项")
         )
         self._refresh_reclaim()
 
@@ -817,12 +858,8 @@ class DiskPage(QWidget):
         days = DEFAULT_REMINDER_DAYS
         if self.config is not None:
             try:
-                enabled = bool(
-                    self.config.get("cleanup.disk_reminder_enabled", False)
-                )
-                raw_days = self.config.get(
-                    "cleanup.disk_reminder_days", DEFAULT_REMINDER_DAYS
-                )
+                enabled = bool(self.config.get("cleanup.disk_reminder_enabled", False))
+                raw_days = self.config.get("cleanup.disk_reminder_days", DEFAULT_REMINDER_DAYS)
                 days = int(raw_days or DEFAULT_REMINDER_DAYS)
             except (TypeError, ValueError, OverflowError):
                 days = DEFAULT_REMINDER_DAYS
@@ -846,9 +883,7 @@ class DiskPage(QWidget):
             days = DEFAULT_REMINDER_DAYS
         if self.config is not None:
             try:
-                self.config.set(
-                    "cleanup.disk_reminder_enabled", enabled, autosave=False
-                )
+                self.config.set("cleanup.disk_reminder_enabled", enabled, autosave=False)
                 self.config.set("cleanup.disk_reminder_days", days, autosave=True)
             except Exception:  # noqa: BLE001 - 设置写盘失败不影响页面状态
                 pass
@@ -867,17 +902,11 @@ class DiskPage(QWidget):
         last_reminder = 0.0
         if self.config is not None:
             try:
-                last_reminder = float(
-                    self.config.get("meta.disk_last_reminder_ts", 0.0) or 0.0
-                )
+                last_reminder = float(self.config.get("meta.disk_last_reminder_ts", 0.0) or 0.0)
             except (TypeError, ValueError, OverflowError):
                 last_reminder = 0.0
         record = self._last_clean_record
-        last_clean = (
-            record.timestamp
-            if record is not None and record.ok_count > 0
-            else 0.0
-        )
+        last_clean = record.timestamp if record is not None and record.ok_count > 0 else 0.0
         status = reminder_status(
             True,
             days,
@@ -886,9 +915,7 @@ class DiskPage(QWidget):
             last_clean_ts=last_clean,
         )
         if status.due:
-            text = i18n.tr(
-                "计划提醒已到期：将发送应用内通知（只提醒，不自动删除）"
-            )
+            text = i18n.tr("计划提醒已到期：将发送应用内通知（只提醒，不自动删除）")
         else:
             text = i18n.tr(
                 "下次提醒：{time}（只提醒，不自动删除）",
@@ -948,13 +975,9 @@ class DiskPage(QWidget):
     def apply_theme(self) -> None:
         """切换主题 / 字号后重排页面，并重绘随主题变化的图标与固定行高。"""
         token = tk.current()
-        layout_of(self).setContentsMargins(
-            token.sp(28), token.sp(18), token.sp(28), token.sp(16)
-        )
+        layout_of(self).setContentsMargins(token.sp(28), token.sp(18), token.sp(28), token.sp(16))
         layout_of(self).setSpacing(token.sp(16))
-        self._body_layout.setContentsMargins(
-            token.sp(2), token.sp(10), token.sp(10), token.sp(14)
-        )
+        self._body_layout.setContentsMargins(token.sp(2), token.sp(10), token.sp(10), token.sp(14))
         self._body_layout.setSpacing(token.sp(18))
         self.header.apply_theme()
         icon_sz = token.sp(16)
@@ -973,7 +996,9 @@ class DiskPage(QWidget):
     def retranslate_dynamic(self) -> None:
         """运行期切换语言后按当前语言重算本页状态、统计、结果与只读分析文案。"""
         if self._scan_error_message is not None:
-            self.lbl_scan_note.setText(with_next_step(i18n.tr("扫描失败；可稍后重试"), "disk_scan_failed"))
+            self.lbl_scan_note.setText(
+                with_next_step(i18n.tr("扫描失败；可稍后重试"), "disk_scan_failed")
+            )
         elif self._scan_running:
             self.lbl_scan_note.setText(i18n.tr("正在扫描白名单目录…"))
         else:
@@ -1091,9 +1116,7 @@ class DiskPage(QWidget):
     def _render_large(self, result: LargeFileScan) -> None:
         self.large_tree.clear()
         for big in result.files:
-            row = QTreeWidgetItem(
-                [self._display_name(big.path), fmt_bytes(big.size), big.path]
-            )
+            row = QTreeWidgetItem([self._display_name(big.path), fmt_bytes(big.size), big.path])
             row.setTextAlignment(1, Qt.AlignRight | Qt.AlignVCenter)
             row.setToolTip(0, escape_qt_text(big.path))
             row.setToolTip(2, escape_qt_text(big.path))
@@ -1109,9 +1132,7 @@ class DiskPage(QWidget):
                 scanned=result.total_scanned,
             )
             if result.warnings:
-                text += i18n.tr(
-                    "；注意：{items}", items="；".join(result.warnings[:2])
-                )
+                text += i18n.tr("；注意：{items}", items=_localized_warnings(result.warnings, 2))
         else:
             text = i18n.tr(
                 "未发现 ≥{min} MB 的文件（已扫描 {scanned} 个文件，只读）",
@@ -1155,10 +1176,12 @@ class DiskPage(QWidget):
             row.setToolTip(0, escape_qt_text(all_paths))
             row.setToolTip(
                 3,
-                escape_qt_text(i18n.tr(
-                    "理论可省 {size}（只读，不会删除）",
-                    size=fmt_bytes(group.wasted_bytes),
-                )),
+                escape_qt_text(
+                    i18n.tr(
+                        "理论可省 {size}（只读，不会删除）",
+                        size=fmt_bytes(group.wasted_bytes),
+                    )
+                ),
             )
             self.dup_tree.addTopLevelItem(row)
         self.dup_stack.setCurrentIndex(1 if result.groups else 0)
@@ -1172,9 +1195,7 @@ class DiskPage(QWidget):
                 shown=len(result.groups),
             )
             if result.warnings:
-                text += i18n.tr(
-                    "；注意：{items}", items="；".join(result.warnings[:2])
-                )
+                text += i18n.tr("；注意：{items}", items=_localized_warnings(result.warnings, 2))
         else:
             text = i18n.tr(
                 "未发现 ≥{min} MB 的重复文件（已扫描 {scanned} 个文件，只读）",
@@ -1183,8 +1204,6 @@ class DiskPage(QWidget):
             )
         self.dup_empty.set_text(
             i18n.tr("没有发现重复文件"),
-            i18n.tr(
-                "≥{min} MB 且内容相同的文件组会显示在这里。", min=result.min_mb
-            ),
+            i18n.tr("≥{min} MB 且内容相同的文件组会显示在这里。", min=result.min_mb),
         )
         self.lbl_dup_summary.setText(text)

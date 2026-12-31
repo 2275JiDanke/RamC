@@ -93,7 +93,9 @@ def render_step_art(key: str, tokens, width: int = 440, height: int = 240) -> QI
     line_color = QColor(tokens.border)
     line_color.setAlpha(170)
     painter.setPen(QPen(line_color, 1.0))
-    painter.drawLine(QPointF(card.left() + 14, card.top() + 34), QPointF(card.right() - 14, card.top() + 34))
+    painter.drawLine(
+        QPointF(card.left() + 14, card.top() + 34), QPointF(card.right() - 14, card.top() + 34)
+    )
 
     # 左侧列表行（3 行），高亮 active_row
     list_left = card.left() + 18
@@ -112,7 +114,9 @@ def render_step_art(key: str, tokens, width: int = 440, height: int = 240) -> QI
             border.setAlpha(160)
             _rounded(painter, row_rect, 9.0, fill, QPen(border, 1.3))
         else:
-            _rounded(painter, row_rect, 9.0, QColor(tokens.surface), QPen(QColor(tokens.border), 1.0))
+            _rounded(
+                painter, row_rect, 9.0, QColor(tokens.surface), QPen(QColor(tokens.border), 1.0)
+            )
         # 行内小方块 + 两条占位文本线
         box = QRectF(row_rect.left() + 9, row_rect.top() + 9, 12, 12)
         box_color = QColor(accent if active else tokens.border_strong)
@@ -149,7 +153,11 @@ def render_step_art(key: str, tokens, width: int = 440, height: int = 240) -> QI
     badge_fill.setAlpha(230)
     painter.setBrush(badge_fill)
     portrait = icon_name in ("clock", "shield", "plus")
-    painter.drawRoundedRect(badge_rect, badge_d * (0.5 if not portrait else 0.28), badge_d * (0.5 if not portrait else 0.28))
+    painter.drawRoundedRect(
+        badge_rect,
+        badge_d * (0.5 if not portrait else 0.28),
+        badge_d * (0.5 if not portrait else 0.28),
+    )
     icon_px = vector.icon_pixmap(icon_name, "#FFFFFF", int(badge_d * 0.5))
     painter.drawPixmap(
         int(badge_rect.center().x() - icon_px.width() / 2),

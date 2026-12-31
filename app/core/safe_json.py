@@ -8,10 +8,11 @@
 from __future__ import annotations
 
 import json
-import os
 import stat
 from pathlib import Path
 from typing import Any, Optional, Tuple
+
+from . import safe_fs
 
 
 def read_bounded_text(
@@ -23,22 +24,16 @@ def read_bounded_text(
     """有界读取普通 JSON 文件文本；失败返回可读错误。"""
     target = Path(path).expanduser()
     try:
-        with target.open("rb") as stream:
-            info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode):
-                return None, f"{prefix}请选择普通 JSON 文件"
-            if info.st_size > max_bytes:
-                return None, (
-                    f"{prefix}文件过大（{info.st_size} B，超过 "
-                    f"{max_bytes // 1024} KB 上限），已拒绝读取"
-                )
-            data = stream.read(max_bytes + 1)
+        data = safe_fs.read_bounded_no_follow(target, max_bytes)
+        info = safe_fs.lstat_no_follow(target)
+        if not stat.S_ISREG(info.st_mode):
+            return None, f"{prefix}请选择普通 JSON 文件"
     except OSError as exc:
         return None, f"{prefix}请确认文件为 UTF-8 编码的 JSON：{exc}"
+    except ValueError as exc:
+        return None, f"{prefix}路径或内容不受信任，已拒绝读取：{exc}"
     if len(data) > max_bytes:
-        return None, (
-            f"{prefix}文件过大（超过 {max_bytes // 1024} KB 上限），已拒绝读取"
-        )
+        return None, (f"{prefix}文件过大（超过 {max_bytes // 1024} KB 上限），已拒绝读取")
     try:
         return data.decode("utf-8-sig"), ""
     except UnicodeDecodeError as exc:
@@ -89,9 +84,7 @@ def parse_json_text(
     except (ValueError, TypeError) as exc:
         return None, f"{prefix}不是合法 JSON：{exc}"
     if max_depth is not None and json_depth_exceeds(raw, max_depth):
-        return None, (
-            f"{prefix}结构不对：JSON 嵌套层级超过 {max_depth} 层上限（嵌套过深）"
-        )
+        return None, (f"{prefix}结构不对：JSON 嵌套层级超过 {max_depth} 层上限（嵌套过深）")
     return raw, ""
 
 
@@ -113,7 +106,5 @@ def load_json_file(
     except ValueError as exc:
         return None, f"{prefix}请确认文件为 UTF-8 编码的 JSON：{exc}"
     if max_depth is not None and json_depth_exceeds(raw, max_depth):
-        return None, (
-            f"{prefix}结构不对：JSON 嵌套层级超过 {max_depth} 层上限（嵌套过深）"
-        )
+        return None, (f"{prefix}结构不对：JSON 嵌套层级超过 {max_depth} 层上限（嵌套过深）")
     return raw, ""

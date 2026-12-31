@@ -20,6 +20,8 @@ import math
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from . import i18n
+
 VERDICT_GOOD = "good"
 VERDICT_PARTIAL = "partial"
 VERDICT_REBOUND = "rebound"
@@ -67,13 +69,46 @@ def _optional_num(value: Any) -> Optional[float]:
     return number
 
 
+def active_skip_names(
+    skip_ids: Iterable[str],
+    running_names: Dict[str, str],
+    *,
+    limit: int = 8,
+) -> Tuple[str, ...]:
+    """本轮实际被跳过名单放过、且当时正在运行的应用名（用于结果解释）。
+
+    旧口径直接把整份跳过名单都写进记录，哪怕那些应用根本没运行、或本轮是
+    「选中清理」压根没参考跳过名单，结果解释会误报「已跳过」。这里统一按
+    调用方给出的名单集合与清理开始时的运行快照过滤，保持名单顺序并去重。
+    """
+    names: List[str] = []
+    seen_ids = set()
+    seen_names = set()
+    max_items = max(0, int(limit))
+    if max_items == 0:
+        return ()
+    for raw in skip_ids or ():
+        rule_id = str(raw or "").strip()
+        if not rule_id or rule_id in seen_ids:
+            continue
+        seen_ids.add(rule_id)
+        name = str(running_names.get(rule_id) or "").strip()
+        if not name or name in seen_names:
+            continue
+        seen_names.add(name)
+        names.append(name)
+        if len(names) >= max_items:
+            break
+    return tuple(names)
+
+
 @dataclass(frozen=True)
 class Outcome:
     ts: float
     freed_mb: float
     dropped_mb: float
     rebound_mb: float
-    drop_pct: Optional[float]        # 0–100；没有回读时为 None
+    drop_pct: Optional[float]  # 0–100；没有回读时为 None
     refaults: int
     io_mb: float
     verdict: str
@@ -86,6 +121,10 @@ class Outcome:
     system_avail_before_mb: Optional[float] = None
     system_avail_after_mb: Optional[float] = None
     system_delta_mb: Optional[float] = None
+    # beta0.0.9（AP157）：跳过 / 未继续清理的可读原因与限时跳过建议目标
+    skipped_count: int = 0
+    skipped_names: Tuple[str, ...] = ()
+    top_agent_id: str = ""
 
     @property
     def has_settle(self) -> bool:
@@ -134,12 +173,41 @@ def _top_agent(record: Dict[str, Any], settle: Dict[str, Any]) -> str:
     return ""
 
 
+def _top_agent_id(record: Dict[str, Any], settle: Dict[str, Any]) -> str:
+    for source in (settle.get("agents"), record.get("agents"), record.get("skip_agents")):
+        if isinstance(source, list):
+            for item in source:
+                if isinstance(item, dict) and (item.get("id") or item.get("rule_id")):
+                    return str(item.get("id") or item.get("rule_id"))
+                if isinstance(item, str) and item.strip():
+                    return item.strip()
+    return str(record.get("top_agent_id") or "")
+
+
+def _skipped_names(record: Dict[str, Any]) -> Tuple[str, ...]:
+    raw = record.get("skip_names")
+    if not isinstance(raw, (list, tuple)):
+        return ()
+    names: List[str] = []
+    for item in raw:
+        value = str(item or "").strip()
+        if value and value not in names:
+            names.append(value)
+    return tuple(names[:8])
+
+
 def build_outcome(record: Optional[Dict[str, Any]]) -> Outcome:
     """根据一条历史记录（可能带 settle）生成对比结论。"""
     if not isinstance(record, dict) or not record:
         return Outcome(
-            ts=0.0, freed_mb=0.0, dropped_mb=0.0, rebound_mb=0.0, drop_pct=None,
-            refaults=0, io_mb=0.0, verdict=VERDICT_EMPTY,
+            ts=0.0,
+            freed_mb=0.0,
+            dropped_mb=0.0,
+            rebound_mb=0.0,
+            drop_pct=None,
+            refaults=0,
+            io_mb=0.0,
+            verdict=VERDICT_EMPTY,
             title="还没有清理记录",
             explanation="执行一次清理后，这里会显示报告释放、60 秒实测回落与回弹情况。",
             suggestion="先点「一键优化」试试；不必等内存爆满才清。",
@@ -151,6 +219,9 @@ def build_outcome(record: Optional[Dict[str, Any]]) -> Outcome:
     refaults = int(max(0.0, _num(record.get("refaults"), 0.0)))
     io_mb = max(0.0, _num(record.get("io_read"), 0.0)) + max(0.0, _num(record.get("io_write"), 0.0))
     top = _top_agent(record, settle or {})
+    top_id = _top_agent_id(record, settle or {})
+    skipped_count = int(max(0.0, _num(record.get("skipped"), 0.0)))
+    skipped_names = _skipped_names(record)
 
     if not settle:
         title = f"报告释放 {freed_record:.0f} MB"
@@ -164,10 +235,21 @@ def build_outcome(record: Optional[Dict[str, Any]]) -> Outcome:
             )
             suggestion = "回读完成后这里会自动更新；纯系统缓存清理不会安排回读。"
         return Outcome(
-            ts=ts, freed_mb=round(freed_record, 1), dropped_mb=0.0, rebound_mb=0.0,
-            drop_pct=None, refaults=refaults, io_mb=round(io_mb, 1),
-            verdict=VERDICT_PENDING, title=title, explanation=explanation,
-            suggestion=suggestion, top_agent=top,
+            ts=ts,
+            freed_mb=round(freed_record, 1),
+            dropped_mb=0.0,
+            rebound_mb=0.0,
+            drop_pct=None,
+            refaults=refaults,
+            io_mb=round(io_mb, 1),
+            verdict=VERDICT_PENDING,
+            title=title,
+            explanation=explanation,
+            suggestion=suggestion,
+            top_agent=top,
+            skipped_count=skipped_count,
+            skipped_names=skipped_names,
+            top_agent_id=top_id,
         )
 
     freed = _nonneg(settle.get("freed_mb"))
@@ -184,14 +266,25 @@ def build_outcome(record: Optional[Dict[str, Any]]) -> Outcome:
     refill_mb = round(max(0.0, freed - dropped), 1)
     if freed <= 0:
         return Outcome(
-            ts=ts, freed_mb=0.0, dropped_mb=round(dropped, 1), rebound_mb=round(rebound_mb, 1),
-            drop_pct=None, refaults=refaults, io_mb=round(io_mb, 1),
+            ts=ts,
+            freed_mb=0.0,
+            dropped_mb=round(dropped, 1),
+            rebound_mb=round(rebound_mb, 1),
+            drop_pct=None,
+            refaults=refaults,
+            io_mb=round(io_mb, 1),
             verdict=VERDICT_PENDING,
             title="这次清理没有可对比的报告值",
             explanation="记录里的报告释放为 0，无法计算有效回落率；仍可参考实测回落数字。",
-            suggestion="下一次清理后再看对比卡。", top_agent=top,
-            refill_mb=0.0, system_avail_before_mb=sys_before,
-            system_avail_after_mb=sys_after, system_delta_mb=sys_delta,
+            suggestion="下一次清理后再看对比卡。",
+            top_agent=top,
+            refill_mb=0.0,
+            system_avail_before_mb=sys_before,
+            system_avail_after_mb=sys_after,
+            system_delta_mb=sys_delta,
+            skipped_count=skipped_count,
+            skipped_names=skipped_names,
+            top_agent_id=top_id,
         )
 
     pct = max(0.0, min(100.0, (dropped / freed) * 100.0))
@@ -202,36 +295,64 @@ def build_outcome(record: Optional[Dict[str, Any]]) -> Outcome:
     if pct >= GOOD_PCT:
         verdict = VERDICT_GOOD
         explanation = (
-            f"这次清理有效：60 秒后仍有 {pct:.0f}% 的释放量留在系统里{extra}。"
-            + EXPLAIN_REBOUND
+            f"这次清理有效：60 秒后仍有 {pct:.0f}% 的释放量留在系统里{extra}。" + EXPLAIN_REBOUND
         )
         suggestion = "这次清理有效，可以继续按当前频率清理。"
     elif pct >= PARTIAL_PCT:
         verdict = VERDICT_PARTIAL
         explanation = (
-            f"60 秒后约 {pct:.0f}% 的释放量保留下来，其余被应用重新取回{extra}。"
-            + EXPLAIN_REBOUND
+            f"60 秒后约 {pct:.0f}% 的释放量保留下来，其余被应用重新取回{extra}。" + EXPLAIN_REBOUND
         )
         suggestion = "回弹明显：等 Agent 空闲时再清，或降低该 Agent 的清理频率。"
     else:
         verdict = VERDICT_REBOUND
         who = f"「{top}」" if top else "这些 Agent"
         explanation = (
-            f"60 秒后只剩 {pct:.0f}% 的释放量，大部分被 {who} 重新取回{extra}。"
-            + EXPLAIN_REBOUND
+            f"60 秒后只剩 {pct:.0f}% 的释放量，大部分被 {who} 重新取回{extra}。" + EXPLAIN_REBOUND
         )
         suggestion = (
-            f"可把 {who} 加入「一键优化跳过名单」减少无效清理，"
-            "或在告警卡上「稍后提醒」等它空闲。"
+            f"可把 {who} 加入「一键优化跳过名单」减少无效清理，或在告警卡上「稍后提醒」等它空闲。"
         )
     return Outcome(
-        ts=ts, freed_mb=round(freed, 1), dropped_mb=round(dropped, 1),
-        rebound_mb=round(rebound_mb, 1), drop_pct=round(pct, 1),
-        refaults=refaults, io_mb=round(io_mb, 1), verdict=verdict,
-        title=title, explanation=explanation, suggestion=suggestion, top_agent=top,
-        refill_mb=refill_mb, system_avail_before_mb=sys_before,
-        system_avail_after_mb=sys_after, system_delta_mb=sys_delta,
+        ts=ts,
+        freed_mb=round(freed, 1),
+        dropped_mb=round(dropped, 1),
+        rebound_mb=round(rebound_mb, 1),
+        drop_pct=round(pct, 1),
+        refaults=refaults,
+        io_mb=round(io_mb, 1),
+        verdict=verdict,
+        title=title,
+        explanation=explanation,
+        suggestion=suggestion,
+        top_agent=top,
+        refill_mb=refill_mb,
+        system_avail_before_mb=sys_before,
+        system_avail_after_mb=sys_after,
+        system_delta_mb=sys_delta,
+        skipped_count=skipped_count,
+        skipped_names=skipped_names,
+        top_agent_id=top_id,
     )
+
+
+def skip_explanation(outcome: Outcome) -> str:
+    """AP157：本次为什么跳过 / 未继续清理的可读说明。"""
+    if outcome.skipped_names:
+        return i18n.tr(
+            "已跳过：{names}（在一键优化跳过名单）", names=i18n.join_list(outcome.skipped_names)
+        )
+    if outcome.skipped_count > 0:
+        return f"本次有 {outcome.skipped_count} 个进程被跳过（正在占用、受保护或忙碌中）"
+    return ""
+
+
+def limited_skip_suggestion(outcome: Outcome, hours: int = 24) -> str:
+    """对「清了也白清」的应用给出限时跳过建议。"""
+    if outcome.verdict != VERDICT_REBOUND:
+        return ""
+    who = f"「{outcome.top_agent}」" if outcome.top_agent else "该应用"
+    return f"建议对 {who} 限时跳过 {int(hours)} 小时，减少无效清理"
 
 
 def latest_outcome(records: Iterable[Dict[str, Any]]) -> Outcome:
@@ -247,9 +368,7 @@ def latest_outcome(records: Iterable[Dict[str, Any]]) -> Outcome:
     return build_outcome(best)
 
 
-def rebound_series(
-    records: Iterable[Dict[str, Any]], limit: int = 12
-) -> List[Tuple[float, float]]:
+def rebound_series(records: Iterable[Dict[str, Any]], limit: int = 12) -> List[Tuple[float, float]]:
     """最近 N 次「带回读且报告值 > 0」的有效回落率，按时间升序，供折线图使用。"""
     points: List[Tuple[float, float]] = []
     for record in records:
@@ -303,8 +422,13 @@ def agent_rebound_summary(
             if not key or mb <= 0:
                 continue
             entry = totals.setdefault(
-                key, {"name": str(agent.get("name") or key), "cleanups": 0,
-                      "cleaned": 0.0, "effective": 0.0}
+                key,
+                {
+                    "name": str(agent.get("name") or key),
+                    "cleanups": 0,
+                    "cleaned": 0.0,
+                    "effective": 0.0,
+                },
             )
             entry["cleanups"] += 1
             entry["cleaned"] += mb
@@ -315,11 +439,13 @@ def agent_rebound_summary(
         if int(entry["cleanups"]) < 2 or cleaned < 300.0:
             continue
         pct = max(0.0, min(100.0, float(entry["effective"]) / cleaned * 100.0))
-        rows.append({
-            "name": entry["name"],
-            "cleanups": int(entry["cleanups"]),
-            "cleaned_mb": round(cleaned, 1),
-            "drop_pct": round(pct, 1),
-        })
+        rows.append(
+            {
+                "name": entry["name"],
+                "cleanups": int(entry["cleanups"]),
+                "cleaned_mb": round(cleaned, 1),
+                "drop_pct": round(pct, 1),
+            }
+        )
     rows.sort(key=lambda row: row["drop_pct"])
     return rows[: max(1, int(limit))]

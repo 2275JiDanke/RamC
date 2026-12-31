@@ -23,16 +23,13 @@ from main import _instance_message, _wants_start_hidden
 def test_recover_flag_is_always_hidden_when_tray_available() -> None:
     assert _wants_start_hidden(["main.py"], start_minimized=True, tray_visible=True) is False
     # 守护拉起的实例即使用户没勾「开机自启时隐藏」也要隐藏：用户根本没点它
-    assert _wants_start_hidden(
-        ["main.py", "--recover"], start_minimized=False, tray_visible=True
-    )
-    assert _wants_start_hidden(
-        ["main.py", "--RECOVER"], start_minimized=False, tray_visible=True
-    )
+    assert _wants_start_hidden(["main.py", "--recover"], start_minimized=False, tray_visible=True)
+    assert _wants_start_hidden(["main.py", "--RECOVER"], start_minimized=False, tray_visible=True)
     # 托盘不可用时仍显示窗口，否则程序完全「看不见」
-    assert _wants_start_hidden(
-        ["main.py", "--recover"], start_minimized=True, tray_visible=False
-    ) is False
+    assert (
+        _wants_start_hidden(["main.py", "--recover"], start_minimized=True, tray_visible=False)
+        is False
+    )
 
 
 def test_instance_message_maps_intent() -> None:
@@ -84,7 +81,9 @@ def test_window_quit_writes_user_quit_marker(main_window) -> None:
 # ----------------------------------------------------------------------
 # 电源广播 / 恢复复核
 # ----------------------------------------------------------------------
-def test_power_broadcast_records_suspend_and_debounces_resume(main_window, qtbot, monkeypatch) -> None:
+def test_power_broadcast_records_suspend_and_debounces_resume(
+    main_window, qtbot, monkeypatch
+) -> None:
     window = main_window
     calls: List[str] = []
     monkeypatch.setattr(window.tray_controller, "reassert", lambda: calls.append("tray") or False)
@@ -116,11 +115,11 @@ def test_system_resume_handles_second_instance_request(main_window, monkeypatch)
     monkeypatch.setattr(window, "show_and_activate", lambda: events.append(("show", "")))
 
     window.on_instance_message(b"resume")
-    window.on_instance_message(b"autostart")      # 开机自启重复实例：不打扰
+    window.on_instance_message(b"autostart")  # 开机自启重复实例：不打扰
     assert events == [("resume", "second-instance")]
 
     window.on_instance_message(b"activate")
-    window.on_instance_message(b"")               # 未知/空消息不再默认唤出
+    window.on_instance_message(b"")  # 未知/空消息不再默认唤出
     window.on_instance_message(b"evil\nlog line")
     assert events == [("resume", "second-instance"), ("show", "")]
 
@@ -131,7 +130,7 @@ def test_taskbar_recreated_schedules_single_reassert(main_window, qtbot, monkeyp
     monkeypatch.setattr(window.tray_controller, "reassert", lambda: calls.append("tray") or False)
 
     window._on_taskbar_recreated()
-    window._on_taskbar_recreated()   # 去抖：广播可能连发
+    window._on_taskbar_recreated()  # 去抖：广播可能连发
     assert window._taskbar_recreate_pending is True
     qtbot.waitUntil(lambda: calls == ["tray"], timeout=3000)
     assert window._taskbar_recreate_pending is False
@@ -211,7 +210,9 @@ def test_register_restart_allows_all_restart_scenarios(monkeypatch) -> None:
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(autostart.sys, "platform", "win32")
     monkeypatch.setattr(
-        ctypes, "windll", SimpleNamespace(kernel32=SimpleNamespace(RegisterApplicationRestart=fake_register))
+        ctypes,
+        "windll",
+        SimpleNamespace(kernel32=SimpleNamespace(RegisterApplicationRestart=fake_register)),
     )
     assert autostart.register_restart() is True
     assert seen == [("--recover", 0)]

@@ -45,20 +45,25 @@ _FALLBACK_TOKEN: Optional[str] = None
 
 
 def _user_base_dir() -> Path:
-    """用户级 RamC 本地数据目录（不受便携版 --data-dir 影响）。"""
-    try:
-        from . import datadir
+    """用户级 RamC 本地数据目录（不受便携版 --data-dir 影响）。
 
-        custom = datadir.override()
-        if custom is None:
-            return datadir.local_root()
-    except Exception:  # noqa: BLE001 - 导入链异常时退回按 LOCALAPPDATA 推导
-        pass
+    AP136（L-2）：只使用 Known Folder LocalAppData；Known Folder 不可用时才回退
+    到经 safe_fs.absolute_local_path 校验的 LOCALAPPDATA，绝不直接信任原值。
+    """
     from . import safe_fs
 
-    fallback = str(Path.home() / "AppData" / "Local")
-    base = safe_fs.absolute_local_path(os.environ.get("LOCALAPPDATA") or fallback)
-    return base / "RamC"
+    base: Optional[Path] = None
+    try:
+        base = safe_fs.known_folder_path("LocalAppData")
+    except (OSError, ValueError, AttributeError):
+        base = None
+    if base is None:
+        fallback = str(Path.home() / "AppData" / "Local")
+        try:
+            base = safe_fs.absolute_local_path(os.environ.get("LOCALAPPDATA") or fallback)
+        except (OSError, ValueError, safe_fs.SafePathError):
+            base = Path(fallback)
+    return safe_fs.absolute_local_path(base) / "RamC"
 
 
 def _token_path() -> Path:
@@ -137,10 +142,19 @@ def instance_token() -> str:
     try:
         from . import safe_fs
 
-        safe_fs.ensure_plain_dir(path.parent, mode=0o700)
+        sddl = safe_fs.owner_only_sddl()
+        safe_fs.ensure_private_dir(path.parent, sddl=sddl)
         token = secrets.token_hex(_TOKEN_BYTES)
         try:
             _write_exclusive(path, token)
+            if sys.platform == "win32" and sddl:
+                try:
+                    safe_fs._set_windows_dacl_sddl(path, sddl)
+                except OSError:
+                    # 无法收紧令牌文件 DACL 时删除并走进程内令牌，绝不留下可读令牌
+                    with contextlib.suppress(OSError):
+                        path.unlink()
+                    raise
             return token
         except FileExistsError:
             # 另一个进程抢先创建：读回它写入的令牌，保证双方一致
@@ -179,9 +193,9 @@ def server_name() -> str:
 
 
 def _proof(token: str, purpose: bytes, nonce: bytes) -> bytes:
-    return hmac.new(
-        token.encode("ascii"), purpose + nonce, hashlib.sha256
-    ).hexdigest().encode("ascii")
+    return (
+        hmac.new(token.encode("ascii"), purpose + nonce, hashlib.sha256).hexdigest().encode("ascii")
+    )
 
 
 def auth_proof(token: str, nonce: bytes) -> bytes:
@@ -199,7 +213,7 @@ def build_challenge(nonce: bytes) -> bytes:
 def parse_challenge(line: bytes) -> Optional[bytes]:
     if not line.startswith(CHALLENGE_PREFIX):
         return None
-    nonce = line[len(CHALLENGE_PREFIX):].strip()
+    nonce = line[len(CHALLENGE_PREFIX) :].strip()
     if len(nonce) < 16 or len(nonce) > 64:
         return None
     try:
@@ -216,7 +230,7 @@ def build_auth_line(token: str, nonce: bytes) -> bytes:
 def verify_auth_line(line: bytes, nonce: bytes, token: str) -> bool:
     if not line.startswith(AUTH_PREFIX):
         return False
-    supplied = line[len(AUTH_PREFIX):].strip()
+    supplied = line[len(AUTH_PREFIX) :].strip()
     return hmac.compare_digest(supplied, auth_proof(token, nonce))
 
 
@@ -227,7 +241,7 @@ def build_ack_line(token: str, nonce: bytes) -> bytes:
 def verify_ack_line(line: bytes, nonce: bytes, token: str) -> bool:
     if not line.startswith(ACK_PREFIX):
         return False
-    supplied = line[len(ACK_PREFIX):].strip()
+    supplied = line[len(ACK_PREFIX) :].strip()
     return hmac.compare_digest(supplied, ack_proof(token, nonce))
 
 

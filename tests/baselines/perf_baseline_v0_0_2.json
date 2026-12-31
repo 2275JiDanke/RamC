@@ -1,0 +1,32 @@
+{
+  "schema": "ramc/perf-baseline",
+  "version": "beta0.0.2-dev",
+  "metrics_ms": {
+    "build_stylesheet_ms": 0.9662,
+    "config_save_ms": 3.0241,
+    "dashboard_filter_150_cycle_ms": 0.4134,
+    "dashboard_set_statuses_150_changed_ms": 4.384,
+    "dashboard_set_statuses_150_ms": 0.9866,
+    "dashboard_set_statuses_300_ms": 1.5704,
+    "dashboard_set_statuses_50_ms": 0.7549,
+    "dashboard_update_memory_ms": 0.1894,
+    "language_switch_cycle_ms": 17.249,
+    "mainwindow_build_ms": 96.3192,
+    "page_first_frame_disk_ms": 1.9604,
+    "page_first_frame_help_ms": 3.3113,
+    "page_first_frame_history_ms": 2.8149,
+    "page_first_frame_settings_ms": 1.6547,
+    "page_first_frame_startup_ms": 2.0959,
+    "page_first_open_disk_ms": 93.16,
+    "page_first_open_help_ms": 63.5763,
+    "page_first_open_history_ms": 60.6138,
+    "page_first_open_settings_ms": 373.0794,
+    "page_first_open_startup_ms": 51.6656,
+    "page_steady_switch_cycle_ms": 0.9452,
+    "page_steady_switch_visible_cycle_ms": 36.2982,
+    "scan_callback_hidden_50_ms": 0.1487,
+    "scan_callback_visible_50_ms": 1.9217,
+    "startup_event_loop_max_lag_ms": 40.5737,
+    "tokens_build_ms": 0.0282
+  }
+}

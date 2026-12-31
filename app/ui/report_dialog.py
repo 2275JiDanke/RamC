@@ -130,8 +130,8 @@ class DailyBars(QWidget):
                     label,
                 )
 
-        soft = QColor(tk.mix(token.surface, token.accent, 0.32))
-        strong = QColor(token.accent)
+        soft = QColor(tk.mix(token.surface, token.spot, 0.32))
+        strong = QColor(token.spot)
         count = len(rows)
         slot = plot.width() / count
         bar_w = max(4.0, min(11.0, slot * 0.28))
@@ -250,9 +250,7 @@ class ReportDialog(QDialog):
         note.setTextFormat(Qt.PlainText)
         note.setObjectName("Hint")
         footer.addWidget(note)
-        self.lbl_brand = QLabel(
-            "◈ " + i18n.tr("RamC · 本地离线生成 · 路径与用户名已脱敏")
-        )
+        self.lbl_brand = QLabel("◈ " + i18n.tr("RamC · 本地离线生成 · 路径与用户名已脱敏"))
         self.lbl_brand.setObjectName("Hint")
         self.lbl_brand.setTextFormat(Qt.PlainText)
         footer.addWidget(self.lbl_brand)
@@ -324,9 +322,7 @@ class ReportDialog(QDialog):
         self._summary_card = card
         return card
 
-    def _metric(
-        self, parent_layout: QHBoxLayout, caption: str, tone: str = "text"
-    ) -> QLabel:
+    def _metric(self, parent_layout: QHBoxLayout, caption: str, tone: str = "text") -> QLabel:
         token = t()
         block = StatBlock(caption, "—", parent=None, tile=True)
         block.value.setFont(token.font(18, 600, mono=True))
@@ -489,9 +485,7 @@ class ReportDialog(QDialog):
         self.m_cleanups.setText(str(report.cleanups))
         self.m_freed.setText(fmt_mb(report.freed_mb))
         self.m_dropped.setText(fmt_mb(report.dropped_mb) if report.settled else "—")
-        self.m_rate.setText(
-            "—" if report.effective_pct is None else f"{report.effective_pct:.0f}%"
-        )
+        self.m_rate.setText("—" if report.effective_pct is None else f"{report.effective_pct:.0f}%")
         self.lbl_cost.setText(
             i18n.tr(
                 "来源：{scope} · 代价：缺页 {refaults} 次 · 磁盘 {io} MB · 内存·时长（估算）：{saved}",
@@ -502,9 +496,7 @@ class ReportDialog(QDialog):
             )
         )
         if report.memory is not None:
-            self.lbl_memory.setText(
-                i18n.tr("系统已用内存：{used}", used=report.memory.text)
-            )
+            self.lbl_memory.setText(i18n.tr("系统已用内存：{used}", used=report.memory.text))
         else:
             self.lbl_memory.setText(
                 i18n.tr("系统已用内存：{used}", used=i18n.tr("—（本期没有趋势采样）"))
@@ -519,11 +511,11 @@ class ReportDialog(QDialog):
         self.lbl_top_empty.setVisible(not has_agents)
         if has_agents:
             rows = len(report.top_agents)
-            row_h = max(int(token.sp(34)), QFontMetrics(token.font(12, 400)).height() + int(token.sp(14)))
-            height = token.sp(38) + rows * row_h
-            self.tree.setFixedHeight(
-                max(token.sp(126), min(token.sp(300), height))
+            row_h = max(
+                int(token.sp(34)), QFontMetrics(token.font(12, 400)).height() + int(token.sp(14))
             )
+            height = token.sp(38) + rows * row_h
+            self.tree.setFixedHeight(max(token.sp(126), min(token.sp(300), height)))
         for row in report.top_agents:
             item = QTreeWidgetItem(
                 [
@@ -537,15 +529,15 @@ class ReportDialog(QDialog):
             for col in range(1, 5):
                 item.setTextAlignment(col, Qt.AlignRight | Qt.AlignVCenter)
             if row.drop_pct is not None:
-                color = token.success if row.drop_pct >= 70 else (
-                    token.warning if row.drop_pct >= 40 else token.danger
+                color = (
+                    token.success
+                    if row.drop_pct >= 70
+                    else (token.warning if row.drop_pct >= 40 else token.danger)
                 )
                 item.setForeground(4, QColor(color))
             self.tree.addTopLevelItem(item)
 
-        self.lbl_skip.setText(
-            i18n.tr("当前一键优化跳过名单：{n} 个 Agent。", n=report.skip_total)
-        )
+        self.lbl_skip.setText(i18n.tr("当前一键优化跳过名单：{n} 个 Agent。", n=report.skip_total))
         if report.advice:
             self.lbl_advice.setVisible(True)
             lines = [

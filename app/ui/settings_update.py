@@ -12,7 +12,6 @@ from typing import Any, Dict, Optional, Tuple, cast
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -24,7 +23,7 @@ from ..core import datadir, github_update, i18n, update_audit, update_channel
 from ..core import update as upd
 from ..core.constants import APP_VERSION
 from . import tokens as tk
-from .components import Segmented, SettingRow
+from .components import Segmented, SettingRow, make_flow_host
 from .safe_text import escape_qt_text
 from .update_check_async import UI_CHECK_DEADLINE_S, UpdateCheckBridge, start_update_check
 
@@ -113,10 +112,6 @@ class SettingsUpdateMixin:
         self.lbl_update_last.setWordWrap(True)
         card.body.addWidget(self.lbl_update_last)
 
-        actions = QWidget()
-        action_layout = QHBoxLayout(actions)
-        action_layout.setContentsMargins(0, 0, 0, 0)
-        action_layout.setSpacing(8)
         self.btn_update_stage = QPushButton(i18n.tr("暂存更新…"))
         self.btn_update_stage.setAccessibleName(i18n.tr("暂存更新…"))
         self.btn_update_stage.clicked.connect(self._on_update_stage_clicked)
@@ -126,9 +121,11 @@ class SettingsUpdateMixin:
         self.btn_update_rollback = QPushButton(i18n.tr("回滚上次备份…"))
         self.btn_update_rollback.setAccessibleName(i18n.tr("回滚上次备份…"))
         self.btn_update_rollback.clicked.connect(self._on_update_rollback_clicked)
-        action_layout.addWidget(self.btn_update_stage)
-        action_layout.addWidget(self.btn_update_apply)
-        action_layout.addWidget(self.btn_update_rollback)
+        actions = make_flow_host(
+            [self.btn_update_stage, self.btn_update_apply, self.btn_update_rollback],
+            h_spacing=tk.current().sp(8),
+            v_spacing=tk.current().sp(8),
+        )
         card.body.addWidget(
             SettingRow(
                 i18n.tr("更新操作"),
@@ -161,9 +158,7 @@ class SettingsUpdateMixin:
             self._rollback_update_channel()
             self._warn_policy_blocked("update.channel")
             return
-        current = update_channel.normalize_channel(
-            self.config.get("update.channel", "stable")
-        )
+        current = update_channel.normalize_channel(self.config.get("update.channel", "stable"))
         if value == current:
             self._rollback_update_channel()
             return
@@ -348,9 +343,7 @@ class SettingsUpdateMixin:
             self._finish_update_check_idle()
         feed = str(self.config.get("update.feed_dir", "") or "").strip()
         channel = str(self.config.get("update.channel", "stable") or "stable")
-        result = update_channel.check_feed(
-            feed, channel, deadline_s=UI_CHECK_DEADLINE_S
-        )
+        result = update_channel.check_feed(feed, channel, deadline_s=UI_CHECK_DEADLINE_S)
         self._last_update_result = result
         record = update_audit.record_check_result(result, trigger="manual")
         if record is not None:
@@ -495,7 +488,9 @@ class SettingsUpdateMixin:
             return
         target = self._current_update_target()
         if target is None:
-            self._set_update_action("当前为源码运行，无法定位要替换的 exe；请使用 --target-exe 命令或打包版")
+            self._set_update_action(
+                "当前为源码运行，无法定位要替换的 exe；请使用 --target-exe 命令或打包版"
+            )
             self._show_update_info(
                 i18n.tr("无法暂存更新"),
                 i18n.tr("当前为源码运行，无法定位要替换的 exe；请使用 --target-exe 命令或打包版"),
@@ -559,7 +554,9 @@ class SettingsUpdateMixin:
             return
         target = self._current_update_target()
         if target is None:
-            self._set_update_action("当前为源码运行，无法定位要替换的 exe；请使用 --target-exe 命令或打包版")
+            self._set_update_action(
+                "当前为源码运行，无法定位要替换的 exe；请使用 --target-exe 命令或打包版"
+            )
             self._show_update_info(
                 i18n.tr("无法应用暂存更新"),
                 i18n.tr("当前为源码运行，无法定位要替换的 exe；请使用 --target-exe 命令或打包版"),
@@ -582,9 +579,7 @@ class SettingsUpdateMixin:
                 target=str(target),
                 detail="target_mismatch",
             )
-            self._set_update_action(
-                "目标程序与当前程序路径不一致，已拒绝应用暂存更新"
-            )
+            self._set_update_action("目标程序与当前程序路径不一致，已拒绝应用暂存更新")
             self._show_update_warning(
                 i18n.tr("无法应用暂存更新"),
                 i18n.tr("目标程序与当前程序路径不一致，已拒绝应用暂存更新"),
@@ -645,7 +640,9 @@ class SettingsUpdateMixin:
             return
         target = self._current_update_target()
         if target is None:
-            self._set_update_action("当前为源码运行，无法定位要替换的 exe；请使用 --target-exe 命令或打包版")
+            self._set_update_action(
+                "当前为源码运行，无法定位要替换的 exe；请使用 --target-exe 命令或打包版"
+            )
             self._show_update_info(
                 i18n.tr("无法回滚更新"),
                 i18n.tr("当前为源码运行，无法定位要替换的 exe；请使用 --target-exe 命令或打包版"),
@@ -661,7 +658,11 @@ class SettingsUpdateMixin:
             return
         body = "\n".join(
             (
-                i18n.tr("将使用备份 {backup} 覆盖目标程序 {target}。", backup=str(newest), target=str(target)),
+                i18n.tr(
+                    "将使用备份 {backup} 覆盖目标程序 {target}。",
+                    backup=str(newest),
+                    target=str(target),
+                ),
                 i18n.tr("回滚不会联网，也不会删除其他备份；此操作需要明确确认。"),
             )
         )
@@ -814,18 +815,14 @@ def format_audit_check_summary(record: Dict[str, Any]) -> str:
     if status == "invalid_signature":
         return i18n.tr("候选更新 {version} 验签失败，已拒绝安装", version=version)
     if status == "untrusted_signer":
-        return i18n.tr(
-            "候选更新 {version} 的签名公钥不受信任，已拒绝安装", version=version
-        )
+        return i18n.tr("候选更新 {version} 的签名公钥不受信任，已拒绝安装", version=version)
     if status == "asset_invalid":
         return i18n.tr(
             "候选更新 {version} 的安装包缺失、大小或哈希不匹配，已拒绝安装",
             version=version,
         )
     if status == "channel_mismatch":
-        return i18n.tr(
-            "候选更新 {version} 通道与当前通道不匹配，已拒绝安装", version=version
-        )
+        return i18n.tr("候选更新 {version} 通道与当前通道不匹配，已拒绝安装", version=version)
     if status == "invalid_manifest":
         return i18n.tr("候选更新清单无效：{detail}，已拒绝安装", detail=detail or status)
     return i18n.tr("更新检查未通过：{detail}", detail=detail or status)

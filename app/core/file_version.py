@@ -28,9 +28,7 @@ def _clean_exe_path(exe_hint: str) -> str:
     return normalize_local_exe_path(exe_hint)
 
 
-def _bounded_bytes(
-    address: int, byte_len: int, base: int, buffer_size: int
-) -> bytes:
+def _bounded_bytes(address: int, byte_len: int, base: int, buffer_size: int) -> bytes:
     """只读取位于 GetFileVersionInfoW 缓冲区内部的字节，防止恶意 PE 越界读。"""
     if address <= 0 or base <= 0 or byte_len <= 0 or buffer_size <= 0:
         return b""
@@ -85,11 +83,7 @@ def _query_string(
 
 @lru_cache(maxsize=512)
 def _read_company_name_cached(path: str) -> str:
-    if (
-        sys.platform != "win32"
-        or not path
-        or not is_plain_regular_file(Path(path))
-    ):
+    if sys.platform != "win32" or not path or not is_plain_regular_file(Path(path)):
         return ""
     try:
         version = ctypes.WinDLL("version", use_last_error=True)
@@ -120,10 +114,16 @@ def _read_company_name_cached(path: str) -> str:
         langs = list(_FALLBACK_LANGS)
         trans_ptr = ctypes.c_void_p()
         trans_len = ctypes.c_uint()
-        if version.VerQueryValueW(
-            buf_ptr, "\\VarFileInfo\\Translation",
-            ctypes.byref(trans_ptr), ctypes.byref(trans_len),
-        ) and trans_ptr.value and trans_len.value >= 4:
+        if (
+            version.VerQueryValueW(
+                buf_ptr,
+                "\\VarFileInfo\\Translation",
+                ctypes.byref(trans_ptr),
+                ctypes.byref(trans_len),
+            )
+            and trans_ptr.value
+            and trans_len.value >= 4
+        ):
             try:
                 raw = _bounded_bytes(
                     int(trans_ptr.value or 0),
@@ -133,8 +133,8 @@ def _read_company_name_cached(path: str) -> str:
                 )
                 found = []
                 for offset in range(0, len(raw) - 3, 4):
-                    lang = int.from_bytes(raw[offset:offset + 2], "little")
-                    codepage = int.from_bytes(raw[offset + 2:offset + 4], "little")
+                    lang = int.from_bytes(raw[offset : offset + 2], "little")
+                    codepage = int.from_bytes(raw[offset + 2 : offset + 4], "little")
                     found.append((lang, codepage))
                 if found:
                     langs = found + [item for item in langs if item not in found]

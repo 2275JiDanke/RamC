@@ -11,13 +11,14 @@ from typing import List, Optional
 
 from PySide6.QtCore import (
     QEasingCurve,
+    QEvent,
     QRectF,
     QSize,
     Qt,
     QVariantAnimation,
     Signal,
 )
-from PySide6.QtGui import QColor, QFontMetrics, QLinearGradient, QPainter, QPen
+from PySide6.QtGui import QColor, QCursor, QFontMetrics, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (
     QFrame,
     QPushButton,
@@ -100,6 +101,7 @@ class GooeyNavDock(QFrame):
         self.setAttribute(Qt.WA_StyledBackground, True)
         self._buttons: List[NavButton] = []
         self._current = -1
+        self._hover_index = -1
         self._from = QRectF()
         self._to = QRectF()
         self._t = 1.0
@@ -111,6 +113,7 @@ class GooeyNavDock(QFrame):
         self._anim.setDuration(320)
         self._anim.setEasingCurve(QEasingCurve.Linear)
         self._anim.valueChanged.connect(self._on_anim)
+        self._anim.finished.connect(self._on_anim_finished)
         motion.hub.activityChanged.connect(self._on_motion_changed)
 
     def apply_theme(self) -> None:
@@ -130,7 +133,60 @@ class GooeyNavDock(QFrame):
     def add_button(self, button: NavButton) -> None:
         self._buttons.append(button)
         self._column.addWidget(button)
+        button.setMouseTracking(True)
+        button.installEventFilter(self)
         button.toggled.connect(lambda checked, b=button: self._on_button_toggled(b, checked))
+
+    def _animating(self) -> bool:
+        return (
+            self._anim.state() == QVariantAnimation.State.Running
+            or self._t < 1.0
+            or abs(self._t - 1.0) > 1e-4
+        )
+
+    def _set_hover_index(self, index: int) -> None:
+        if self._animating() or index == self._current or not (0 <= index < len(self._buttons)):
+            index = -1
+        if index != self._hover_index:
+            self._hover_index = index
+            self.update()
+
+    def clear_hover(self) -> None:
+        """失焦 / 弹窗抢占 / 隐藏时清除悬浮轻底（hover_guard 调用）。"""
+        if self._hover_index != -1:
+            self._hover_index = -1
+            self.update()
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        self.clear_hover()
+        super().leaveEvent(event)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        try:
+            index = self._buttons.index(obj)
+        except ValueError:
+            return super().eventFilter(obj, event)
+        et = event.type()
+        if et in (QEvent.Type.Enter, QEvent.Type.MouseMove):
+            self._set_hover_index(index)
+        elif et in (QEvent.Type.Leave, QEvent.Type.Hide) and self._hover_index == index:
+            self._set_hover_index(-1)
+        return super().eventFilter(obj, event)
+
+    def _on_anim_finished(self) -> None:
+        self._t = 1.0
+        # 动画结束：只有鼠标此刻确实停在非当前项上才恢复悬浮轻底。
+        if self._animating() or not self.isVisible():
+            self.update()
+            return
+        self._hover_index = -1
+        local = self.mapFromGlobal(QCursor.pos())
+        if self.rect().contains(local):
+            for index, button in enumerate(self._buttons):
+                if button.geometry().contains(local) and index != self._current:
+                    self._hover_index = index
+                    break
+        self.update()
 
     def _on_button_toggled(self, button: NavButton, checked: bool) -> None:
         if not checked:
@@ -155,6 +211,9 @@ class GooeyNavDock(QFrame):
             self._anim.stop()
             self._t = 1.0
             self._from = self._to
+            self._on_anim_finished()
+        elif not active and self._hover_index != -1:
+            self._hover_index = -1
             self.update()
 
     def select(self, index: int, animate: bool = True) -> None:
@@ -163,6 +222,8 @@ class GooeyNavDock(QFrame):
         prev = self._current
         if index == prev:
             return
+        # 选中目标变化时先把所有悬浮轻底清掉；动画期间不允许 hover 压在胶囊上。
+        self._hover_index = -1
         self._current = index
         target = self._rect_for(index)
         if prev < 0 or not target.isValid():
@@ -194,21 +255,26 @@ class GooeyNavDock(QFrame):
             self.update()
 
     def _current_indicator_rect(self) -> QRectF:
-        """当前帧的粘滞胶囊矩形：前沿 OutCubic 先到，尾部 Smoothstep 后随。"""
+        """当前帧的选中胶囊矩形。
+
+        Phase U：旧实现让前沿和后沿分开跑，跨多行切换时胶囊会瞬间拉成
+        一整条盖住中间所有导航项（文字与图标被墨色吞掉）。改为带轻微
+        呼吸感的平滑位移：位置用 OutCubic，高度只做 8% 的轻微延展，
+        不会遮挡其他导航项，也不改变“从上一项滑到下一项”的方向感。
+        """
         if self._t >= 1.0 or self._from.isNull() or self._to.isNull():
             return QRectF(self._to if not self._to.isNull() else self._rect_for(self._current))
-        progress = self._t
-        front_x = min(1.0, progress / 0.62)
-        front_ease = 1.0 - (1.0 - front_x) ** 3
-        tail_x = max(0.0, (progress - 0.22) / 0.78)
-        tail_ease = tail_x * tail_x * (3.0 - 2.0 * tail_x)
-        from_top = self._from.top()
-        to_top = self._to.top()
-        y_front = from_top + (to_top - from_top) * front_ease
-        y_tail = from_top + (to_top - from_top) * tail_ease
-        top = min(y_front, y_tail)
-        bottom = max(y_front, y_tail) + self._to.height()
-        return QRectF(self._to.left(), top, self._to.width(), bottom - top)
+        progress = max(0.0, min(1.0, self._t))
+        eased = 1.0 - (1.0 - progress) ** 3
+        top = self._from.top() + (self._to.top() - self._from.top()) * eased
+        height = self._from.height() + (self._to.height() - self._from.height()) * eased
+        height *= 1.0 + 0.08 * max(0.0, 1.0 - abs(2.0 * progress - 1.0))
+        width = self._from.width() + (self._to.width() - self._from.width()) * eased
+        left = self._from.left() + (self._to.left() - self._from.left()) * eased
+        # 以目标行中心为基准保持垂直位置平滑，避免底部溢出轨道
+        center_y = top + height / 2.0
+        height = min(height, max(self._from.height(), self._to.height()) * 1.08)
+        return QRectF(left, center_y - height / 2.0, width, height)
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
@@ -233,12 +299,48 @@ class GooeyNavDock(QFrame):
         if not self._buttons or self._current < 0:
             return
         token = t()
-        rect = self._current_indicator_rect()
-        if rect.isNull() or rect.height() <= 1:
-            return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
         radius = max(2.0, float(token.sp(12)))
+
+        # 悬浮轻底：仅在选中胶囊稳定后且悬浮项不是当前项时绘制；
+        # 它画在选中胶囊之前，因此永远不会压住高亮（NavButton 自身为透明底）。
+        hover = self._hover_index
+        if not self._animating() and 0 <= hover < len(self._buttons) and hover != self._current:
+            hrect = self._rect_for(hover)
+            if not hrect.isNull():
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(
+                    QColor(
+                        tk.mix(
+                            token.surface_alt if token.flat else token.surface,
+                            token.text,
+                            0.06 if not token.is_dark else 0.09,
+                        )
+                    )
+                )
+                painter.drawRoundedRect(hrect.adjusted(1.0, 1.0, -1.0, -1.0), radius, radius)
+
+        rect = self._current_indicator_rect()
+        if rect.isNull() or rect.height() <= 1:
+            return
+        if token.flat:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(token.accent))
+            painter.drawRoundedRect(rect, radius, radius)
+            # beta0.0.22：黑白选中胶囊里的紫色小竖条（取色自用户参考图），
+            # 给黑白主基调留一个醒目但不喧宾夺主的高亮点。
+            bar_w = max(2.0, float(token.sp(3)))
+            bar_h = max(6.0, rect.height() * 0.36)
+            bar = QRectF(
+                rect.left() + token.sp(4),
+                rect.center().y() - bar_h / 2,
+                bar_w,
+                bar_h,
+            )
+            painter.setBrush(QColor(token.spot))
+            painter.drawRoundedRect(bar, bar_w / 2, bar_w / 2)
+            return
         # 极淡下缘投影，让胶囊浮在轨道上
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(0, 0, 0, 28 if not token.is_dark else 46))

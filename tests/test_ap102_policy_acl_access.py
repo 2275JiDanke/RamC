@@ -122,14 +122,17 @@ def test_installer_sddl_grants_users_read_only_and_parses() -> None:
 
 def test_policy_security_snapshot_allows_users_read_only() -> None:
     target = Path("C:/ProgramData/RamC/policy.json")
-    assert policy.validate_policy_security_snapshot(
-        path=target,
-        is_dir=False,
-        owner_sid=policy._ADMIN_SID,
-        aces=_admin_aces(),
-        reparse=False,
-        require_users_read=True,
-    ).find("Users 只读") >= 0
+    assert (
+        policy.validate_policy_security_snapshot(
+            path=target,
+            is_dir=False,
+            owner_sid=policy._ADMIN_SID,
+            aces=_admin_aces(),
+            reparse=False,
+            require_users_read=True,
+        ).find("Users 只读")
+        >= 0
+    )
     assert (
         policy.validate_policy_security_snapshot(
             path=target,
@@ -325,7 +328,7 @@ def test_trust_table_access_denied_never_downgrades_to_no_policy(
     def denied_trust(path: Any) -> str:
         if Path(path) == trust:
             raise policy.PolicyError(
-                "无权限访问路径（Access Denied），已拒绝按“不存在”处理：" f"{trust}"
+                f"无权限访问路径（Access Denied），已拒绝按“不存在”处理：{trust}"
             )
         return real_probe(Path(path))
 

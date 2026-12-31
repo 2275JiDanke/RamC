@@ -10,9 +10,7 @@ def test_manual_launch_is_always_visible() -> None:
 
 
 def test_autostart_hides_only_when_enabled_and_tray_available() -> None:
-    assert _wants_start_hidden(
-        ["main.py", "--autostart"], start_minimized=True, tray_visible=True
-    )
+    assert _wants_start_hidden(["main.py", "--autostart"], start_minimized=True, tray_visible=True)
     assert not _wants_start_hidden(
         ["main.py", "--autostart"], start_minimized=False, tray_visible=True
     )
@@ -22,6 +20,4 @@ def test_autostart_hides_only_when_enabled_and_tray_available() -> None:
 
 
 def test_autostart_flag_is_case_insensitive() -> None:
-    assert _wants_start_hidden(
-        ["main.py", "--AUTOSTART"], start_minimized=True, tray_visible=True
-    )
+    assert _wants_start_hidden(["main.py", "--AUTOSTART"], start_minimized=True, tray_visible=True)

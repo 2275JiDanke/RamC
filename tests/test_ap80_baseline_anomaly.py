@@ -22,13 +22,16 @@ NOW = ANCHOR.timestamp()
 
 
 def _slot_ts(days_ago: int, hour: int, minute: int = 0) -> int:
-    return int((ANCHOR - timedelta(days=days_ago)).replace(hour=hour, minute=minute, second=0).timestamp())
+    return int(
+        (ANCHOR - timedelta(days=days_ago)).replace(hour=hour, minute=minute, second=0).timestamp()
+    )
 
 
-def _history(rule_id: str, hour: int, values: list[float], name: str = "Test Agent") -> list[tuple[int, str, str, float]]:
+def _history(
+    rule_id: str, hour: int, values: list[float], name: str = "Test Agent"
+) -> list[tuple[int, str, str, float]]:
     return [
-        (_slot_ts(day, hour), rule_id, name, value)
-        for day, value in enumerate(values, start=1)
+        (_slot_ts(day, hour), rule_id, name, value) for day, value in enumerate(values, start=1)
     ]
 
 
@@ -39,11 +42,7 @@ class _FakeStore:
 
     def agent_memory_rows(self, since: float, until: float | None = None):
         self.calls += 1
-        return [
-            row
-            for row in self.rows
-            if row[0] >= since and (until is None or row[0] <= until)
-        ]
+        return [row for row in self.rows if row[0] >= since and (until is None or row[0] <= until)]
 
 
 def _status(rule_id: str = "cursor", mb: float = 900.0, running: bool = True) -> AgentStatus:
@@ -165,7 +164,13 @@ def test_alert_manager_fires_baseline_once_and_can_be_disabled(config, monkeypat
     calls: list[dict] = []
 
     def fake_show(status, reason="idle", limit_mb=0.0, auto_cleaned=False, anomaly=None):
-        calls.append({"rule_id": status.rule_id, "reason": reason, "mb": anomaly.current_mb if anomaly else 0})
+        calls.append(
+            {
+                "rule_id": status.rule_id,
+                "reason": reason,
+                "mb": anomaly.current_mb if anomaly else 0,
+            }
+        )
 
     monkeypatch.setattr(alerts, "_show", fake_show)
     alerts._last_alert = {}
@@ -303,11 +308,26 @@ def test_baseline_i18n_has_english_traditional_and_japanese():
         for locale, index in (("zh-TW", 1), ("en", 2), ("ja", 3)):
             i18n.set_language(locale)
             for row in ROWS:
-                out = i18n.tr(row[0], name="Cursor", gb="0.88", hour="15", base="300",
-                              threshold="450", now="900", ratio="3.0")
+                out = i18n.tr(
+                    row[0],
+                    name="Cursor",
+                    gb="0.88",
+                    hour="15",
+                    base="300",
+                    threshold="450",
+                    now="900",
+                    ratio="3.0",
+                )
                 assert out != row[0]
-                assert out == row[index].format(name="Cursor", gb="0.88", hour="15", base="300",
-                                                threshold="450", now="900", ratio="3.0")
+                assert out == row[index].format(
+                    name="Cursor",
+                    gb="0.88",
+                    hour="15",
+                    base="300",
+                    threshold="450",
+                    now="900",
+                    ratio="3.0",
+                )
         i18n.set_language("en")
         assert i18n.tr("偏离时段基线") == "Deviates from time-slot baseline"
         assert i18n.tr("时段基线异常提醒") == "Time-slot baseline anomaly alerts"

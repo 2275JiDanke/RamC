@@ -68,7 +68,7 @@ class Config:
         policy_trust_path: Optional[Any] = None,
     ) -> None:
         self.path = Path(path).expanduser() if path else store.default_path()
-        self.migrated = False          # 本次加载是否改动了结构（需要尽快落盘）
+        self.migrated = False  # 本次加载是否改动了结构（需要尽快落盘）
         self.legacy_ignore_detected = False
         self._warned_keys: set = set()
         # 恢复备份成功但自动重启失败时，磁盘上已是新配置；锁定写盘防止旧内存覆盖它
@@ -96,14 +96,10 @@ class Config:
         )
         # 按分钟的内存趋势库（v0.51.0）：自定义配置路径时跟着配置走，避免污染真实 LOCALAPPDATA
         self.trend_path = (
-            str(self.path.with_name("trend.db"))
-            if path
-            else str(datadir.trend_path())
+            str(self.path.with_name("trend.db")) if path else str(datadir.trend_path())
         )
         # 省内存模式账本（v0.53.0）：自定义配置路径时同目录，避免污染真实 LOCALAPPDATA
-        self.eco_store = eco.EcoStore(
-            str(self.path.with_name("eco.json")) if path else None
-        )
+        self.eco_store = eco.EcoStore(str(self.path.with_name("eco.json")) if path else None)
         # 应用内通知中心记录（v0.55.0）：自定义配置路径时同目录，避免污染真实 LOCALAPPDATA
         self.notifications_path = (
             str(self.path.with_name("notifications.json"))
@@ -205,9 +201,7 @@ class Config:
         """重新读取磁盘策略并比较启动时快照；不热更新，仅返回变更并标记待重启。"""
         from .. import policy as policy_module
 
-        fresh = policy_module.load_policy(
-            self.policy_path, trust_path=self.policy_trust_path
-        )
+        fresh = policy_module.load_policy(self.policy_path, trust_path=self.policy_trust_path)
         change = policy_module.compare_policy_snapshots(self.policy, fresh)
         if change.changed:
             self.policy_pending_change = change
@@ -235,7 +229,7 @@ class Config:
         if error is not None:
             store.quarantine(self.path, error)
             return copy.deepcopy(DEFAULTS)
-        if raw is None:                 # 首次运行：不写盘，等 UI 首次保存
+        if raw is None:  # 首次运行：不写盘，等 UI 首次保存
             return copy.deepcopy(DEFAULTS)
 
         # 旧版的裸进程名在 schema 里会被规范化成 name:；先记一笔，
@@ -254,14 +248,8 @@ class Config:
         data, migrated = migrations.run(raw)
         data = deep_merge(DEFAULTS, data)
         fixed = normalize(data)
-        # agents.rules 里混入非对象条目时，任何按 rule.get(...) 读规则的路径都会
-        # 抛 AttributeError（连 Config() 和规则页都起不来）。加载时统一滤掉。
-        agents = data.get("agents")
-        if isinstance(agents, dict):
-            rules = agents.get("rules")
-            if isinstance(rules, list) and any(not isinstance(rule, dict) for rule in rules):
-                agents["rules"] = [rule for rule in rules if isinstance(rule, dict)]
-                fixed = True
+        # agents.rules 已在 normalize() 中复用 rules_store._normalize_rule 统一清洗
+        # （非对象 / 缺 id / 超长 / 超条数都会被修正并置 fixed）。
         if legacy_ignore:
             monitor = data.setdefault("monitor", {})
             monitor["ignore_scope_notice"] = True
@@ -422,9 +410,7 @@ class Config:
         企业策略管理的键是只读的：直接拒绝并记录 `last_policy_error`，不改内存也不写盘。
         """
         if self.is_managed(key_path):
-            self.last_policy_error = (
-                f"配置项 {key_path} 由企业策略管理（{self.policy_origin(key_path)}），本地修改已忽略"
-            )
+            self.last_policy_error = f"配置项 {key_path} 由企业策略管理（{self.policy_origin(key_path)}），本地修改已忽略"
             logger.info(self.last_policy_error)
             return False
         self.last_policy_error = ""
@@ -457,7 +443,9 @@ class Config:
         elif key_path == "ui.show_animations":
             companion_key, companion_value = "motion_level", "full" if value else "off"
         if companion_key is not None:
-            companion_old = copy.deepcopy(node.get(companion_key)) if companion_key in node else _MISSING
+            companion_old = (
+                copy.deepcopy(node.get(companion_key)) if companion_key in node else _MISSING
+            )
             node[companion_key] = companion_value
         node[last] = value
         if not autosave:
@@ -583,9 +571,7 @@ class Config:
         if not expired:
             return []
         after_until = {
-            rule_id: until
-            for rule_id, until in until_before.items()
-            if rule_id not in expired
+            rule_id: until for rule_id, until in until_before.items() if rule_id not in expired
         }
         if not self.set("cleanup.skip_rule_ids", keep, autosave=False):
             return []
@@ -626,9 +612,7 @@ class Config:
         raw_before = self.get("cleanup.skip_rule_ids", [])
         before_list = list(raw_before) if isinstance(raw_before, list) else []
         until_before_raw = self.get("cleanup.skip_until", {})
-        before_until = (
-            copy.deepcopy(until_before_raw) if isinstance(until_before_raw, dict) else {}
-        )
+        before_until = copy.deepcopy(until_before_raw) if isinstance(until_before_raw, dict) else {}
         if skipped:
             if rule_id in current:
                 return False
@@ -664,9 +648,7 @@ class Config:
                 return False
             after = [value for value in current if value != rule_id]
             before_map = self._cleanup_skip_until_map()
-            after_until = {
-                rid: ts for rid, ts in before_map.items() if rid in after
-            }
+            after_until = {rid: ts for rid, ts in before_map.items() if rid in after}
         if not self.set("cleanup.skip_rule_ids", after, autosave=False):
             return False
         if not self.set("cleanup.skip_until", after_until, autosave=False):
@@ -683,9 +665,7 @@ class Config:
         raw_before = self.get("cleanup.skip_rule_ids", [])
         before_list = list(raw_before) if isinstance(raw_before, list) else []
         until_before_raw = self.get("cleanup.skip_until", {})
-        before_until = (
-            copy.deepcopy(until_before_raw) if isinstance(until_before_raw, dict) else {}
-        )
+        before_until = copy.deepcopy(until_before_raw) if isinstance(until_before_raw, dict) else {}
         if not before_list and not before_until:
             return False
         if not self.set("cleanup.skip_rule_ids", [], autosave=False):
@@ -744,6 +724,11 @@ class Config:
         rule.setdefault("builtin", False)
         rule.setdefault("enabled", True)
         rule.setdefault("color", "#00E5CC")
+        rule.setdefault("category", "agent")
+        rule.setdefault("priority", 0)
+        from ..app_profiles import ensure_rule_defaults
+
+        ensure_rule_defaults(rule)
         self.rules.append(rule)
         if not self.save():
             self.rules.pop()
@@ -767,15 +752,18 @@ class Config:
             rule.setdefault("builtin", False)
             rule.setdefault("enabled", True)
             rule.setdefault("color", "#00E5CC")
+            rule.setdefault("category", "agent")
+            rule.setdefault("priority", 0)
+            from ..app_profiles import ensure_rule_defaults
+
+            ensure_rule_defaults(rule)
             self.rules.append(rule)
             existing.add(rule_id)
             new_ids.add(rule_id)
             added += 1
         if added and not self.save():
             # 写盘失败时回滚本次新增，避免界面显示“已导入”但重启后全丢
-            self.rules[:] = [
-                rule for rule in self.rules if str(rule.get("id")) not in new_ids
-            ]
+            self.rules[:] = [rule for rule in self.rules if str(rule.get("id")) not in new_ids]
             self._rule_error("保存配置失败，导入的规则未写入")
             return 0
         return added
@@ -789,9 +777,9 @@ class Config:
         if self.is_external_rule(rule_id):
             return self._rule_error("该规则由 rules.json 追加，请直接编辑 rules.json")
         blocked = sorted(
-            key for key in changes
-            if key not in ("id", "builtin")
-            and key in self._external_fields.get(str(rule_id), {})
+            key
+            for key in changes
+            if key not in ("id", "builtin") and key in self._external_fields.get(str(rule_id), {})
         )
         if blocked:
             return self._rule_error(
@@ -858,14 +846,15 @@ class Config:
         ordered = [str(rule_id) for rule_id in ordered_ids]
         if len(ordered) != len(current) or set(ordered) != set(current):
             return False
-        external_current = [
-            rule_id for rule_id in current if rule_id in self._external_rule_ids
-        ]
+        external_current = [rule_id for rule_id in current if rule_id in self._external_rule_ids]
         if external_current:
             external_ordered = [
                 rule_id for rule_id in ordered if rule_id in self._external_rule_ids
             ]
-            if external_ordered != external_current or ordered[-len(external_current):] != external_current:
+            if (
+                external_ordered != external_current
+                or ordered[-len(external_current) :] != external_current
+            ):
                 return self._rule_error(
                     "rules.json 追加的规则固定排在末尾，不能与其它规则混排，请直接编辑 rules.json"
                 )
@@ -981,9 +970,7 @@ class Config:
         """清空全部清理历史；返回是否真的写盘成功。"""
         return bool(self.history_store.clear())
 
-    def export_history_csv(
-        self, path: str, records: Optional[List[Dict[str, Any]]] = None
-    ) -> str:
+    def export_history_csv(self, path: str, records: Optional[List[Dict[str, Any]]] = None) -> str:
         """把历史写 CSV，返回落盘的绝对路径（失败抛 OSError，由调用方提示）。
 
         records 为空时导出全部；记录页传入当前视图，导出才和表格一致。

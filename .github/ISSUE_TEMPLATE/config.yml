@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Installation, upgrade and uninstall guide
+    url: https://github.com/2275JiDanke/RamC/blob/main/docs/en/INSTALL.md
+    about: Check install, silent install, upgrade and uninstall steps first.
+  - name: Troubleshooting
+    url: https://github.com/2275JiDanke/RamC/blob/main/docs/en/TROUBLESHOOTING.md
+    about: Common fixes for startup, cleanup, guard and update issues.
+  - name: Security and privacy
+    url: https://github.com/2275JiDanke/RamC/blob/main/docs/en/SECURITY_PRIVACY.md
+    about: Read the privacy statement and update trust model.

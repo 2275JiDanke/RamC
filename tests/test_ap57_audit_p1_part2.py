@@ -118,16 +118,13 @@ def _load_setup_app():
 
 
 def _valid_policy_text() -> str:
-    return json.dumps(
-        {"schema": "ramc/policy", "version": 1, "settings": {"ui.theme": "dark"}}
-    )
+    return json.dumps({"schema": "ramc/policy", "version": 1, "settings": {"ui.theme": "dark"}})
 
 
 def test_admin_sddl_and_security_validation_logic(tmp_path: Path) -> None:
     module = _load_setup_app()
     assert module._admin_security_sddl(True) == (
-        "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
-        "(A;OICI;FRFX;;;S-1-5-32-545)"
+        "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;S-1-5-32-545)"
     )
     assert module._admin_security_sddl(False) == (
         "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;S-1-5-32-545)"
@@ -340,7 +337,9 @@ def test_workflows_pin_all_actions_to_full_commit_sha() -> None:
         assert uses, f"{workflow.name} 缺少 uses"
         for reference in uses:
             action, _, rev = reference.partition("@")
-            assert re.fullmatch(r"[0-9a-f]{40}", rev), f"{workflow.name}: {reference} 未固定 40 位 SHA"
+            assert re.fullmatch(r"[0-9a-f]{40}", rev), (
+                f"{workflow.name}: {reference} 未固定 40 位 SHA"
+            )
             assert action in _ACTION_PINS, f"{workflow.name}: 未登记 Action {action}"
             assert rev == _ACTION_PINS[action], f"{workflow.name}: {action} SHA 不符"
 
@@ -389,9 +388,7 @@ def test_requirements_lock_pins_every_package_with_sha256() -> None:
     requirement_lines = [
         line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")
     ]
-    assert all(
-        "==" in line or line.strip().startswith("--hash=") for line in requirement_lines
-    )
+    assert all("==" in line or line.strip().startswith("--hash=") for line in requirement_lines)
     assert ">=" not in text and "~=" not in text
     # 每条包行后必须紧跟 --hash，不能有未锁定的裸包
     lines = text.splitlines()

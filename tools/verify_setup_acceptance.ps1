@@ -37,6 +37,8 @@ if (Test-Path -LiteralPath $systemModules) {
     }
 }
 $root = Split-Path $PSScriptRoot -Parent
+$systemRoot = [Environment]::GetFolderPath([Environment+SpecialFolder]::Windows)
+$trustedPowerShell = Join-Path $systemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\RamC'
 $startLnk = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\RamC.lnk'
 $desktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'RamC.lnk'
@@ -249,7 +251,7 @@ try {
     $probeDir = Split-Path -Parent $probePath
     if (-not (Test-Path -LiteralPath $probeDir)) { New-Item -ItemType Directory -Path $probeDir -Force | Out-Null }
     [IO.File]::WriteAllText($probePath, "acceptance-probe", (New-Object System.Text.UTF8Encoding($false)))
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $installDir 'uninstall.ps1') | Out-Null
+    & $trustedPowerShell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $installDir 'uninstall.ps1') | Out-Null
     $deadline = (Get-Date).AddSeconds(20)
     while ((Test-Path -LiteralPath $installDir) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
     if (Test-Path -LiteralPath $installDir) { Fail "卸载后目录仍在：$installDir" }
@@ -265,7 +267,7 @@ try {
 } finally {
     if ($locked) { $locked.Dispose() }
     if (Test-Path -LiteralPath (Join-Path $installDir 'uninstall.ps1')) {
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $installDir 'uninstall.ps1') | Out-Null
+        & $trustedPowerShell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $installDir 'uninstall.ps1') | Out-Null
     }
     if (Test-Path -LiteralPath $installDir) {
         Get-Process -Name 'RamC' -ErrorAction SilentlyContinue |

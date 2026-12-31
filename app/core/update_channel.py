@@ -74,7 +74,10 @@ def _pick_asset(preview: upd.UpdatePreview) -> Optional[Dict[str, Any]]:
     priority = {"exe": 0, "portable": 1, "setup": 2, "source": 3, "other": 4}
     ordered = sorted(
         preview.assets,
-        key=lambda item: (priority.get(str(item.get("kind") or ""), 9), str(item.get("name") or "")),
+        key=lambda item: (
+            priority.get(str(item.get("kind") or ""), 9),
+            str(item.get("name") or ""),
+        ),
     )
     return ordered[0] if ordered else None
 
@@ -194,9 +197,7 @@ def check_feed(
     candidates_limit = _budget_int(
         max_candidates_verified, DEFAULT_MAX_CANDIDATES_VERIFIED, MAX_FEED_MANIFESTS
     )
-    bytes_limit = _budget_int(
-        max_bytes_verified, DEFAULT_MAX_BYTES_VERIFIED, upd.MAX_ASSET_BYTES
-    )
+    bytes_limit = _budget_int(max_bytes_verified, DEFAULT_MAX_BYTES_VERIFIED, upd.MAX_ASSET_BYTES)
     deadline = _budget_seconds(deadline_s, DEFAULT_DEADLINE_S)
     result = UpdateFeedResult(channel=str(channel or "stable"), feed_dir=str(feed_dir or ""))
     try:
@@ -247,9 +248,7 @@ def check_feed(
         (
             item
             for item in entries
-            if item.suffix.lower() == ".json"
-            and not _is_link_like(item)
-            and item.is_file()
+            if item.suffix.lower() == ".json" and not _is_link_like(item) and item.is_file()
         ),
         key=lambda item: item.name,
     )
@@ -337,9 +336,7 @@ def check_feed(
     verified_candidates = 0
     for _key, manifest_name, preview, asset_path, asset in candidates:
         if time.monotonic() - started >= deadline:
-            return mark_budget(
-                manifest_name, f"更新检查超出总耗时预算（{deadline:g} 秒）"
-            )
+            return mark_budget(manifest_name, f"更新检查超出总耗时预算（{deadline:g} 秒）")
         if verified_candidates >= candidates_limit:
             return mark_budget(
                 manifest_name,
@@ -356,9 +353,7 @@ def check_feed(
             continue
         expected_size = int(asset["size"])
         if result.bytes_verified + expected_size > bytes_limit:
-            return mark_budget(
-                manifest_name, f"累计校验字节超出预算（上限 {bytes_limit} B）"
-            )
+            return mark_budget(manifest_name, f"累计校验字节超出预算（上限 {bytes_limit} B）")
         verified_candidates += 1
         try:
             with upd.verify_deadline(started + deadline):
@@ -377,9 +372,7 @@ def check_feed(
         if getattr(check, "budget_exceeded", False):
             return mark_budget(manifest_name, "资产校验超出总耗时预算，已中止")
         if time.monotonic() - started >= deadline:
-            return mark_budget(
-                manifest_name, f"更新检查超出总耗时预算（{deadline:g} 秒）"
-            )
+            return mark_budget(manifest_name, f"更新检查超出总耗时预算（{deadline:g} 秒）")
         if not check.ok:
             result.rejections.append(
                 {

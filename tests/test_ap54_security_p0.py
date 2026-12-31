@@ -241,7 +241,11 @@ def test_validate_install_target_accepts_short_alias_path(tmp_path, monkeypatch)
     monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
     buf = ctypes.create_unicode_buffer(32768)
     length = ctypes.WinDLL("kernel32").GetShortPathNameW(str(tmp_path), buf, len(buf))
-    if length == 0 or not buf.value or os.path.normcase(buf.value) == os.path.normcase(str(tmp_path)):
+    if (
+        length == 0
+        or not buf.value
+        or os.path.normcase(buf.value) == os.path.normcase(str(tmp_path))
+    ):
         pytest.skip("当前卷未启用 8.3 短名")
 
     alias_target = Path(buf.value) / "apps" / "RamC"
@@ -293,7 +297,10 @@ def test_installer_scripts_enforce_markers_reparse_and_safe_delete(tmp_path):
     assert "Test-ReparseTree" in generated
     assert "Remove-SafeTree" in generated
     assert "-ieq $leaf" not in generated  # 使用 -ine 'RamC' 拒绝非安装目录
-    assert "(Test-Path -LiteralPath (Join-Path $full 'RamC.exe')) -and (Test-Path -LiteralPath (Join-Path $full 'uninstall.ps1'))" in generated
+    assert (
+        "(Test-Path -LiteralPath (Join-Path $full 'RamC.exe')) -and (Test-Path -LiteralPath (Join-Path $full 'uninstall.ps1'))"
+        in generated
+    )
     assert "Remove-Item -LiteralPath $full -Recurse" not in generated
 
 

@@ -291,7 +291,9 @@ class BaselineTracker:
         self._model = model
         return model
 
-    def check_statuses(self, statuses: Sequence[Any], now: Optional[float] = None) -> List[BaselineAnomaly]:
+    def check_statuses(
+        self, statuses: Sequence[Any], now: Optional[float] = None
+    ) -> List[BaselineAnomaly]:
         stamp = float(self._now() if now is None else now)
         model = self.model(stamp)
         if model.empty:

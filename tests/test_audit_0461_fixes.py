@@ -12,16 +12,24 @@ from app.core.config import Config
 # ---------- R1 外观模式 / 密度切换必须真正换肤 ----------
 def test_appearance_mode_and_density_emit_theme_changed(main_window) -> None:
     page = main_window.settings_page
+    page.config.set("ui.theme_mode", "light")
+    page.discard_appearance_draft()
     themes: List[int] = []
     behaviors: List[int] = []
     page.themeChanged.connect(lambda: themes.append(1))
     page.behaviorChanged.connect(lambda: behaviors.append(1))
 
-    page._on_mode_changed(1)      # light
+    # AP-171：切换只进草稿，点击「应用」才写盘并统一换肤
+    page._on_mode_changed(0)  # dark
     assert page.config.get("ui.theme_mode") == "light"
+    assert not themes and not behaviors
+    assert page._apply_appearance_draft() is True
+    assert page.config.get("ui.theme_mode") == "dark"
     assert len(themes) == 1 and len(behaviors) == 0
 
-    page._on_density_changed(0)   # compact
+    page._on_density_changed(0)  # compact
+    assert page.config.get("ui.density") != "compact"
+    assert page._apply_appearance_draft() is True
     assert page.config.get("ui.density") == "compact"
     assert len(themes) == 2 and len(behaviors) == 0
 
@@ -46,10 +54,13 @@ def test_appearance_choice_rolls_back_without_signal_when_save_fails(
     old_index = page.seg_mode.currentIndex()
     target = 1 if old_index != 1 else 0
 
-    # 模拟真实点击：控件先切到新档位，再发出 changed → 保存失败回滚控件。
+    # 模拟真实点击：控件先切到新档位，再发出 changed → 暂存；点「应用」写盘失败回滚控件。
     page.seg_mode.setCurrentIndex(target, animate=False)
     page._on_mode_changed(target)
+    assert page.config.get("ui.theme_mode") != ("dark", "light", "system")[target]
+    assert not themes and not behaviors
 
+    assert page._apply_appearance_draft() is False
     assert page.config.get("ui.theme_mode") != ("dark", "light", "system")[target]
     assert page.seg_mode.currentIndex() == old_index
     assert not themes and not behaviors
@@ -57,9 +68,7 @@ def test_appearance_choice_rolls_back_without_signal_when_save_fails(
 
 
 # ---------- R3 外观页直接 config.set / save 的写盘点失败回滚 ----------
-def test_appearance_direct_write_points_roll_back_on_save_failure(
-    main_window, monkeypatch
-) -> None:
+def test_appearance_direct_write_points_roll_back_on_save_failure(main_window, monkeypatch) -> None:
     from app.ui import settings_appearance as appearance_mod
 
     class _YesBox:
@@ -92,23 +101,28 @@ def test_appearance_direct_write_points_roll_back_on_save_failure(
 
     monkeypatch.setattr(config_mod.store, "save", fail_save)
 
-    # 主题色：直接应用，以及「输入预览后失焦提交」两条路径
-    assert page._apply_accent("#22D3EE") is False
+    # 主题色：暂存不写盘；点「应用」写盘失败时整体回滚
+    assert page._apply_accent("#22D3EE") is True
+    assert str(cfg.get("ui.accent")).upper() == "#F97316"
+    assert page._appearance_draft.has_changes
+    assert page._apply_appearance_draft() is False
     assert str(cfg.get("ui.accent")).upper() == "#F97316"
     assert page.swatches._current == "#F97316"
     assert page.edt_accent.text().upper() == "#F97316"
-    page.edt_accent.setText("#22D3EE")     # textChanged 先写内存做预览
-    page._on_accent_hex()                  # editingFinished 提交失败
+    page.edt_accent.setText("#22D3EE")  # textChanged 先进入草稿做预览
+    page._on_accent_hex()  # editingFinished 暂存
+    assert str(cfg.get("ui.accent")).upper() == "#F97316"
+    assert page._apply_appearance_draft() is False
     assert str(cfg.get("ui.accent")).upper() == "#F97316"
     assert page.swatches._current == "#F97316"
     assert page.edt_accent.text().upper() == "#F97316"
 
-    # 字体恢复默认
+    # 字体恢复默认：暂存后立即走一次统一应用，失败回滚
     page._reset_font()
     assert cfg.get("ui.font_family") == "Consolas"
     assert "Consolas" in page.cmb_font.currentText()
 
-    # 字号滑块
+    # 字号滑块：拖动只改草稿，统一应用失败时恢复滑块与标签
     page.sld_scale.setValue(130)
     page._commit_scale()
     assert int(cfg.get("ui.font_scale")) == 100

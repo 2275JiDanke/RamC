@@ -22,13 +22,13 @@ from typing import Any, Dict, Iterable, List, Optional
 from . import i18n
 from .format import fmt_mb
 
-LEVEL_HOT = "hot"      # 回弹过半：基本白清
-LEVEL_WARM = "warm"    # 回弹明显：降频观察
+LEVEL_HOT = "hot"  # 回弹过半：基本白清
+LEVEL_WARM = "warm"  # 回弹明显：降频观察
 
 MIN_SAMPLES = 2
 MIN_CLEANED_MB = 300.0
-HOT_DROP_PCT = 40.0    # 实测回落不足 40% → hot
-WARM_DROP_PCT = 70.0   # 实测回落不足 70% → warm
+HOT_DROP_PCT = 40.0  # 实测回落不足 40% → hot
+WARM_DROP_PCT = 70.0  # 实测回落不足 70% → warm
 MAX_ADVICE_RECORDS = 2000
 MAX_ADVICE_AGENTS = 128
 MAX_ADVICE_TEXT_CHARS = 128
@@ -133,16 +133,19 @@ def build_advice(
                 continue
             if not math.isfinite(mb) or mb <= 0:
                 continue
-            key = str(agent.get("id") or agent.get("name") or "").strip()[
-                :MAX_ADVICE_TEXT_CHARS
-            ]
+            key = str(agent.get("id") or agent.get("name") or "").strip()[:MAX_ADVICE_TEXT_CHARS]
             if not key:
                 continue
             entry = totals.setdefault(
                 key,
-                {"name": str(agent.get("name") or key)[:MAX_ADVICE_TEXT_CHARS], "cleanups": 0,
-                 "cleaned": 0.0, "effective": 0.0, "latest_ts": None,
-                 "latest_ratio": ratio},
+                {
+                    "name": str(agent.get("name") or key)[:MAX_ADVICE_TEXT_CHARS],
+                    "cleanups": 0,
+                    "cleaned": 0.0,
+                    "effective": 0.0,
+                    "latest_ts": None,
+                    "latest_ratio": ratio,
+                },
             )
             entry["cleanups"] += 1
             entry["cleaned"] += mb

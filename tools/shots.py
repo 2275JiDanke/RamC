@@ -267,9 +267,18 @@ def write_trend(store) -> None:
         frac = (minute + 24 * 60) / (24 * 60.0)
         if minute >= -180:
             # 最后 3 小时先冲到 2.5 GB，再停在 2.28 GB 左右：峰值过去了但没回落
-            claude = (2280.0 + rng.uniform(-30, 30)) if minute >= -120 else (2500.0 + rng.uniform(-30, 30))
+            claude = (
+                (2280.0 + rng.uniform(-30, 30))
+                if minute >= -120
+                else (2500.0 + rng.uniform(-30, 30))
+            )
         else:
-            claude = 1400.0 - 240.0 * frac + 110.0 * math.sin(2 * math.pi * minute / 780.0) + rng.uniform(-60, 60)
+            claude = (
+                1400.0
+                - 240.0 * frac
+                + 110.0 * math.sin(2 * math.pi * minute / 780.0)
+                + rng.uniform(-60, 60)
+            )
         doubao = 430.0 + 720.0 * frac + rng.uniform(-25, 25)  # 线性爬升：只涨不落
         cursor = _wave(rng, hours, 900.0, 120.0, 9.0, 2.0, 60.0)
         codex = _wave(rng, hours, 640.0, 90.0, 7.0, 1.0, 50.0)
@@ -303,20 +312,46 @@ def write_scan_csvs() -> tuple[Path, Path]:
             writer = csv.writer(handle)
             writer.writerow(
                 [
-                    "agent_id", "agent_name", "vendor", "running", "process_count",
-                    "total_mb", "private_mb", "cpu_percent", "idle_sec", "pid",
-                    "process_name", "process_mb", "process_private_mb", "can_clean",
-                    "keep_hint", "match_reason", "cmdline",
+                    "agent_id",
+                    "agent_name",
+                    "vendor",
+                    "running",
+                    "process_count",
+                    "total_mb",
+                    "private_mb",
+                    "cpu_percent",
+                    "idle_sec",
+                    "pid",
+                    "process_name",
+                    "process_mb",
+                    "process_private_mb",
+                    "can_clean",
+                    "keep_hint",
+                    "match_reason",
+                    "cmdline",
                 ]
             )
             for rid, name, vendor, total, private, count, idle in AGENT_FIXTURES:
                 factor = scale if rid not in ("cline", "doubao") else scale * 0.92
                 writer.writerow(
                     [
-                        rid, name, vendor, "是", count,
-                        round(total * factor, 1), round(private * factor, 1),
-                        "1.8", int(idle), "", "", "", "", "是", "",
-                        f"进程名 {name.split()[0].lower()}.exe", "",
+                        rid,
+                        name,
+                        vendor,
+                        "是",
+                        count,
+                        round(total * factor, 1),
+                        round(private * factor, 1),
+                        "1.8",
+                        int(idle),
+                        "",
+                        "",
+                        "",
+                        "",
+                        "是",
+                        "",
+                        f"进程名 {name.split()[0].lower()}.exe",
+                        "",
                     ]
                 )
         paths.append(path)
@@ -357,7 +392,8 @@ from app.ui.settings_dialogs import CleanupSkipDialog  # noqa: E402
 # 常规卡片里的「开机自启登记情况」读的是本机真实注册表；截图给它一条固定的有效登记，
 # 免得文档截图上出现某台机器上的旧版本失效路径
 _autostart.describe = lambda: (
-    f"已登记：{ROOT / 'release' / f'v{_APP_VERSION}' / f'RamC-{_APP_VERSION}.exe'}", True
+    f"已登记：{ROOT / 'release' / f'v{_APP_VERSION}' / f'RamC-{_APP_VERSION}.exe'}",
+    True,
 )
 # 唤醒守护同理：源码运行时 describe() 只说「仅打包版可用」，截图上给它一条固定就绪态
 _watchdog.describe = lambda: ("唤醒守护：已就绪（睡眠恢复后自动拉回）", True)
@@ -447,7 +483,8 @@ def _build_shot_startup_manager():
     reg.binary[("HKCU", reg.approved, "QuarkUpdater")] = DISABLED_BYTES
     shot_items = manager.scan(include_tasks=False).items
     folder = next(
-        item for item in shot_items
+        item
+        for item in shot_items
         if item.source == SOURCE_FOLDER_USER and item.name == "GameViewer.lnk"
     )
     manager.set_enabled(folder, False)
@@ -466,17 +503,72 @@ class _ShotDiskScanner:
 
         now = time.time()
         samples = [
-            ("browser_cache", r"C:\Users\demo\AppData\Local\Google\Chrome\User Data\Default\Cache\Cache_Data\f_0a1c2d", 386 * 1024 * 1024, 2),
-            ("dev_cache", r"C:\Users\demo\AppData\Local\npm-cache\_cacache\content-v2\sha512\ab\cd1234", 612 * 1024 * 1024, 9),
-            ("dev_cache", r"C:\Users\demo\AppData\Local\pip\Cache\http\e3\4f9a7b", 231 * 1024 * 1024, 14),
-            ("crash_dumps", r"C:\Users\demo\AppData\Local\CrashDumps\Code.exe.18420.dmp", 148 * 1024 * 1024, 6),
-            ("browser_cache", r"C:\Users\demo\AppData\Local\Microsoft\Edge\User Data\Default\Code Cache\js\index-dir\v5", 96 * 1024 * 1024, 3),
-            ("user_temp", r"C:\Users\demo\AppData\Local\Temp\pip-build-3x8k\temp_wheel.tmp", 74 * 1024 * 1024, 11),
-            ("user_temp", r"C:\Users\demo\AppData\Local\Temp\res_installer_old.log", 52 * 1024 * 1024, 21),
-            ("dev_cache", r"C:\Users\demo\AppData\Local\Yarn\Cache\v6\npm-qwen-3.1.0-node.tgz", 41 * 1024 * 1024, 18),
-            ("windows_update", r"C:\Windows\SoftwareDistribution\Download\a4c1e0\windows-24h2-msu.tmp", 33 * 1024 * 1024, 8),
-            ("user_temp", r"C:\Users\demo\AppData\Local\Temp\shot_old_cache.dat", 18 * 1024 * 1024, 25),
-            ("browser_cache", r"C:\Users\demo\AppData\Local\Mozilla\Firefox\Profiles\ab12.default\cache2\entries\7F3A", 12 * 1024 * 1024, 4),
+            (
+                "browser_cache",
+                r"C:\Users\demo\AppData\Local\Google\Chrome\User Data\Default\Cache\Cache_Data\f_0a1c2d",
+                386 * 1024 * 1024,
+                2,
+            ),
+            (
+                "dev_cache",
+                r"C:\Users\demo\AppData\Local\npm-cache\_cacache\content-v2\sha512\ab\cd1234",
+                612 * 1024 * 1024,
+                9,
+            ),
+            (
+                "dev_cache",
+                r"C:\Users\demo\AppData\Local\pip\Cache\http\e3\4f9a7b",
+                231 * 1024 * 1024,
+                14,
+            ),
+            (
+                "crash_dumps",
+                r"C:\Users\demo\AppData\Local\CrashDumps\Code.exe.18420.dmp",
+                148 * 1024 * 1024,
+                6,
+            ),
+            (
+                "browser_cache",
+                r"C:\Users\demo\AppData\Local\Microsoft\Edge\User Data\Default\Code Cache\js\index-dir\v5",
+                96 * 1024 * 1024,
+                3,
+            ),
+            (
+                "user_temp",
+                r"C:\Users\demo\AppData\Local\Temp\pip-build-3x8k\temp_wheel.tmp",
+                74 * 1024 * 1024,
+                11,
+            ),
+            (
+                "user_temp",
+                r"C:\Users\demo\AppData\Local\Temp\res_installer_old.log",
+                52 * 1024 * 1024,
+                21,
+            ),
+            (
+                "dev_cache",
+                r"C:\Users\demo\AppData\Local\Yarn\Cache\v6\npm-qwen-3.1.0-node.tgz",
+                41 * 1024 * 1024,
+                18,
+            ),
+            (
+                "windows_update",
+                r"C:\Windows\SoftwareDistribution\Download\a4c1e0\windows-24h2-msu.tmp",
+                33 * 1024 * 1024,
+                8,
+            ),
+            (
+                "user_temp",
+                r"C:\Users\demo\AppData\Local\Temp\shot_old_cache.dat",
+                18 * 1024 * 1024,
+                25,
+            ),
+            (
+                "browser_cache",
+                r"C:\Users\demo\AppData\Local\Mozilla\Firefox\Profiles\ab12.default\cache2\entries\7F3A",
+                12 * 1024 * 1024,
+                4,
+            ),
             ("user_temp", r"C:\Users\demo\AppData\Local\Temp\tmp9a7c.tmp", 6 * 1024 * 1024, 16),
         ]
         wanted = set(categories or [c for c, *_ in samples])
@@ -493,7 +585,9 @@ class _ShotDiskScanner:
             if category in wanted
         ]
         items.sort(key=lambda item: item.size, reverse=True)
-        return DiskScan(items=items, categories=[], warnings=[], age_days=age_days, scanned_files=1842)
+        return DiskScan(
+            items=items, categories=[], warnings=[], age_days=age_days, scanned_files=1842
+        )
 
     def clean_items(self, *_args, **_kwargs):
         raise RuntimeError("截图脚本不执行真实清理")
@@ -503,10 +597,16 @@ class _ShotDiskScanner:
 
         now = time.time()
         files = [
-            LargeFile(r"C:\Users\demo\Downloads\Win11_24H2_Chinese_Simplified_x64.iso", int(5.6 * 1024 ** 3), now - 12 * 86400),
-            LargeFile(r"D:\Videos\project_render_4k.mp4", int(3.2 * 1024 ** 3), now - 3 * 86400),
-            LargeFile(r"C:\Users\demo\Documents\backup_2024.zip", int(1.8 * 1024 ** 3), now - 40 * 86400),
-            LargeFile(r"D:\Videos\demo_录屏_全段.mkv", int(1.1 * 1024 ** 3), now - 8 * 86400),
+            LargeFile(
+                r"C:\Users\demo\Downloads\Win11_24H2_Chinese_Simplified_x64.iso",
+                int(5.6 * 1024**3),
+                now - 12 * 86400,
+            ),
+            LargeFile(r"D:\Videos\project_render_4k.mp4", int(3.2 * 1024**3), now - 3 * 86400),
+            LargeFile(
+                r"C:\Users\demo\Documents\backup_2024.zip", int(1.8 * 1024**3), now - 40 * 86400
+            ),
+            LargeFile(r"D:\Videos\demo_录屏_全段.mkv", int(1.1 * 1024**3), now - 8 * 86400),
         ]
         return LargeFileScan(
             files=files,
@@ -685,7 +785,9 @@ def switch_settings(section: int, card: str | None = None) -> None:
                     scroll = window.settings_page._runtime_stack.widget(idx)
                     if scroll is None:
                         continue
-                    titles = {lab.text().strip() for lab in scroll.findChildren(QLabel, "CardTitle")}
+                    titles = {
+                        lab.text().strip() for lab in scroll.findChildren(QLabel, "CardTitle")
+                    }
                     if card in titles:
                         tab_index = idx
                         break
@@ -723,19 +825,25 @@ def capture_mode(mode: str) -> None:
     window.notification_store.clear()
     _now_ts = time.time()
     window.notification_store.add(
-        "alert", "「Claude Code」超过单 Agent 限值",
+        "alert",
+        "「Claude Code」超过单 Agent 限值",
         "当前占用 1,284 MB，限值 800 MB；可右键 Agent 调整阈值。",
-        level="warn", rule_id="claude", ts=_now_ts - 90,
+        level="warn",
+        rule_id="claude",
+        ts=_now_ts - 90,
     )
     window.notification_store.add(
-        "scene", "场景避让：检测到全屏应用",
+        "scene",
+        "场景避让：检测到全屏应用",
         "自动清理与告警已暂避让，场景结束后自动恢复；手动一键优化仍可用。",
         ts=_now_ts - 600,
     )
     window.notification_store.add(
-        "clean", "一键优化完成 · 释放 842 MB",
+        "clean",
+        "一键优化完成 · 释放 842 MB",
         "清的是：Claude Code、Cursor、Trae CN。",
-        level="ok", ts=_now_ts - 3600,
+        level="ok",
+        ts=_now_ts - 3600,
     )
     window.dashboard.set_notifications_unread(window.notification_store.unread_count())
     pump(280)
@@ -884,21 +992,34 @@ def capture_mode(mode: str) -> None:
     cfg.set(
         "meta.schedule_log",
         [
-            {"ts": (_now - timedelta(hours=3)).timestamp(), "trigger": "time",
-             "slot": f"{(_now - timedelta(hours=3)).strftime('%Y-%m-%d %H:%M')}", "ok": True,
-             "freed_mb": 640.0, "cleaned": 2},
-            {"ts": (_now - timedelta(days=1)).timestamp(), "trigger": "time",
-             "slot": f"{(_now - timedelta(days=1)).strftime('%Y-%m-%d %H:%M')}", "ok": True,
-             "freed_mb": 596.0, "cleaned": 2},
-            {"ts": (_now - timedelta(days=2)).timestamp(), "trigger": "time",
-             "slot": f"{(_now - timedelta(days=2)).strftime('%Y-%m-%d %H:%M')}", "ok": False,
-             "freed_mb": 0.0, "cleaned": 0},
+            {
+                "ts": (_now - timedelta(hours=3)).timestamp(),
+                "trigger": "time",
+                "slot": f"{(_now - timedelta(hours=3)).strftime('%Y-%m-%d %H:%M')}",
+                "ok": True,
+                "freed_mb": 640.0,
+                "cleaned": 2,
+            },
+            {
+                "ts": (_now - timedelta(days=1)).timestamp(),
+                "trigger": "time",
+                "slot": f"{(_now - timedelta(days=1)).strftime('%Y-%m-%d %H:%M')}",
+                "ok": True,
+                "freed_mb": 596.0,
+                "cleaned": 2,
+            },
+            {
+                "ts": (_now - timedelta(days=2)).timestamp(),
+                "trigger": "time",
+                "slot": f"{(_now - timedelta(days=2)).strftime('%Y-%m-%d %H:%M')}",
+                "ok": False,
+                "freed_mb": 0.0,
+                "cleaned": 0,
+            },
         ],
         autosave=False,
     )
-    grab_dialog(
-        f"report-dialog-{mode}", ReportDialog(cfg, SHOT_TREND_STORE), (1040, 820)
-    )
+    grab_dialog(f"report-dialog-{mode}", ReportDialog(cfg, SHOT_TREND_STORE), (1040, 820))
     cfg.set_cleanup_skip("cursor", False)
     cfg.set("meta.schedule_log", [], autosave=False)
 
@@ -913,8 +1034,13 @@ def capture_mode(mode: str) -> None:
 
     # v0.37.0：单 Agent 限值告警——只看内存有没有过线，不等 CPU 空闲
     limit_popup = AlertPopup(
-        "claude", "Claude Code", 1284.0, 0, QGuiApplication.primaryScreen(),
-        reason="limit", limit_mb=800,
+        "claude",
+        "Claude Code",
+        1284.0,
+        0,
+        QGuiApplication.primaryScreen(),
+        reason="limit",
+        limit_mb=800,
     )
     limit_popup.show()
     pump(420)

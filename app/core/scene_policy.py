@@ -220,9 +220,7 @@ def prepare_scene(
         )
         return PrepareResult(False, normalized, message="保存配置失败，场景准备未生效")
 
-    changed = tuple(
-        key for key, value in applied.items() if before.get(key) != value
-    )
+    changed = tuple(key for key, value in applied.items() if before.get(key) != value)
     return PrepareResult(
         True,
         normalized,
@@ -230,10 +228,7 @@ def prepare_scene(
         changed,
         tuple(skipped),
         False,
-        message=(
-            f"已准备进入{KIND_LABELS[normalized]}：已切换到"
-            f"「{preset.name}」预设并记录原设置"
-        ),
+        message=(f"已准备进入{KIND_LABELS[normalized]}：已切换到「{preset.name}」预设并记录原设置"),
     )
 
 
@@ -393,7 +388,9 @@ def scene_rules(
         SceneRuleStatus("lock", lock_enabled, locked, lock_enabled and locked),
         SceneRuleStatus("battery", battery_enabled, battery, battery_enabled and battery),
         SceneRuleStatus(
-            "presentation", presentation_enabled, presentation,
+            "presentation",
+            presentation_enabled,
+            presentation,
             presentation_enabled and presentation,
         ),
         SceneRuleStatus("meeting", meeting_enabled, meeting, meeting_enabled and meeting),

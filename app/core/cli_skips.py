@@ -135,8 +135,14 @@ def run_set_skip(
         message = "参数错误：--skip-days 只能配合 --skip-agent 使用"
         if json_out:
             _emit_json(
-                _payload(command, rule_id=str(rule_id or ""), name="", changed=False,
-                         count=0, error=message)
+                _payload(
+                    command,
+                    rule_id=str(rule_id or ""),
+                    name="",
+                    changed=False,
+                    count=0,
+                    error=message,
+                )
             )
         else:
             _out(message)
@@ -148,8 +154,14 @@ def run_set_skip(
             message = f"参数错误：--skip-days 需要 0–{MAX_SKIP_DAYS:g} 之间的正数"
             if json_out:
                 _emit_json(
-                    _payload(command, rule_id=str(rule_id or ""), name="", changed=False,
-                             count=0, error=message)
+                    _payload(
+                        command,
+                        rule_id=str(rule_id or ""),
+                        name="",
+                        changed=False,
+                        count=0,
+                        error=message,
+                    )
                 )
             else:
                 _out(message)
@@ -160,8 +172,7 @@ def run_set_skip(
         message = f"规则不存在：{rule_id or '（空）'}"
         if json_out:
             _emit_json(
-                _payload(command, rule_id=rule_id, name="", changed=False, count=0,
-                         error=message)
+                _payload(command, rule_id=rule_id, name="", changed=False, count=0, error=message)
             )
         else:
             _out(message)
@@ -174,9 +185,15 @@ def run_set_skip(
     if already:
         if json_out:
             _emit_json(
-                _payload(command, rule_id=rule_id, name=name, changed=False,
-                         count=len(current), until=config.cleanup_skip_until(rule_id),
-                         error="")
+                _payload(
+                    command,
+                    rule_id=rule_id,
+                    name=name,
+                    changed=False,
+                    count=len(current),
+                    until=config.cleanup_skip_until(rule_id),
+                    error="",
+                )
             )
         else:
             where = "已在跳过名单中" if skipped else "本来就不在跳过名单里"
@@ -187,8 +204,14 @@ def run_set_skip(
         message = "写入配置失败，名单未改变"
         if json_out:
             _emit_json(
-                _payload(command, rule_id=rule_id, name=name, changed=False,
-                         count=len(current), error=message)
+                _payload(
+                    command,
+                    rule_id=rule_id,
+                    name=name,
+                    changed=False,
+                    count=len(current),
+                    error=message,
+                )
             )
         else:
             _out(f"{message}：{name}（{rule_id}）")
@@ -198,8 +221,15 @@ def run_set_skip(
     until = config.cleanup_skip_until(rule_id)
     if json_out:
         _emit_json(
-            _payload(command, rule_id=rule_id, name=name, changed=True, count=count,
-                     until=until, error="")
+            _payload(
+                command,
+                rule_id=rule_id,
+                name=name,
+                changed=True,
+                count=count,
+                until=until,
+                error="",
+            )
         )
     else:
         action = "已加入跳过名单" if skipped else "已移出跳过名单"
@@ -302,15 +332,13 @@ def run_clear(config: Config, json_out: bool = False) -> int:
         message = "写入配置失败，名单未改变"
         if json_out:
             _emit_json(
-                _payload("clear_cleanup_skips", cleared=0, count=len(current),
-                         error=message)
+                _payload("clear_cleanup_skips", cleared=0, count=len(current), error=message)
             )
         else:
             _out(f"{message}（仍是 {len(current)} 个）")
         return 1
     if json_out:
-        _emit_json(_payload("clear_cleanup_skips", cleared=len(current), count=0,
-                            error=""))
+        _emit_json(_payload("clear_cleanup_skips", cleared=len(current), count=0, error=""))
     else:
         _out(f"已清空 {len(current)} 个跳过项，所有 Agent 重新参与预估。")
     return 0

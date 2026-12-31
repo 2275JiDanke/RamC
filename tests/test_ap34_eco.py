@@ -303,9 +303,7 @@ def test_reapply_keeps_original_priority(store: EcoStore, monkeypatch: pytest.Mo
     assert ("set_priority", 1100, eco.BELOW_NORMAL_PRIORITY_CLASS) in win2.calls
 
 
-def test_reapply_pid_reuse_replaces_entry(
-    store: EcoStore, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_reapply_pid_reuse_replaces_entry(store: EcoStore, monkeypatch: pytest.MonkeyPatch) -> None:
     FakeWin(priority_value=32).install(monkeypatch)
     eco.apply_to_processes([PlanItem(100, "old.exe", "a")], store)
     FakeWin(priority_value=0x20).install(monkeypatch)
@@ -348,6 +346,7 @@ def test_restore_all_mixed(store: EcoStore, monkeypatch: pytest.MonkeyPatch) -> 
         return 1100.0 if pid == 100 else 1200.0
 
     monkeypatch.setattr(eco, "process_create_time", ctime)
+
     def fake_qos(handle: int, enabled: bool) -> bool:
         win.calls.append(("set_qos", handle, enabled))
         return True
@@ -465,9 +464,7 @@ def test_apply_items_from_statuses() -> None:
             enabled=True,
             builtin=True,
             running=True,
-            processes=[
-                ProcessMatch(pid=20, name="Code.exe", memory_mb=300.0, private_mb=100.0)
-            ],
+            processes=[ProcessMatch(pid=20, name="Code.exe", memory_mb=300.0, private_mb=100.0)],
             total_memory_mb=300.0,
             total_private_mb=100.0,
             cpu_percent=2.0,

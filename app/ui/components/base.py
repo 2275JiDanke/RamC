@@ -1,4 +1,3 @@
-
 """base.py - 基础容器与排版件：卡片、分隔线、标签、标题区、设置行、空状态。"""
 
 from __future__ import annotations
@@ -42,11 +41,13 @@ def layout_of(widget: QWidget) -> QLayout:
         raise RuntimeError(f"{type(widget).__name__} 还没有布局，无法调整边距")
     return layout
 
+
 class Card(QFrame):
     """内容卡片：统一圆角、描边与内边距。"""
 
-    def __init__(self, parent: Optional[QWidget] = None, padding: Optional[int] = None,
-                 spacing: int = 14) -> None:
+    def __init__(
+        self, parent: Optional[QWidget] = None, padding: Optional[int] = None, spacing: int = 14
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("Card")
         self._pad_raw = 22 if padding is None else padding
@@ -60,12 +61,14 @@ class Card(QFrame):
         self.body.setContentsMargins(pad, pad, pad, pad)
         self.body.setSpacing(token.sp(self._space_raw))
 
+
 def divider() -> QFrame:
     line = QFrame()
     line.setObjectName("Divider")
     line.setFixedHeight(1)
     line.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
     return line
+
 
 def chip(text: str, level: str = "accent") -> QLabel:
     label = QLabel(text)
@@ -74,6 +77,7 @@ def chip(text: str, level: str = "accent") -> QLabel:
     label.setAlignment(Qt.AlignCenter)
     return label
 
+
 def icon_label(name: str, color: str, size: int = 16) -> QLabel:
     label = QLabel()
     label.setPixmap(vector.icon_pixmap(name, color, size))
@@ -81,12 +85,19 @@ def icon_label(name: str, color: str, size: int = 16) -> QLabel:
     label.setScaledContents(True)
     return label
 
-def icon_button(name: str, tooltip: str, icon_size: int = 18, box: int = 34,
-                level: str = "dim", object_name: str = "IconBtn") -> QPushButton:
+
+def icon_button(
+    name: str,
+    tooltip: str,
+    icon_size: int = 18,
+    box: int = 34,
+    level: str = "dim",
+    object_name: str = "IconBtn",
+) -> QPushButton:
     token = t()
     button = QPushButton()
     button.setObjectName(object_name)
-    color = {"dim": token.text_dim, "accent": token.accent, "text": token.text}[level]
+    color = {"dim": token.text_dim, "accent": token.spot_text, "text": token.text}[level]
     button.setIcon(vector.icon(name, color, icon_size))
     button.setIconSize(QSize(icon_size, icon_size))
     button.setFixedSize(token.sp(box), token.sp(box))
@@ -96,6 +107,7 @@ def icon_button(name: str, tooltip: str, icon_size: int = 18, box: int = 34,
     button.setAccessibleDescription(tooltip)
     button.setCursor(Qt.PointingHandCursor)
     return button
+
 
 class PageHeader(QWidget):
     """页面标题区：左侧标题+说明，右侧操作区。"""
@@ -138,11 +150,18 @@ class PageHeader(QWidget):
     def set_subtitle(self, text: str) -> None:
         self.subtitle.setText(text)
 
+
 class SettingRow(QWidget):
     """设置项：左侧标题+说明，右侧控件。"""
 
-    def __init__(self, title: str, desc: str = "", control: Optional[QWidget] = None,
-                 parent: Optional[QWidget] = None, stacked: bool = False) -> None:
+    def __init__(
+        self,
+        title: str,
+        desc: str = "",
+        control: Optional[QWidget] = None,
+        parent: Optional[QWidget] = None,
+        stacked: bool = False,
+    ) -> None:
         super().__init__(parent)
         token = t()
         self.setObjectName("SettingRow")
@@ -153,7 +172,11 @@ class SettingRow(QWidget):
         # stacked=True：标题/说明在上、控件独占下一行（v0.65.1）。
         # 窄列里的宽分段控件（如英文 Reduced motion）会把说明挤成逐词换行，
         # 改成上下排布后各语言都不再被挤窄。
-        if self._stacked:
+        # Phase U：字号放大到 130% 以上时所有设置行自动改为上下排布，
+        # 长标题与宽控件不再互相挤压；默认字号下保持原来的左右结构。
+        self._auto_stacked = (not self._stacked) and token.font_scale >= 1.3
+        effective_stacked = self._stacked or self._auto_stacked
+        if effective_stacked:
             vrow = QVBoxLayout(self)
             vrow.setContentsMargins(0, token.sp(10), 0, token.sp(10))
             vrow.setSpacing(token.sp(8))
@@ -170,6 +193,7 @@ class SettingRow(QWidget):
         self.title = QLabel(title)
         self.title.setTextFormat(Qt.PlainText)
         self.title.setObjectName("FieldLabel")
+        self.title.setWordWrap(True)
         column.addWidget(self.title)
         if desc:
             desc_label = QLabel(desc)
@@ -177,7 +201,7 @@ class SettingRow(QWidget):
             desc_label.setObjectName("FieldDesc")
             desc_label.setWordWrap(True)
             column.addWidget(desc_label)
-        if self._stacked:
+        if effective_stacked:
             row.addLayout(column)
         else:
             row.addLayout(column, 1)
@@ -191,18 +215,19 @@ class SettingRow(QWidget):
                     control.setAccessibleDescription(desc)
             except Exception:  # noqa: BLE001 - 个别包装容器未实现无障碍接口时忽略
                 pass
-            if self._stacked:
+            if effective_stacked:
                 row.addWidget(control, 0, Qt.AlignLeft | Qt.AlignVCenter)
             else:
                 row.addWidget(control, 0, Qt.AlignRight | Qt.AlignVCenter)
 
     def apply_theme(self) -> None:
         token = t()
-        if self._stacked:
+        if self._stacked or self._auto_stacked:
             self._row.setContentsMargins(0, token.sp(10), 0, token.sp(10))
         else:
             self._row.setContentsMargins(0, token.sp(9), 0, token.sp(9))
             self._row.setSpacing(token.sp(24))
+
 
 class EmptyState(QWidget):
     """空状态：图标 + 标题 + 说明，避免出现一片空白。"""

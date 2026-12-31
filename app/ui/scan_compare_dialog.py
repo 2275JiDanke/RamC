@@ -199,15 +199,21 @@ class ScanCompareDialog(QDialog):
             elif diff.delta_mb < 0:
                 item.setForeground(3, QColor(tk.current().success))
             if diff.is_new or diff.is_gone:
-                item.setText(0, item.text(0) + ("　" + i18n.tr("· 新增") if diff.is_new else "　" + i18n.tr("· 已退出")))
+                item.setText(
+                    0,
+                    item.text(0)
+                    + ("　" + i18n.tr("· 新增") if diff.is_new else "　" + i18n.tr("· 已退出")),
+                )
             self.tree.addTopLevelItem(item)
         summary = summarize(self._diffs, threshold)
         if summary["agents"] == 0:
-            self.lbl_summary.setText(i18n.tr(
-                "没有变化达到 ≥ {threshold} MB 的条目（共 {n} 个 Agent 参与对比）。",
-                threshold=f"{threshold:g}",
-                n=len(self._diffs),
-            ))
+            self.lbl_summary.setText(
+                i18n.tr(
+                    "没有变化达到 ≥ {threshold} MB 的条目（共 {n} 个 Agent 参与对比）。",
+                    threshold=f"{threshold:g}",
+                    n=len(self._diffs),
+                )
+            )
             return
         text = i18n.tr(
             "合计 {before} → {after}（{delta} MB）；涨 {grew} · 降 {shrunk} · 新增 {new} · 退出 {gone}",
@@ -220,7 +226,9 @@ class ScanCompareDialog(QDialog):
             gone=summary["gone"],
         )
         if threshold > 0.1:
-            text += i18n.tr("　显示 {n} 条（阈值 ≥ {threshold} MB）", n=shown, threshold=f"{threshold:g}")
+            text += i18n.tr(
+                "　显示 {n} 条（阈值 ≥ {threshold} MB）", n=shown, threshold=f"{threshold:g}"
+            )
         else:
             text += i18n.tr("　显示 {n} 条", n=shown)
         self.lbl_summary.setText(text)

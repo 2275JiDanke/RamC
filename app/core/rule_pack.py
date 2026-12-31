@@ -92,23 +92,17 @@ class RulePackError(ValueError):
 
 def _canonical_bytes(payload: Dict[str, Any]) -> bytes:
     """校验与签名覆盖的规范化字节：剔除 checksum 与 signature。"""
-    core = {
-        key: value
-        for key, value in payload.items()
-        if key not in ("checksum", "signature")
-    }
-    return json.dumps(
-        core, ensure_ascii=False, sort_keys=True, separators=(",", ":")
-    ).encode("utf-8", "surrogatepass")
+    core = {key: value for key, value in payload.items() if key not in ("checksum", "signature")}
+    return json.dumps(core, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+        "utf-8", "surrogatepass"
+    )
 
 
 def digest_payload(payload: Dict[str, Any]) -> str:
     return hashlib.sha256(_canonical_bytes(payload)).hexdigest()
 
 
-def _bounded_meta_text(
-    meta: Dict[str, Any], field: str, limit: int, label: str
-) -> str:
+def _bounded_meta_text(meta: Dict[str, Any], field: str, limit: int, label: str) -> str:
     raw = meta.get(field)
     if raw is not None and not isinstance(raw, str):
         raise RulePackError(f"{label}必须是字符串")
@@ -129,9 +123,10 @@ def _normalize_pack_meta(meta: Dict[str, Any]) -> Dict[str, str]:
         raise RulePackError("规则包缺少版本号（pack.version）")
     pack_id = _bounded_meta_text(meta, "id", MAX_PACK_ID_CHARS, "规则包标识（pack.id）")
     if not pack_id:
-        pack_id = "pack_" + hashlib.sha256(
-            name.casefold().encode("utf-8", "surrogatepass")
-        ).hexdigest()[:12]
+        pack_id = (
+            "pack_"
+            + hashlib.sha256(name.casefold().encode("utf-8", "surrogatepass")).hexdigest()[:12]
+        )
     publisher = _bounded_meta_text(
         meta, "publisher", MAX_PACK_PUBLISHER_CHARS, "规则包发布者（pack.publisher）"
     )
@@ -295,7 +290,9 @@ def _normalize_deprecation(raw: Any) -> Dict[str, Any]:
     reason = reason.strip()
     replaced_by = replaced_by.strip()
     if not deprecated and (reason or replaced_by or expires_at):
-        raise RulePackError("deprecation 填写了 reason / expires_at / replaced_by 时需设置 deprecated=true")
+        raise RulePackError(
+            "deprecation 填写了 reason / expires_at / replaced_by 时需设置 deprecated=true"
+        )
     if not deprecated:
         return {}
     result: Dict[str, Any] = {"deprecated": True}
@@ -396,8 +393,7 @@ def build_pack(
             "version": version,
             "publisher": publisher,
             "description": description,
-            "created_at": created_at
-            or datetime.now().astimezone().isoformat(timespec="seconds"),
+            "created_at": created_at or datetime.now().astimezone().isoformat(timespec="seconds"),
         }
     )
     payload: Dict[str, Any] = {
@@ -485,9 +481,7 @@ def _emsa_pkcs1_v15(message: bytes, key_bytes: int) -> bytes:
     return b"\x00\x01" + b"\xff" * pad_len + b"\x00" + tail
 
 
-def verify_rsa_signature(
-    message: bytes, signature: bytes, public_key: Dict[str, Any]
-) -> bool:
+def verify_rsa_signature(message: bytes, signature: bytes, public_key: Dict[str, Any]) -> bool:
     """验证 RSASSA-PKCS1-v1_5 + SHA-256 签名。"""
     try:
         key = normalize_public_key(public_key)
@@ -509,16 +503,26 @@ def verify_rsa_signature(
     return hmac.compare_digest(actual, expected)
 
 
-def sign_pack_with_private_key(
-    pack: Dict[str, Any], private_key: Dict[str, Any]
-) -> Dict[str, Any]:
+def sign_pack_with_private_key(pack: Dict[str, Any], private_key: Dict[str, Any]) -> Dict[str, Any]:
     """给规则包追加签名（供测试与本地签名工具使用；私钥不落盘到包内）。
 
     private_key 需要包含 n / e / d（十六进制字符串或整数）。
     """
-    n = int(str(private_key.get("n")), 16) if isinstance(private_key.get("n"), str) else int(private_key["n"])
-    e = int(str(private_key.get("e")), 16) if isinstance(private_key.get("e"), str) else int(private_key["e"])
-    d = int(str(private_key.get("d")), 16) if isinstance(private_key.get("d"), str) else int(private_key["d"])
+    n = (
+        int(str(private_key.get("n")), 16)
+        if isinstance(private_key.get("n"), str)
+        else int(private_key["n"])
+    )
+    e = (
+        int(str(private_key.get("e")), 16)
+        if isinstance(private_key.get("e"), str)
+        else int(private_key["e"])
+    )
+    d = (
+        int(str(private_key.get("d")), 16)
+        if isinstance(private_key.get("d"), str)
+        else int(private_key["d"])
+    )
     public_key = normalize_public_key({"n": format(n, "x"), "e": format(e, "x")})
     key_bytes = (n.bit_length() + 7) // 8
     em = _emsa_pkcs1_v15(_canonical_bytes(pack), key_bytes)
@@ -679,9 +683,7 @@ def load_organization_trust(path: Optional[Path] = None) -> OrgTrustStore:
     try:
         policy_module.verify_machine_file(target, label="组织级规则包信任表")
         info = os.lstat(target)
-        reparse = stat.S_ISLNK(info.st_mode) or bool(
-            getattr(info, "st_file_attributes", 0) & 0x400
-        )
+        reparse = stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 0x400)
         if reparse or not stat.S_ISREG(info.st_mode):
             raise RulePackError("组织级规则包信任表是符号链接 / 重解析点或不是普通文件")
         raw, error = load_json_file(
@@ -975,9 +977,7 @@ def load_pack(
         raw = _read_pack_dict(path)
         schema = str(raw.get("schema") or "")
         if schema != SCHEMA:
-            raise RulePackError(
-                f"不是规则包：schema 应为 {SCHEMA}，实际为 {schema or '空'}"
-            )
+            raise RulePackError(f"不是规则包：schema 应为 {SCHEMA}，实际为 {schema or '空'}")
         fmt = raw.get("version")
         if not isinstance(fmt, int) or isinstance(fmt, bool):
             raise RulePackError("规则包缺少数字格式版本（version）")
@@ -1200,9 +1200,7 @@ def _chain_audit_entries(
     return chained, prev
 
 
-def _verify_audit_chain(
-    entries: Sequence[Mapping[str, Any]], integrity: Any
-) -> str:
+def _verify_audit_chain(entries: Sequence[Mapping[str, Any]], integrity: Any) -> str:
     """校验完整性元数据与哈希链；返回错误说明，空字符串表示通过。"""
     if integrity is None:
         # 兼容旧版无链文件；调用方会显式标记 legacy（本机边界已在报告中注明）。
@@ -1246,9 +1244,7 @@ def load_audit_log(path: Optional[Path] = None) -> Tuple[Dict[str, Any], str]:
         if policy_module.probe_path_access(target) == "missing":
             return _empty_audit_log(), ""
         info = os.lstat(target)
-        reparse = stat.S_ISLNK(info.st_mode) or bool(
-            getattr(info, "st_file_attributes", 0) & 0x400
-        )
+        reparse = stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 0x400)
         if reparse or not stat.S_ISREG(info.st_mode):
             raise RulePackError("审计日志是符号链接 / 重解析点或不是普通文件")
         raw, error = load_json_file(
@@ -1281,9 +1277,7 @@ def load_audit_log(path: Optional[Path] = None) -> Tuple[Dict[str, Any], str]:
         return _empty_audit_log(), f"读取规则包审计日志失败：{exc}"
 
 
-def record_audit_event(
-    entry: Mapping[str, Any], *, path: Optional[Path] = None
-) -> str:
+def record_audit_event(entry: Mapping[str, Any], *, path: Optional[Path] = None) -> str:
     """追加一条分发审计事件（原子写入，最多保留最近 MAX_AUDIT_ENTRIES 条）。"""
     target = Path(path).expanduser() if path is not None else audit_path()
     try:
@@ -1380,10 +1374,26 @@ def record_pack_audit(
 
 def _sanitize_audit_entry(entry: Mapping[str, Any]) -> Dict[str, Any]:
     allowed = (
-        "timestamp", "action", "actor", "applied", "added", "ok",
-        "pack_id", "name", "version", "publisher", "format_version",
-        "checksum", "signature_status", "signer_key_id", "trust_source",
-        "organization_enforced", "error", "source_name", "key_id", "label",
+        "timestamp",
+        "action",
+        "actor",
+        "applied",
+        "added",
+        "ok",
+        "pack_id",
+        "name",
+        "version",
+        "publisher",
+        "format_version",
+        "checksum",
+        "signature_status",
+        "signer_key_id",
+        "trust_source",
+        "organization_enforced",
+        "error",
+        "source_name",
+        "key_id",
+        "label",
     )
     return {key: entry.get(key) for key in allowed if key in entry}
 
@@ -1578,9 +1588,7 @@ def build_compliance_report(
     }
 
 
-def write_compliance_report(
-    path: Path, report: Mapping[str, Any]
-) -> Tuple[Optional[Path], str]:
+def write_compliance_report(path: Path, report: Mapping[str, Any]) -> Tuple[Optional[Path], str]:
     """原子导出规则分发合规报告 JSON；拒绝覆盖符号链接 / 重解析点。"""
     try:
         target = Path(path).expanduser()

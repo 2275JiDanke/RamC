@@ -45,7 +45,9 @@ def load_with_error(
     if not target.exists():
         return {}, None
     raw, error = load_json_file(
-        target, max_bytes=2 * 1024 * 1024, max_depth=8,
+        target,
+        max_bytes=2 * 1024 * 1024,
+        max_depth=8,
         prefix="峰值记录读取失败：",
     )
     if error:

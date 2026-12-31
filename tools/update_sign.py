@@ -33,9 +33,7 @@ def _backup_existing(path: Path) -> Optional[Path]:
     return key_guard.backup_private_file(path)
 
 
-def generate_key(
-    private_path: Path, public_path: Optional[Path], *, force: bool = False
-) -> int:
+def generate_key(private_path: Path, public_path: Optional[Path], *, force: bool = False) -> int:
     if private_path.exists() and not force:
         print(
             f"私钥已存在：{private_path}；为避免覆盖发布签名密钥，已拒绝生成。"
@@ -94,14 +92,18 @@ def generate_key(
             return 1
         if public_backup is not None:
             print(f"已备份原公钥 → {public_backup}")
-        key_id = upd._normalize_public_key({"n": public_payload["n"], "e": public_payload["e"]})["key_id"]
+        key_id = upd._normalize_public_key({"n": public_payload["n"], "e": public_payload["e"]})[
+            "key_id"
+        ]
         print(f"已导出公钥 → {public_path}（key_id={key_id}）")
     return 0
 
 
 def _load_json(path: Path) -> Dict[str, Any]:
     raw, error = load_json_file(
-        path, max_bytes=4 * 1024 * 1024, max_depth=16,
+        path,
+        max_bytes=4 * 1024 * 1024,
+        max_depth=16,
         prefix=f"{path} 读取失败：",
     )
     if error:
@@ -133,7 +135,9 @@ def build_signed(args: argparse.Namespace) -> int:
         print(f"生成清单失败：{exc}")
         return 1
     print(f"已生成签名更新清单 → {saved}")
-    print(f"版本：{signed['version']}  资产：{len(signed['assets'])} 个  key_id={signed['signature']['key_id']}")
+    print(
+        f"版本：{signed['version']}  资产：{len(signed['assets'])} 个  key_id={signed['signature']['key_id']}"
+    )
     return 0
 
 
@@ -199,7 +203,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     gen = sub.add_parser("generate-key", help="生成 RSA-3072 密钥对（需要 cryptography）")
     gen.add_argument("private", type=Path)
     gen.add_argument("--public", type=Path, default=None)
-    gen.add_argument("--force", action="store_true", help="覆盖已有私钥/公钥（覆盖前先备份为 .bak）")
+    gen.add_argument(
+        "--force", action="store_true", help="覆盖已有私钥/公钥（覆盖前先备份为 .bak）"
+    )
     build = sub.add_parser("build", help="扫描资产并生成签名更新清单")
     build.add_argument("--version", required=True)
     build.add_argument("--asset", action="append", type=Path, required=True)

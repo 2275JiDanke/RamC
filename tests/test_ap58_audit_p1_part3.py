@@ -52,9 +52,7 @@ def test_sync_builtin_rules_resets_non_dict_agents(bad_agents: object) -> None:
 
 def test_config_loader_survives_non_dict_agents(tmp_path: Path) -> None:
     cfg_path = tmp_path / "config.json"
-    cfg_path.write_text(
-        json.dumps({"version": CONFIG_VERSION, "agents": "bad"}), encoding="utf-8"
-    )
+    cfg_path.write_text(json.dumps({"version": CONFIG_VERSION, "agents": "bad"}), encoding="utf-8")
     cfg = Config(str(cfg_path))
     assert isinstance(cfg.get("agents.rules"), list)
     assert {r["id"] for r in cfg.get("agents.rules")} >= {r["id"] for r in DEFAULT_RULES}

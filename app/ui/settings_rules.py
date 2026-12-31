@@ -46,7 +46,7 @@ from ..core.rule_template_io import load_rules as load_rule_template
 from ..core.rule_template_io import prepare_import
 from ..resources import vector
 from . import tokens as tk
-from .components import Card, GlassCard, ModelWheel, Segmented
+from .components import Card, GlassCard, ModelWheel, Segmented, make_flow_host
 from .error_guidance import with_next_step
 from .rule_dialog import RuleDialog
 from .rule_pack_dialog import RulePackPreviewDialog
@@ -104,7 +104,7 @@ class SettingsRulesMixin(_PageBase):
     def _switch_section(self, index: int) -> None:
         raise NotImplementedError
 
-# ---- 规则页 ----
+    # ---- 规则页 ----
     def _refresh_rule_hero_icon(self) -> None:
         """主题切换后重绘 hero 图标：图标颜色跟随 on_accent。"""
         icon = getattr(self, "_rule_hero_icon", None)
@@ -147,7 +147,7 @@ class SettingsRulesMixin(_PageBase):
 
         # ① 顶部概览 hero：标题 / 说明 / 三枚统计瓦片（启用、自定义、内置）
         hero = GlassCard(padding=token.sp(16), spacing=token.sp(10), tone="hero", hover=False)
-        hero.setAccessibleName("Agent 规则概览")
+        hero.setAccessibleName("应用规则概览")
         hero_row = QHBoxLayout()
         hero_row.setContentsMargins(0, 0, 0, 0)
         hero_row.setSpacing(token.sp(12))
@@ -163,7 +163,7 @@ class SettingsRulesMixin(_PageBase):
         hero_text.setSpacing(token.sp(3))
         title_row = QHBoxLayout()
         title_row.setSpacing(token.sp(8))
-        hero_title = QLabel("Agent 规则")
+        hero_title = QLabel("应用规则")
         hero_title.setObjectName("CardTitle")
         title_row.addWidget(hero_title)
         priority_pill = QLabel("行顺序 = 匹配优先级")
@@ -171,21 +171,22 @@ class SettingsRulesMixin(_PageBase):
         title_row.addWidget(priority_pill)
         title_row.addStretch(1)
         hero_text.addLayout(title_row)
-        hero_desc = QLabel(
-            "内置规则可禁用不可删除，自定义规则可自由增删改；排在前面的规则先命中。"
-        )
+        hero_desc = QLabel("内置规则可禁用不可删除，自定义规则可自由增删改；排在前面的规则先命中。")
         hero_desc.setObjectName("CardDesc")
         hero_desc.setWordWrap(True)
         hero_text.addWidget(hero_desc)
         hero_row.addLayout(hero_text, 1)
+        hero.body.addLayout(hero_row)
 
+        # Phase U：三个统计胶囊移到标题/说明下方，避免 160% 字号下
+        # 「图标 + 文案 + 统计」并排把卡片最小宽度撑到 750+。
         stats_row = QHBoxLayout()
         stats_row.setSpacing(token.sp(8))
         self.lbl_rule_stat_enabled = self._rule_stat(stats_row, "已启用")
         self.lbl_rule_stat_custom = self._rule_stat(stats_row, "自定义")
         self.lbl_rule_stat_builtin = self._rule_stat(stats_row, "内置")
-        hero_row.addLayout(stats_row)
-        hero.body.addLayout(hero_row)
+        stats_row.addStretch(1)
+        hero.body.addLayout(stats_row)
         self.body.addWidget(hero)
 
         # ② 规则表（先建表，动作坞与表卡都引用它）
@@ -247,7 +248,9 @@ class SettingsRulesMixin(_PageBase):
             "也可以直接拖动整行排序；搜索过滤时请先清空搜索。\n"
             "双击「限值 MB」给单个 Agent 设上限：超过就弹提醒，0 表示跟随设置页默认值。"
         )
-        self.lbl_rules_empty = QLabel("没有匹配的规则，清空搜索框后再试。", self.rules_table.viewport())
+        self.lbl_rules_empty = QLabel(
+            "没有匹配的规则，清空搜索框后再试。", self.rules_table.viewport()
+        )
         self.lbl_rules_empty.setObjectName("Hint")
         self.lbl_rules_empty.setAlignment(Qt.AlignCenter)
         self.lbl_rules_empty.hide()
@@ -267,8 +270,8 @@ class SettingsRulesMixin(_PageBase):
         self.edt_rule_search.setFixedHeight(
             max(int(token.sp(34)), QFontMetrics(token.font(12, 400)).height() + int(token.sp(14)))
         )
-        self.edt_rule_search.setMinimumWidth(token.sp(240))
-        self.edt_rule_search.setMaximumWidth(token.sp(380))
+        self.edt_rule_search.setMinimumWidth(token.sp(160))
+        self.edt_rule_search.setMaximumWidth(int(token.sp(380) * max(1.0, token.font_scale)))
         self.edt_rule_search.setToolTip("按 Esc 清空搜索")
         self.edt_rule_search.addAction(
             vector.icon("search", token.text_faint, token.sp(14)),
@@ -281,12 +284,13 @@ class SettingsRulesMixin(_PageBase):
 
         row = QHBoxLayout()
         row.setSpacing(token.sp(6))
-        row.addWidget(self.edt_rule_search)
+        row.addWidget(self.edt_rule_search, 1)
         self.lbl_rule_count = QLabel()
         self.lbl_rule_count.setTextFormat(Qt.PlainText)
         self.lbl_rule_count.setObjectName("ChipDim")
         row.addWidget(self.lbl_rule_count)
         row.addStretch(1)
+        dock_column.addLayout(row)
 
         btn_template = QPushButton("模板库")
         btn_template.setObjectName("ConsoleGhost")
@@ -300,7 +304,7 @@ class SettingsRulesMixin(_PageBase):
             "三步建规则：选模板或空白 → 填匹配条件（父进程 / 发布者 / 通配符 / MCP）→ 试算与冲突预检"
         )
         self.btn_rule_wizard.clicked.connect(self._open_rule_wizard)
-        btn_add = QPushButton("添加 Agent")
+        btn_add = QPushButton("添加应用")
         btn_add.setObjectName("ConsolePrimary")
         btn_add.setCursor(Qt.PointingHandCursor)
         btn_add.clicked.connect(self._add_rule)
@@ -319,6 +323,13 @@ class SettingsRulesMixin(_PageBase):
         self.btn_rule_wheel.setCursor(Qt.PointingHandCursor)
         self.btn_rule_wheel.setToolTip("打开垂直滚轮，集中选择添加、试算、导入导出等规则操作")
         self.btn_rule_wheel.clicked.connect(self._open_rule_action_wheel)
+        self.btn_discover_apps = QPushButton("发现本机大内存应用")
+        self.btn_discover_apps.setObjectName("ConsoleSecondary")
+        self.btn_discover_apps.setCursor(Qt.PointingHandCursor)
+        self.btn_discover_apps.setToolTip(
+            "只读扫描本机进程与已安装程序，一键添加内置或自定义清理规则"
+        )
+        self.btn_discover_apps.clicked.connect(self._open_app_discovery)
         btn_del = QPushButton("删除")
         btn_del.setObjectName("Danger")
         btn_del.setCursor(Qt.PointingHandCursor)
@@ -333,7 +344,9 @@ class SettingsRulesMixin(_PageBase):
         self.btn_export = QPushButton("导出 rules.json")
         self.btn_export.setObjectName("Ghost")
         self.btn_export.setCursor(Qt.PointingHandCursor)
-        self.btn_export.setToolTip(escape_qt_text(i18n.tr("写到 {path}", path=self.config.rules_path)))
+        self.btn_export.setToolTip(
+            escape_qt_text(i18n.tr("写到 {path}", path=self.config.rules_path))
+        )
         self.btn_export.clicked.connect(self._export_rules)
         self.btn_reload = QPushButton("重载 rules.json")
         self.btn_reload.setObjectName("Ghost")
@@ -348,7 +361,9 @@ class SettingsRulesMixin(_PageBase):
         self.btn_export_template = QPushButton("导出模板")
         self.btn_export_template.setObjectName("Ghost")
         self.btn_export_template.setCursor(Qt.PointingHandCursor)
-        self.btn_export_template.setToolTip("导出选中规则；未选中时导出全部自定义规则，便于团队复用")
+        self.btn_export_template.setToolTip(
+            "导出选中规则；未选中时导出全部自定义规则，便于团队复用"
+        )
         self.btn_export_template.clicked.connect(self._export_rule_template)
         self.btn_export_pack = QPushButton("导出规则包")
         self.btn_export_pack.setObjectName("Ghost")
@@ -367,9 +382,15 @@ class SettingsRulesMixin(_PageBase):
 
         hidden_host = QWidget(dock)
         hidden_layout = QVBoxLayout(hidden_host)
-        for hidden_button in (btn_reset, self.btn_export, self.btn_reload,
-                              self.btn_import_template, self.btn_export_template,
-                              self.btn_export_pack, self.btn_import_pack):
+        for hidden_button in (
+            btn_reset,
+            self.btn_export,
+            self.btn_reload,
+            self.btn_import_template,
+            self.btn_export_template,
+            self.btn_export_pack,
+            self.btn_import_pack,
+        ):
             hidden_layout.addWidget(hidden_button)
         hidden_host.hide()
         self._rule_add_button = btn_add
@@ -413,26 +434,23 @@ class SettingsRulesMixin(_PageBase):
         self.btn_rule_import_menu = btn_import
         self.btn_rule_export_menu = btn_export_menu
 
-        # 第一行：搜索 + 计数 + 主操作 + 轮盘 + 导入导出
-        row.addWidget(btn_add)
-        row.addWidget(self.btn_rule_wheel)
-        row.addWidget(self._rule_toolbar_sep())
-        row.addWidget(btn_import)
-        row.addWidget(btn_export_menu)
-        dock_column.addLayout(row)
-
-        # 第二行：编辑 / 试算 / 模板 / 向导 … 优先级排序
-        row2 = QHBoxLayout()
-        row2.setSpacing(token.sp(4))
-        row2.addWidget(btn_edit)
-        row2.addWidget(btn_del)
-        row2.addWidget(btn_test)
-        row2.addWidget(btn_template)
-        row2.addWidget(self.btn_rule_wizard)
-        row2.addStretch(1)
+        # Phase U：规则工具条改成自动折行流式布局。按钮顺序与对象不变，
+        # 160% 字号 / 英文长文案下按宽度换行，不再把整页最小宽度撑到 1000+。
+        row2 = make_flow_host(
+            [
+                btn_edit,
+                btn_del,
+                btn_test,
+                btn_template,
+                self.btn_rule_wizard,
+                self.btn_discover_apps,
+            ],
+            h_spacing=token.sp(4),
+            v_spacing=token.sp(4),
+            parent=dock,
+        )
         lbl_order = QLabel("优先级")
         lbl_order.setObjectName("Hint")
-        row2.addWidget(lbl_order)
         self.btn_rule_up = QPushButton("上移")
         self.btn_rule_up.setObjectName("ConsoleGhost")
         self.btn_rule_up.setCursor(Qt.PointingHandCursor)
@@ -449,10 +467,24 @@ class SettingsRulesMixin(_PageBase):
         self.btn_rule_undo.setToolTip("撤销最近一次上移、下移、拖放或 Ctrl+↑/↓ 排序；Ctrl+Z 同效")
         self.btn_rule_undo.setEnabled(False)
         self.btn_rule_undo.clicked.connect(self._undo_rule_order)
-        row2.addWidget(self.btn_rule_up)
-        row2.addWidget(self.btn_rule_down)
-        row2.addWidget(self.btn_rule_undo)
-        dock_column.addLayout(row2)
+        # 优先级标签与三个排序按钮放在独立一行，避免挤进编辑/测试工具条后
+        # 被折行拆散（英文/日文下会出现「Priority」孤零零夹在按钮之间）。
+        priority_host = make_flow_host(
+            [lbl_order, self.btn_rule_up, self.btn_rule_down, self.btn_rule_undo],
+            h_spacing=token.sp(4),
+            v_spacing=token.sp(4),
+            parent=dock,
+        )
+        # 第一行操作与第二行操作合并进同一折行容器，空间充足时自然排在同一/两行
+        primary_host = make_flow_host(
+            [btn_add, self.btn_rule_wheel, btn_import, btn_export_menu],
+            h_spacing=token.sp(6),
+            v_spacing=token.sp(6),
+            parent=dock,
+        )
+        dock_column.addWidget(primary_host)
+        dock_column.addWidget(row2)
+        dock_column.addWidget(priority_host)
         self.body.addWidget(dock)
 
         # ④ 表格卡：标题 + 圆角表壳 + 快捷键提示
@@ -467,8 +499,8 @@ class SettingsRulesMixin(_PageBase):
         table_head.addWidget(table_title)
         table_hint = QLabel("拖拽整行或 Ctrl+↑/↓ 调整匹配优先级")
         table_hint.setObjectName("Hint")
-        table_head.addWidget(table_hint)
-        table_head.addStretch(1)
+        table_hint.setWordWrap(True)
+        table_head.addWidget(table_hint, 1)
         table_card.body.addLayout(table_head)
 
         table_wrap = QFrame()
@@ -480,7 +512,7 @@ class SettingsRulesMixin(_PageBase):
         table_card.body.addWidget(table_wrap, 1)
 
         shortcuts = QLabel(
-            "拖拽整行排序 · Ctrl+↑/↓ 移动 · Ctrl+Z 撤销 · 双击「限值 MB」改单 Agent 限值"
+            "拖拽整行排序 · Ctrl+↑/↓ 移动 · Ctrl+Z 撤销 · 双击「限值 MB」改单个应用限值"
         )
         shortcuts.setObjectName("Hint")
         shortcuts.setWordWrap(True)
@@ -507,9 +539,7 @@ class SettingsRulesMixin(_PageBase):
         dialog = QDialog(self)
         dialog.setObjectName("RuleActionWheelDialog")
         dialog.setWindowTitle(i18n.tr("规则操作轮盘"))
-        dialog.setStyleSheet(
-            f"QDialog#RuleActionWheelDialog {{ background: {token.surface}; }}"
-        )
+        dialog.setStyleSheet(f"QDialog#RuleActionWheelDialog {{ background: {token.surface}; }}")
         dialog.setMinimumWidth(token.sp(330))
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(token.sp(18), token.sp(16), token.sp(18), token.sp(16))
@@ -521,7 +551,7 @@ class SettingsRulesMixin(_PageBase):
         layout.addWidget(heading)
 
         entries = [
-            ("add", "添加 Agent", self._rule_add_button),
+            ("add", "添加应用", self._rule_add_button),
             ("edit", "编辑", self._rule_edit_button),
             ("delete", "删除", self._rule_delete_button),
             ("test", "试算匹配", self._rule_test_button),
@@ -569,10 +599,14 @@ class SettingsRulesMixin(_PageBase):
         dialog.exec()
 
     def _load_rules(self) -> None:
-        rules: List[Dict[str, Any]] = [
-            rule for rule in self.config.rules if isinstance(rule, dict)
-        ]
+        rules: List[Dict[str, Any]] = [rule for rule in self.config.rules if isinstance(rule, dict)]
         token = tk.current()
+        # Phase P：整表重建时复用字体/颜色对象，并暂停重绘直到行与列宽都就绪。
+        font_name = token.font(13, 600)
+        font_vendor = token.font(12)
+        font_mono = token.font(12, 400, mono=True)
+        color_text = QColor(token.text)
+        color_dim = QColor(token.text_dim)
         if self._rule_order_undo_snapshot is not None:
             current = [str(rule.get("id", "")) for rule in rules]
             if set(current) != set(self._rule_order_undo_snapshot) or len(current) != len(
@@ -582,6 +616,7 @@ class SettingsRulesMixin(_PageBase):
         # 填充期间屏蔽信号：setItem 会让 QTableWidget 发出 itemChanged，
         # 若让它进到 _on_rule_item_changed，就会在重建表格时触发写盘与全局刷新。
         self.rules_table.blockSignals(True)
+        self.rules_table.setUpdatesEnabled(False)
         try:
             self.rules_table.setRowCount(0)
             self.rules_table.setRowCount(len(rules))
@@ -593,27 +628,27 @@ class SettingsRulesMixin(_PageBase):
                 self.rules_table.setItem(row, 0, check_item)
 
                 name_item = QTableWidgetItem(_safe_text(rule.get("name", "")))
-                name_item.setFont(token.font(13, 600))
-                name_item.setForeground(QColor(token.text))
+                name_item.setFont(font_name)
+                name_item.setForeground(color_text)
                 name_item.setToolTip(escape_qt_text(rule.get("name", "")))
                 self.rules_table.setItem(row, 1, name_item)
 
                 vendor_item = QTableWidgetItem(_safe_text(rule.get("vendor", "")))
-                vendor_item.setFont(token.font(12))
-                vendor_item.setForeground(QColor(token.text_dim))
+                vendor_item.setFont(font_vendor)
+                vendor_item.setForeground(color_dim)
                 self.rules_table.setItem(row, 2, vendor_item)
 
                 process_text = ", ".join(_safe_str_list(rule.get("process_names", [])))
                 process_item = QTableWidgetItem(process_text)
-                process_item.setFont(token.font(12, 400, mono=True))
-                process_item.setForeground(QColor(token.text))
+                process_item.setFont(font_mono)
+                process_item.setForeground(color_text)
                 process_item.setToolTip(escape_qt_text(process_text))
                 self.rules_table.setItem(row, 3, process_item)
 
                 cmdline_text = ", ".join(_safe_str_list(rule.get("cmdline_keywords", [])))
                 cmdline_item = QTableWidgetItem(cmdline_text)
-                cmdline_item.setFont(token.font(12, 400, mono=True))
-                cmdline_item.setForeground(QColor(token.text_dim))
+                cmdline_item.setFont(font_mono)
+                cmdline_item.setForeground(color_dim)
                 cmdline_item.setToolTip(escape_qt_text(cmdline_text))
                 self.rules_table.setItem(row, 4, cmdline_item)
 
@@ -642,10 +677,11 @@ class SettingsRulesMixin(_PageBase):
                 source_item.setData(Qt.UserRole + 1, not bool(rule.get("builtin")))
                 source_item.setTextAlignment(Qt.AlignCenter)
                 self.rules_table.setItem(row, 7, source_item)
+            self._sync_rule_table_metrics()
+            self._apply_rule_filter()
         finally:
             self.rules_table.blockSignals(False)
-        self._sync_rule_table_metrics()
-        self._apply_rule_filter()
+            self.rules_table.setUpdatesEnabled(True)
         self._refresh_rule_stats()
         self._refresh_rules_file_state()
 
@@ -658,9 +694,7 @@ class SettingsRulesMixin(_PageBase):
             max(int(token.sp(42)), fm_body.height() + int(token.sp(18)))
         )
         header = self.rules_table.horizontalHeader()
-        header.setFixedHeight(
-            max(int(token.sp(38)), fm_head.height() + int(token.sp(16)))
-        )
+        header.setFixedHeight(max(int(token.sp(38)), fm_head.height() + int(token.sp(16))))
         self.rules_table.resizeColumnsToContents()
         col0 = max(
             int(token.sp(54)),
@@ -677,6 +711,8 @@ class SettingsRulesMixin(_PageBase):
             i18n.tr(h)
             for h in ("启用", "名称", "厂商", "进程名", "命令行关键字", "子进程", "限值 MB", "来源")
         ]
+        # beta0.0.23：不再让「进程名 / 命令行关键字」把右侧限值与来源挤出默认窗口；
+        # 内容列按视口剩余宽度分配并设上限，完整文本仍可通过单元格 tooltip 查看。
         minimums = {
             1: 110,
             2: 90,
@@ -685,10 +721,34 @@ class SettingsRulesMixin(_PageBase):
             6: 84,
             7: 82,
         }
+        caps = {
+            1: 170,
+            2: 130,
+            3: 200,
+            4: 200,
+            6: 108,
+            7: 108,
+        }
+        need: Dict[int, int] = {}
         for col, lo in minimums.items():
-            need = max(int(token.sp(lo)), fm_head.horizontalAdvance(headers[col]) + int(token.sp(28)))
-            if self.rules_table.columnWidth(col) < need:
-                self.rules_table.setColumnWidth(col, need)
+            need[col] = max(
+                int(token.sp(lo)), fm_head.horizontalAdvance(headers[col]) + int(token.sp(40))
+            )
+        need[6] = min(need[6], int(token.sp(caps[6])))
+        need[7] = min(need[7], int(token.sp(caps[7])))
+        self.rules_table.setColumnWidth(6, need[6])
+        self.rules_table.setColumnWidth(7, need[7])
+        viewport_w = int(self.rules_table.viewport().width())
+        if viewport_w < 360:
+            viewport_w = 900
+        fixed_w = col0 + col5 + need[6] + need[7]
+        available = max(int(token.sp(360)), viewport_w - fixed_w - int(token.sp(8)))
+        weights = {1: 0.26, 2: 0.18, 3: 0.28, 4: 0.28}
+        for col, weight in weights.items():
+            target = int(available * weight)
+            width = max(need[col], min(int(token.sp(caps[col])), target))
+            # 可用宽度不足以容纳最小列宽时保留最小值，由横向滚动兜底。
+            self.rules_table.setColumnWidth(col, width)
 
     def _refresh_rule_stats(self) -> None:
         """刷新顶部概览的三枚计数瓦片：已启用 / 自定义 / 内置。"""
@@ -709,10 +769,12 @@ class SettingsRulesMixin(_PageBase):
             return
         error = str(getattr(self.config, "rules_load_error", "") or "")
         if error:
-            self.lbl_rule_file_error.setText(i18n.tr(
-                "⚠ rules.json 有错误已忽略：{error}。修正后可点「重载 rules.json」。",
-                error=error,
-            ))
+            self.lbl_rule_file_error.setText(
+                i18n.tr(
+                    "⚠ rules.json 有错误已忽略：{error}。修正后可点「重载 rules.json」。",
+                    error=error,
+                )
+            )
             self.lbl_rule_file_error.show()
         else:
             self.lbl_rule_file_error.clear()
@@ -721,7 +783,9 @@ class SettingsRulesMixin(_PageBase):
     def _apply_rule_filter(self) -> None:
         """按搜索框隐藏不匹配的规则行；行数统计给「显示 / 总数」。"""
         table = self.rules_table
-        query = self.edt_rule_search.text().strip().lower() if hasattr(self, "edt_rule_search") else ""
+        query = (
+            self.edt_rule_search.text().strip().lower() if hasattr(self, "edt_rule_search") else ""
+        )
         total = table.rowCount()
         shown = 0
         for row in range(total):
@@ -752,7 +816,7 @@ class SettingsRulesMixin(_PageBase):
         return i18n.tr("默认") if number <= 0 else str(number)
 
     def _on_rule_cell_double_clicked(self, row: int, column: int) -> None:
-        """第 6 列 = 单 Agent 限值；别的列双击不进入编辑。"""
+        """第 6 列 = 单个应用限值；别的列双击不进入编辑。"""
         if column != 6:
             return
         item = self.rules_table.item(row, 6)
@@ -763,7 +827,7 @@ class SettingsRulesMixin(_PageBase):
         current = _safe_int(rule.get("alert_mb", 0), 0)
         value, ok = QInputDialog.getInt(
             self,
-            i18n.tr("单 Agent 限值"),
+            i18n.tr("单个应用限值"),
             i18n.tr("超过这个占用（MB）就弹提醒；填 0 表示跟随设置页的默认限值："),
             current,
             0,
@@ -776,11 +840,13 @@ class SettingsRulesMixin(_PageBase):
             self._load_rules()
             self.rulesChanged.emit()
             value_text = i18n.tr("默认") if value <= 0 else f"{value} MB"
-            self.statusMessage.emit(i18n.tr(
-                "{name} 的限值已设为 {value}",
-                name=rule.get("name", rule_id),
-                value=value_text,
-            ))
+            self.statusMessage.emit(
+                i18n.tr(
+                    "{name} 的限值已设为 {value}",
+                    name=rule.get("name", rule_id),
+                    value=value_text,
+                )
+            )
         else:
             self._notify_rule_error(i18n.tr("「{name}」限值未保存", name=rule.get("name", rule_id)))
 
@@ -911,11 +977,7 @@ class SettingsRulesMixin(_PageBase):
         submitted["enabled"] = dialog.chk_enabled.isChecked()
 
         def _norm_list(value: Any) -> List[str]:
-            return [
-                item.strip().lower()
-                for item in _safe_str_list(value)
-                if item.strip()
-            ]
+            return [item.strip().lower() for item in _safe_str_list(value) if item.strip()]
 
         baseline = {
             "name": _safe_text(rule.get("name", "")).strip(),
@@ -931,12 +993,14 @@ class SettingsRulesMixin(_PageBase):
             "enabled": bool(rule.get("enabled", True)),
             "include_children": bool(rule.get("include_children", True)),
             "alert_mb": _safe_int(rule.get("alert_mb", 0), 0),
+            "category": str(rule.get("category", "agent") or "agent"),
+            "priority": _safe_int(rule.get("priority", 0), 0),
+            "auto_trim": bool(rule.get("auto_trim", False)),
+            "trim_skip_foreground": bool(rule.get("trim_skip_foreground", True)),
+            "trim_idle_sustain_sec": _safe_int(rule.get("trim_idle_sustain_sec", 60), 60),
         }
         # 只提交实际改动的字段：rules.json 覆盖的字段不动就不会被 update_rule 拒绝。
-        changes = {
-            key: value for key, value in submitted.items()
-            if value != baseline.get(key)
-        }
+        changes = {key: value for key, value in submitted.items() if value != baseline.get(key)}
         if not changes:
             self.statusMessage.emit(i18n.tr("规则未修改任何字段"))
             return
@@ -1004,8 +1068,11 @@ class SettingsRulesMixin(_PageBase):
         self._select_rule(rule_id)
         self.rulesChanged.emit()
         position = next(
-            (pos for pos, item in enumerate(self.config.rules, start=1)
-             if item.get("id") == rule_id),
+            (
+                pos
+                for pos, item in enumerate(self.config.rules, start=1)
+                if item.get("id") == rule_id
+            ),
             0,
         )
         action = "上移" if delta < 0 else "下移"
@@ -1029,7 +1096,9 @@ class SettingsRulesMixin(_PageBase):
             if self.config.last_rule_error:
                 self._notify_rule_error(i18n.tr("排序未保存"))
             else:
-                self.statusMessage.emit("搜索过滤时不能拖动排序，也不能用 Ctrl+↑/↓ 调整；请先清空搜索再试")
+                self.statusMessage.emit(
+                    "搜索过滤时不能拖动排序，也不能用 Ctrl+↑/↓ 调整；请先清空搜索再试"
+                )
             QTimer.singleShot(0, self, self._load_rules)
             return
         if ids != before:
@@ -1058,9 +1127,12 @@ class SettingsRulesMixin(_PageBase):
         if rule.get("builtin"):
             QMessageBox.information(self, "提示", "内置规则不允许删除，可取消勾选将其禁用。")
             return
-        if QMessageBox.question(
-            self, "确认删除", escape_qt_text(f"确定删除规则「{rule.get('name')}」？")
-        ) != QMessageBox.Yes:
+        if (
+            QMessageBox.question(
+                self, "确认删除", escape_qt_text(f"确定删除规则「{rule.get('name')}」？")
+            )
+            != QMessageBox.Yes
+        ):
             return
         if self.config.remove_rule(rule_id):
             self._load_rules()
@@ -1069,10 +1141,14 @@ class SettingsRulesMixin(_PageBase):
             self._notify_rule_error(i18n.tr("删除失败"))
 
     def _reset_rules(self) -> None:
-        if QMessageBox.question(
-            self, "恢复内置规则",
-            "将把内置规则恢复为默认配置并重新启用；自定义规则会保留。确定继续？",
-        ) != QMessageBox.Yes:
+        if (
+            QMessageBox.question(
+                self,
+                "恢复内置规则",
+                "将把内置规则恢复为默认配置并重新启用；自定义规则会保留。确定继续？",
+            )
+            != QMessageBox.Yes
+        ):
             return
         if not self.config.reset_rules():
             self._notify_rule_error(i18n.tr("恢复内置规则失败"))
@@ -1115,9 +1191,9 @@ class SettingsRulesMixin(_PageBase):
             rule = self.config.get_rule(selected_id)
             rules = [rule] if rule else []
             raw_name = str((rule or {}).get("name", "规则"))
-            safe_name = "".join(
-                ch if ch not in '\\/:*?"<>|' else "_" for ch in raw_name
-            ).strip() or "规则"
+            safe_name = (
+                "".join(ch if ch not in '\\/:*?"<>|' else "_" for ch in raw_name).strip() or "规则"
+            )
             default_name = f"RamC-{safe_name}-模板.json"
         else:
             rules = [r for r in self.config.rules if not r.get("builtin")]
@@ -1139,7 +1215,11 @@ class SettingsRulesMixin(_PageBase):
             return
         saved, error = export_rule_template(rules, Path(target))
         if saved is None:
-            QMessageBox.warning(self, "导出失败", with_next_step(escape_qt_text(f"写文件失败：{error}"), "export_failed"))
+            QMessageBox.warning(
+                self,
+                "导出失败",
+                with_next_step(escape_qt_text(f"写文件失败：{error}"), "export_failed"),
+            )
             return
         self.statusMessage.emit(f"已导出 {len(rules)} 条规则模板到 {saved}")
 
@@ -1152,12 +1232,16 @@ class SettingsRulesMixin(_PageBase):
             return
         imported, error = load_rule_template(Path(source))
         if error:
-            QMessageBox.warning(self, "无法导入", with_next_step(escape_qt_text(error), "import_failed"))
+            QMessageBox.warning(
+                self, "无法导入", with_next_step(escape_qt_text(error), "import_failed")
+            )
             return
         fresh, skipped = prepare_import(self.config.rules, imported)
         if not fresh:
             QMessageBox.information(
-                self, "没有新规则", escape_qt_text(f"{len(imported)} 条规则都与现有条件重复，未做修改。")
+                self,
+                "没有新规则",
+                escape_qt_text(f"{len(imported)} 条规则都与现有条件重复，未做修改。"),
             )
             return
         preview = "\n".join(f"· {rule['name']}" for rule in fresh[:8])
@@ -1171,7 +1255,9 @@ class SettingsRulesMixin(_PageBase):
             return
         added = self.config.add_rules(fresh)
         if not added:
-            QMessageBox.warning(self, "导入失败", with_next_step("写入配置失败，详见日志。", "save_failed"))
+            QMessageBox.warning(
+                self, "导入失败", with_next_step("写入配置失败，详见日志。", "save_failed")
+            )
             return
         self._load_rules()
         self.rulesChanged.emit()
@@ -1202,11 +1288,17 @@ class SettingsRulesMixin(_PageBase):
                 description="由 RamC 导出的自定义规则包",
             )
         except ValueError as exc:
-            QMessageBox.warning(self, "导出失败", with_next_step(escape_qt_text(str(exc)), "export_failed"))
+            QMessageBox.warning(
+                self, "导出失败", with_next_step(escape_qt_text(str(exc)), "export_failed")
+            )
             return
         saved, error = write_pack(pack, Path(target))
         if saved is None:
-            QMessageBox.warning(self, "导出失败", with_next_step(escape_qt_text(f"写文件失败：{error}"), "export_failed"))
+            QMessageBox.warning(
+                self,
+                "导出失败",
+                with_next_step(escape_qt_text(f"写文件失败：{error}"), "export_failed"),
+            )
             return
         self.statusMessage.emit(f"已导出 {len(pack['rules'])} 条规则包到 {saved}")
 
@@ -1234,7 +1326,9 @@ class SettingsRulesMixin(_PageBase):
             QMessageBox.warning(
                 self,
                 "规则包不可用",
-                with_next_step(escape_qt_text(preview.error or "规则包校验失败"), "rulepack_invalid"),
+                with_next_step(
+                    escape_qt_text(preview.error or "规则包校验失败"), "rulepack_invalid"
+                ),
             )
             self.statusMessage.emit(f"规则包未导入：{preview.error}")
             return False
@@ -1251,7 +1345,9 @@ class SettingsRulesMixin(_PageBase):
             QMessageBox.information(
                 self,
                 "没有新规则",
-                escape_qt_text(f"规则包共 {len(preview.rules)} 条规则，都与现有条件重复或无效，未做修改。"),
+                escape_qt_text(
+                    f"规则包共 {len(preview.rules)} 条规则，都与现有条件重复或无效，未做修改。"
+                ),
             )
             return False
         dialog = RulePackPreviewDialog(preview, self)
@@ -1278,7 +1374,9 @@ class SettingsRulesMixin(_PageBase):
                 actor="ui",
                 source=source,
             )
-            QMessageBox.warning(self, "导入失败", with_next_step("写入配置失败，详见日志。", "save_failed"))
+            QMessageBox.warning(
+                self, "导入失败", with_next_step("写入配置失败，详见日志。", "save_failed")
+            )
             return False
         record_pack_audit(
             preview,
@@ -1297,8 +1395,7 @@ class SettingsRulesMixin(_PageBase):
         else:
             sign_note = "（未签名规则包）"
         self.statusMessage.emit(
-            f"已导入 {added} 条规则{sign_note}，"
-            f"跳过 {preview.skipped} 条；规则包不会自动热更新"
+            f"已导入 {added} 条规则{sign_note}，跳过 {preview.skipped} 条；规则包不会自动热更新"
         )
         return True
 

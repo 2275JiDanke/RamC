@@ -39,9 +39,9 @@ from .safe_json import load_json_file
 
 SCHEMA = "ramc/ignore-template"
 VERSION = 1
-MAX_IMPORT_ENTRIES = 400          # 单文件最多读这么多条，防止超大文件拖死 UI
+MAX_IMPORT_ENTRIES = 400  # 单文件最多读这么多条，防止超大文件拖死 UI
 MAX_TEMPLATE_BYTES = 1024 * 1024  # 导入文件大小上限：1 MB
-MAX_JSON_DEPTH = 32               # JSON 嵌套深度上限，防止递归/深层结构
+MAX_JSON_DEPTH = 32  # JSON 嵌套深度上限，防止递归/深层结构
 
 _COMMENT = (
     "RamC 忽略名单模板：条目形如 name:/path:/cmdline:。"
@@ -49,7 +49,9 @@ _COMMENT = (
 )
 
 
-def export_entries(entries: Sequence[str], path: Path, title: str = "") -> Tuple[Optional[Path], str]:
+def export_entries(
+    entries: Sequence[str], path: Path, title: str = ""
+) -> Tuple[Optional[Path], str]:
     """把忽略条目写成模板；返回 (写出的路径, 错误说明)。"""
     normalized = normalize_entries(entries)
     target = Path(path).expanduser()
@@ -64,9 +66,7 @@ def export_entries(entries: Sequence[str], path: Path, title: str = "") -> Tuple
     }
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         return target, ""
     except OSError as exc:
         return None, str(exc)
@@ -200,7 +200,9 @@ class TemplateAudit:
     def summary(self) -> str:
         """一行摘要，给 CLI 与对话框共用。"""
         if not self.stale_count:
-            return f"{self.total} 条：进程名 {self.names} · 路径 {self.paths} · 命令行 {self.cmdlines}"
+            return (
+                f"{self.total} 条：进程名 {self.names} · 路径 {self.paths} · 命令行 {self.cmdlines}"
+            )
         return (
             f"{self.total} 条，其中 {self.stale_count} 条路径级条目在本机找不到文件"
             f"（进程名 {self.names} · 路径 {self.paths} · 命令行 {self.cmdlines}）"
@@ -219,12 +221,7 @@ def _is_local_probe_path(value: str) -> bool:
     if text.startswith(("\\\\", "//", "\\/", "/\\")):
         return False
     if os.name == "nt":
-        return (
-            len(text) >= 3
-            and text[0].isalpha()
-            and text[1] == ":"
-            and text[2] in "\\/"
-        )
+        return len(text) >= 3 and text[0].isalpha() and text[1] == ":" and text[2] in "\\/"
     return os.path.isabs(text) and not text.startswith("//")
 
 

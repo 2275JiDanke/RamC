@@ -72,14 +72,22 @@ def test_autotext_plain_and_explicit_rich_pass() -> None:
         "    label.setTextFormat(Qt.PlainText)\n    label.setText(text)\n"
     )
     rich = (
+        "import html\nfrom PySide6.QtWidgets import QLabel\n"
+        "def f(text):\n    label = QLabel()\n"
+        "    label.setTextFormat(Qt.RichText)\n"
+        "    label.setText(f'<b>{html.escape(text)}</b>')\n"
+    )
+    rich_unsafe = (
         "from PySide6.QtWidgets import QLabel\n"
         "def f(text):\n    label = QLabel()\n"
-        "    label.setTextFormat(Qt.RichText)\n    label.setText(text)\n"
+        "    label.setTextFormat(Qt.RichText)\n    label.setText(f'<b>{text}</b>')\n"
     )
     static = "from PySide6.QtWidgets import QLabel\ndef f():\n    label = QLabel('静态')\n"
     assert scan_autotext(plain) == []
     assert scan_autotext(rich) == []
     assert scan_autotext(static) == []
+    rules = {issue.rule for issue in scan_autotext(rich_unsafe)}
+    assert "AUTOTEXT_DYNAMIC_RICHTEXT" in rules
 
 
 @pytest.mark.parametrize(
@@ -172,8 +180,14 @@ def test_stability_append_refuses_link_like_target(tmp_path, monkeypatch) -> Non
 
     recorder = stability.SoakRecorder(tmp_path / "soak.jsonl")
     sample = stability.StabilitySample(
-        ts=1.0, elapsed_s=1.0, cpu_pct=0.1, working_set_mb=10.0,
-        private_mb=8.0, rss_mb=9.0, handles=10, threads=2,
+        ts=1.0,
+        elapsed_s=1.0,
+        cpu_pct=0.1,
+        working_set_mb=10.0,
+        private_mb=8.0,
+        rss_mb=9.0,
+        handles=10,
+        threads=2,
     )
     assert recorder.append(sample) is True
     monkeypatch.setattr(stability, "_is_link_like", lambda _path: True)

@@ -119,9 +119,7 @@ def test_alert_popup_two_by_two_grid_and_fixed_font(qtbot):
     positions = {grid.getItemPosition(i)[:2] for i in range(4)}
     assert positions == {(0, 0), (0, 1), (1, 0), (1, 1)}
     assert all(grid.itemAt(i).widget() is not None for i in range(4))
-    assert all(
-        "font-size: 13px" in grid.itemAt(i).widget().styleSheet() for i in range(4)
-    )
+    assert all("font-size: 13px" in grid.itemAt(i).widget().styleSheet() for i in range(4))
 
 
 def test_notifications_dialog_badge_adapts_to_font(qtbot, tmp_path):

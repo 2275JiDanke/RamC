@@ -154,9 +154,7 @@ def agent_totals(rows: Iterable[Dict[str, Any]]) -> Dict[str, AgentTotal]:
     return totals
 
 
-def diff_totals(
-    before: Dict[str, AgentTotal], after: Dict[str, AgentTotal]
-) -> List[AgentDiff]:
+def diff_totals(before: Dict[str, AgentTotal], after: Dict[str, AgentTotal]) -> List[AgentDiff]:
     """两份聚合结果的差；按「增长最多」排序，新增/退出排在相应位置。"""
     result: List[AgentDiff] = []
     for agent_id in set(before) | set(after):

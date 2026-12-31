@@ -16,7 +16,8 @@ from app.core import peaks
 def test_roundtrip_keeps_values(tmp_path):
     target = tmp_path / "peaks.json"
     saved = peaks.save(
-        str(target), {"doubao": (1247.2, 1_700_000_000), "cursor": (0.0, 1_700_000_000)},
+        str(target),
+        {"doubao": (1247.2, 1_700_000_000), "cursor": (0.0, 1_700_000_000)},
         now=1_700_000_000,
     )
 
@@ -56,15 +57,17 @@ def test_stale_and_invalid_entries_are_dropped(tmp_path):
     target = tmp_path / "peaks.json"
     now = time.time()
     target.write_text(
-        json.dumps({
-            "peaks": {
-                "fresh": {"mb": 900, "ts": now - 3600},
-                "stale": {"mb": 5000, "ts": now - peaks.MAX_AGE_DAYS * 86400 - 60},
-                "zero": {"mb": 0, "ts": now},
-                "bad": {"mb": "很多", "ts": now},
-                "nested": 3,
+        json.dumps(
+            {
+                "peaks": {
+                    "fresh": {"mb": 900, "ts": now - 3600},
+                    "stale": {"mb": 5000, "ts": now - peaks.MAX_AGE_DAYS * 86400 - 60},
+                    "zero": {"mb": 0, "ts": now},
+                    "bad": {"mb": "很多", "ts": now},
+                    "nested": 3,
+                }
             }
-        }),
+        ),
         encoding="utf-8",
     )
 

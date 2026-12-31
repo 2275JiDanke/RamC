@@ -70,13 +70,22 @@ class RecordingRegistry(RegistryBackend):
 
 
 def _user_item(
-    name: str, command: str, *, enabled: bool = True, can_toggle: bool = True,
+    name: str,
+    command: str,
+    *,
+    enabled: bool = True,
+    can_toggle: bool = True,
     source: str = SOURCE_RUN_HKCU,
 ) -> StartupItem:
     return StartupItem(
-        id=f"run:{source}:{name}", source=source, source_label="注册表",
-        name=name, command=command, location="HKCU\\Run",
-        enabled=enabled, can_toggle=can_toggle,
+        id=f"run:{source}:{name}",
+        source=source,
+        source_label="注册表",
+        name=name,
+        command=command,
+        location="HKCU\\Run",
+        enabled=enabled,
+        can_toggle=can_toggle,
     )
 
 
@@ -243,12 +252,24 @@ def test_system_task_protected_disabled_and_security_components_are_kept():
         _user_item("Machine", r"C:\M\m.exe", source=SOURCE_RUN_HKLM),
         _user_item("Common", r"C:\C\c.exe", source=SOURCE_FOLDER_COMMON),
         StartupItem(
-            "task:T", SOURCE_TASK, "登录任务", "T", "task.exe", "\\",
-            True, False,
+            "task:T",
+            SOURCE_TASK,
+            "登录任务",
+            "T",
+            "task.exe",
+            "\\",
+            True,
+            False,
         ),
         StartupItem(
-            "run:run_hkcu:RamC", SOURCE_RUN_HKCU, "注册表",
-            VALUE_NAME, r"C:\RES\RamC.exe", "HKCU\\Run", True, False,
+            "run:run_hkcu:RamC",
+            SOURCE_RUN_HKCU,
+            "注册表",
+            VALUE_NAME,
+            r"C:\RES\RamC.exe",
+            "HKCU\\Run",
+            True,
+            False,
         ),
         _user_item("Off", r"C:\O\off.exe", enabled=False),
         _user_item("SecurityHealth", r"C:\Windows\SecurityHealth.exe"),
@@ -286,9 +307,7 @@ def test_shortcuts_scripts_not_running_and_provider_errors():
         _user_item("Broken", r"C:\Broken\broken.exe"),
     ]
     samples = [ProcessSample(1, "other.exe", r"C:\Other\other.exe", 10.0, 1.0)]
-    impacts = collect_startup_impact(
-        items, process_provider=lambda: samples
-    )
+    impacts = collect_startup_impact(items, process_provider=lambda: samples)
     assert impacts[items[0].id].reason_code == REASON_UNSUPPORTED_COMMAND
     assert impacts[items[1].id].reason_code == REASON_UNSUPPORTED_COMMAND
     assert impacts[items[2].id].reason_code == REASON_UNSUPPORTED_COMMAND
@@ -392,8 +411,14 @@ def test_manager_scan_without_tasks_and_tolerates_provider_errors(tmp_path):
 
 def test_legacy_startup_item_and_scan_constructors_stay_compatible():
     legacy = StartupItem(
-        "run:hkcu:Legacy", SOURCE_RUN_HKCU, "注册表", "Legacy", "cmd", "loc",
-        True, True,
+        "run:hkcu:Legacy",
+        SOURCE_RUN_HKCU,
+        "注册表",
+        "Legacy",
+        "cmd",
+        "loc",
+        True,
+        True,
     )
     scan = StartupScan(items=[legacy], warnings=[])
     assert scan.impacts == {}
@@ -423,25 +448,50 @@ class _ImpactStubManager:
 
 def _impact_scan() -> StartupScan:
     alpha = StartupItem(
-        "run:hkcu:Alpha", SOURCE_RUN_HKCU, "注册表 Run（当前用户）", "Alpha",
-        r'"C:\Apps\Alpha\alpha.exe"', "HKCU\\Run", True, True,
+        "run:hkcu:Alpha",
+        SOURCE_RUN_HKCU,
+        "注册表 Run（当前用户）",
+        "Alpha",
+        r'"C:\Apps\Alpha\alpha.exe"',
+        "HKCU\\Run",
+        True,
+        True,
     )
     machine = StartupItem(
-        "run:hklm:Machine", SOURCE_RUN_HKLM, "注册表 Run（本机 64 位）", "Machine",
-        r"C:\M\machine.exe", "HKLM\\Run", True, True,
+        "run:hklm:Machine",
+        SOURCE_RUN_HKLM,
+        "注册表 Run（本机 64 位）",
+        "Machine",
+        r"C:\M\machine.exe",
+        "HKLM\\Run",
+        True,
+        True,
     )
     task = StartupItem(
-        "task:T", SOURCE_TASK, "登录任务（任务计划程序）", "TaskA",
-        "task.exe", "\\", True, False,
+        "task:T",
+        SOURCE_TASK,
+        "登录任务（任务计划程序）",
+        "TaskA",
+        "task.exe",
+        "\\",
+        True,
+        False,
     )
     impacts = {
         alpha.id: StartupImpact(
-            alpha.id, RECOMMEND_DISABLE, REASON_HIGH_MEMORY,
-            memory_mb=210.5, boot_delay_s=50.0, pids=(100, 101),
+            alpha.id,
+            RECOMMEND_DISABLE,
+            REASON_HIGH_MEMORY,
+            memory_mb=210.5,
+            boot_delay_s=50.0,
+            pids=(100, 101),
         ),
         machine.id: StartupImpact(
-            machine.id, RECOMMEND_KEEP, REASON_SYSTEM_SOURCE,
-            memory_mb=88.0, pids=(200,),
+            machine.id,
+            RECOMMEND_KEEP,
+            REASON_SYSTEM_SOURCE,
+            memory_mb=88.0,
+            pids=(200,),
         ),
         task.id: StartupImpact(task.id, RECOMMEND_KEEP, REASON_READONLY_TASK),
     }
@@ -487,8 +537,15 @@ def test_startup_page_without_impacts_and_english_translations(qtbot):
     from app.ui.startup_page import StartupPage
 
     item = StartupItem(
-        "run:hkcu:X", SOURCE_RUN_HKCU, "注册表 Run（当前用户）", "X",
-        "x.exe", "HKCU\\Run", True, True, note="原始说明",
+        "run:hkcu:X",
+        SOURCE_RUN_HKCU,
+        "注册表 Run（当前用户）",
+        "X",
+        "x.exe",
+        "HKCU\\Run",
+        True,
+        True,
+        note="原始说明",
     )
     stub = _ImpactStubManager(StartupScan([item], []))
     page = StartupPage(stub)  # type: ignore[arg-type]
@@ -559,7 +616,10 @@ def test_ap84_i18n_catalog_row_count_and_four_locales():
             text = i18n.tr(
                 "影响评估：建议禁用 {disable} 项、建议保留 {keep} 项；"
                 "已采样 {sampled} 项内存数据，合计内存占位 {memory} MB",
-                disable=1, keep=2, sampled=1, memory="120",
+                disable=1,
+                keep=2,
+                sampled=1,
+                memory="120",
             )
             assert needle in text
     finally:

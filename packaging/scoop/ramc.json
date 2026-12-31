@@ -1,23 +1,23 @@
 {
-  "version": "beta0.0.1",
-  "description": "Windows 上 AI Agent 运行时内存清理与监控工具：按 Agent 归组进程、单 Agent 告警阈值、一键清理工作集、场景避让、启动项管理与规则包签名校验。",
+  "version": "beta0.1.0",
+  "description": "Windows 上受管应用运行时内存清理与性能守护工具：支持 AI Agent 与常见大内存软件、性能守护 / 全局压制、按应用清理规则、场景避让、启动项管理与规则包签名校验。",
   "homepage": "https://github.com/2275JiDanke/RamC",
   "license": "Apache-2.0",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/2275JiDanke/RamC/releases/download/vbeta0.0.1/RamC-beta0.0.1.exe",
-      "hash": "b351ed67ce5099af1b5549deb3d97ed3a11645f75dc54c484d676dac57b4f427"
+      "url": "https://github.com/2275JiDanke/RamC/releases/download/vbeta0.1.0/RamC-beta0.1.0.exe",
+      "hash": "d513c8a707e651c0cb05ac8ee8c756c94111ea592baeea5b470177564cc6581d"
     }
   },
   "bin": [
     [
-      "RamC-beta0.0.1.exe",
+      "RamC-beta0.1.0.exe",
       "ramc"
     ]
   ],
   "shortcuts": [
     [
-      "RamC-beta0.0.1.exe",
+      "RamC-beta0.1.0.exe",
       "RamC"
     ]
   ],

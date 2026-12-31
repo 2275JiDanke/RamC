@@ -89,6 +89,8 @@ def _guid_from_text(text: str) -> _Guid:
     guid = _Guid()
     ctypes.memmove(ctypes.addressof(guid), raw, 16)
     return guid
+
+
 # 覆盖安装时杀毒软件可能刚扫描过旧 exe，短暂占用会表现为 PermissionError。
 # 先退避重试，仍失败才判定为用户没退出程序。
 _REPLACE_RETRIES = 10
@@ -144,9 +146,7 @@ def _known_folder_path(csidl: int) -> Optional[Path]:
         close_handle.restype = wintypes.BOOL
 
         token = wintypes.HANDLE()
-        if not advapi32.OpenProcessToken(
-            kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)
-        ):
+        if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
             return None
         guid = _guid_from_text(guid_text)
         out = ctypes.c_wchar_p()
@@ -398,9 +398,7 @@ def _validate_target_location(target_dir: Path | str, *, machine: bool = False) 
                 matched_root = Path(os.path.abspath(str(guard)))
                 break
         if matched_root is None:
-            raise ValueError(
-                f"机器级安装仅允许安装到 Program Files 子树，已拒绝：{candidate}"
-            )
+            raise ValueError(f"机器级安装仅允许安装到 Program Files 子树，已拒绝：{candidate}")
         if not matched_root.is_dir():
             raise ValueError(f"Program Files 目录不存在或不可用：{matched_root}")
         _validate_machine_install_security(candidate, matched_root)
@@ -449,6 +447,7 @@ def installed_version(*, machine: bool = False) -> Optional[str]:
 
 def compare_versions(existing: str, incoming: str) -> str:
     """返回 upgrade / downgrade / same / unknown，用于安装器文案。"""
+
     def parts(text: str) -> Tuple[int, ...]:
         out: List[int] = []
         for chunk in text.split("."):
@@ -583,9 +582,7 @@ def _remove_entry_no_follow(path: Path) -> None:
 def _atomic_write_text(path: Path, text: str, encoding: str) -> None:
     """先写同目录独占临时文件再原子替换，避免跟随预置符号链接 / 硬链接。"""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
-    )
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
     tmp_path = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding=encoding, newline="") as stream:
@@ -663,9 +660,7 @@ def write_uninstaller(target_dir: Path, *, machine: bool = False) -> None:
         "# 由安装程序生成：删快捷方式、注册表与安装目录\n"
         "$ErrorActionPreference = 'Stop'\n"
         f"$dir = {_ps_quote(target_dir)}\n"
-        f"$exe = {_ps_quote(exe)}\n"
-        + _safe_tree_ps_functions()
-        + "Set-Location $env:TEMP\n"
+        f"$exe = {_ps_quote(exe)}\n" + _safe_tree_ps_functions() + "Set-Location $env:TEMP\n"
         "$full = [System.IO.Path]::GetFullPath($dir).TrimEnd('\\')\n"
         "$root = [System.IO.Path]::GetPathRoot($full).TrimEnd('\\')\n"
         "$leaf = Split-Path -Leaf $full\n"
@@ -682,10 +677,10 @@ def write_uninstaller(target_dir: Path, *, machine: bool = False) -> None:
         "foreach ($g in $guards) {\n"
         "    if ($g -and ($full -ieq [System.IO.Path]::GetFullPath($g).TrimEnd('\\'))) { throw \"拒绝卸载受保护目录：$full\" }\n"
         "}\n"
-        "if (Test-ReparseTree $full) { throw \"拒绝卸载：安装目录或其上级目录是符号链接 / 重解析点：$full\" }\n"
+        'if (Test-ReparseTree $full) { throw "拒绝卸载：安装目录或其上级目录是符号链接 / 重解析点：$full" }\n'
         "if ((Test-Path -LiteralPath $full) -and -not ((Test-Path -LiteralPath (Join-Path $full 'RamC.exe')) -and "
         "(Test-Path -LiteralPath (Join-Path $full 'uninstall.ps1')))) {\n"
-        "    throw \"目标目录不是 RamC 安装目录（缺少 RamC.exe / uninstall.ps1）：$full\"\n"
+        '    throw "目标目录不是 RamC 安装目录（缺少 RamC.exe / uninstall.ps1）：$full"\n'
         "}\n"
         "Get-Process -Name 'RamC' -ErrorAction SilentlyContinue |\n"
         "    Where-Object { $_.Path -and ($_.Path -ieq $exe) } |\n"
@@ -801,9 +796,7 @@ def install(
     write_uninstaller(target_dir, machine=machine)
 
     if shortcuts:
-        start = (
-            common_start_menu_programs_dir() if machine else start_menu_programs_dir()
-        )
+        start = common_start_menu_programs_dir() if machine else start_menu_programs_dir()
         make_shortcut(start / f"{APP_NAME}.lnk", exe)
         if desktop:
             desk = common_desktop_dir() if machine else desktop_dir()
@@ -880,7 +873,7 @@ class InstallerApp:
         self.existing_version = existing
         if existing is None:
             self.lbl_hint.configure(
-                text="监控并回收 AI Agent 的闲置内存。按当前用户安装，不需要管理员权限。",
+                text="监控并回收大内存应用的闲置内存。按当前用户安装，不需要管理员权限。",
                 foreground="#666666",
             )
             self.button.configure(text="开始安装")
@@ -892,10 +885,10 @@ class InstallerApp:
             color = "#B45309"
         elif state == "same":
             text = f"检测到已安装 {old}；继续将覆盖修复，设置与记录会保留。"
-            color = "#2563EB"
+            color = "#7C3AED"
         else:
             text = f"检测到已安装 {old}，本次将升级到 {VERSION}；设置、规则与清理记录会保留。"
-            color = "#2563EB"
+            color = "#7C3AED"
         self.lbl_hint.configure(text=text, foreground=color)
         self.button.configure(text=f"升级到 {VERSION}" if state != "downgrade" else "仍然安装")
 
@@ -932,9 +925,7 @@ class InstallerApp:
             done = f"已从 {self.existing_version} 升级到 {VERSION}。"
         else:
             done = f"{APP_NAME} {VERSION} 已安装。"
-        self.messagebox.showinfo(
-            "安装完成", f"{done}\n开始菜单里可以找到它。设置与记录都保留着。"
-        )
+        self.messagebox.showinfo("安装完成", f"{done}\n开始菜单里可以找到它。设置与记录都保留着。")
 
     def run(self) -> int:
         self.root.mainloop()
@@ -956,9 +947,7 @@ _ADMIN_SID = "S-1-5-32-544"
 _SYSTEM_SID = "S-1-5-18"
 _USERS_SID = "S-1-5-32-545"
 _TRUSTED_OWNER_SIDS = frozenset({_ADMIN_SID, _SYSTEM_SID})
-_TRUSTED_INSTALLER_SID = (
-    "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
-)
+_TRUSTED_INSTALLER_SID = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
 # Program Files 等系统目录属主通常是 TrustedInstaller；机器安装单独放宽到它。
 _INSTALL_TRUSTED_OWNER_SIDS = _TRUSTED_OWNER_SIDS | {_TRUSTED_INSTALLER_SID}
 _ACE_FLAG_INHERIT_ONLY = 0x08
@@ -1284,9 +1273,7 @@ def _query_security_with_flags(
                 ace = ctypes.cast(ace_ptr, ctypes.POINTER(_ACCESS_ACE)).contents
                 sid_pointer = ctypes.c_void_p(ctypes.addressof(ace) + 8)
                 sid = _sid_to_string(advapi32, sid_pointer)
-                aces.append(
-                    (int(header.AceType), int(header.AceFlags), sid, int(ace.Mask))
-                )
+                aces.append((int(header.AceType), int(header.AceFlags), sid, int(ace.Mask)))
         return owner_sid, aces
     finally:
         if sd_ptr.value:
@@ -1308,10 +1295,7 @@ def _machine_install_acl_error(path: Path) -> str:
         if flags & _ACE_FLAG_INHERIT_ONLY:
             continue
         if sid not in _TRUSTED_WRITE_SIDS and mask & _WRITE_ACCESS_MASK:
-            return (
-                f"机器安装目标或其上级目录允许非管理员主体写入（{sid}），"
-                f"已拒绝安装：{path}"
-            )
+            return f"机器安装目标或其上级目录允许非管理员主体写入（{sid}），已拒绝安装：{path}"
     return ""
 
 
@@ -1396,9 +1380,7 @@ def _apply_admin_security(path: Path, is_dir: bool) -> None:
     if not advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
         sddl, 1, ctypes.byref(sd_ptr), None
     ):
-        raise OSError(
-            f"构造管理员安全描述符失败（Windows 错误 {ctypes.get_last_error()}）"
-        )
+        raise OSError(f"构造管理员安全描述符失败（Windows 错误 {ctypes.get_last_error()}）")
     try:
         owner_ptr = ctypes.c_void_p()
         owner_defaulted = wintypes.BOOL()
@@ -1448,9 +1430,7 @@ def _apply_admin_security(path: Path, is_dir: bool) -> None:
             None,
         )
         if error != 0:
-            raise OSError(
-                f"设置管理员 ACL 失败（Windows 错误 {error}）：{path}"
-            )
+            raise OSError(f"设置管理员 ACL 失败（Windows 错误 {error}）：{path}")
     finally:
         kernel32.LocalFree(sd_ptr)
 
@@ -1491,9 +1471,7 @@ def _validate_policy_security(
             )
 
 
-def _validate_policy_object(
-    path: Path, *, is_dir: bool, require_users_read: bool = False
-) -> None:
+def _validate_policy_object(path: Path, *, is_dir: bool, require_users_read: bool = False) -> None:
     label = "策略目录" if is_dir else "策略文件"
     try:
         info = os.lstat(path)
@@ -1614,7 +1592,11 @@ def _read_policy_document(source: Path) -> Tuple[bytes, dict]:
     if doc.get("version") != 1:
         raise ValueError("version 必须为 1")
     revision = doc.get("revision", 1)
-    if isinstance(revision, bool) or not isinstance(revision, int) or not 1 <= revision <= 2_147_483_647:
+    if (
+        isinstance(revision, bool)
+        or not isinstance(revision, int)
+        or not 1 <= revision <= 2_147_483_647
+    ):
         raise ValueError("revision 必须是 1..2147483647 的整数")
     if "signature" in doc and not isinstance(doc.get("signature"), dict):
         raise ValueError("signature 必须是 JSON 对象")
@@ -1778,9 +1760,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--policy-trust", default="", help="静默安装时同时部署企业策略管理员公钥信任表（需管理员）"
     )
-    parser.add_argument(
-        "--startup", action="store_true", help="静默安装时写入当前用户开机自启项"
-    )
+    parser.add_argument("--startup", action="store_true", help="静默安装时写入当前用户开机自启项")
     args = parser.parse_args(argv)
 
     if args.silent:
@@ -1815,9 +1795,7 @@ def main(argv: list[str] | None = None) -> int:
                 _write_log(args.log, f"ERROR policy_dir {exc}")
                 return 3
         default_target = machine_default_dir() if machine else default_dir()
-        target = (
-            normalize_install_dir(args.dir) if args.dir.strip() else default_target
-        )
+        target = normalize_install_dir(args.dir) if args.dir.strip() else default_target
         same_default = os.path.normcase(os.path.abspath(str(target))) == os.path.normcase(
             os.path.abspath(str(default_target))
         )

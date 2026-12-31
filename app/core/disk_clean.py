@@ -366,7 +366,9 @@ def _browser_roots(local: Optional[Path]) -> List[Path]:
         if safe_fs.is_plain_dir_no_reparse(firefox):
             for profile in firefox.iterdir():
                 cache = profile / "cache2"
-                if safe_fs.is_plain_dir_no_reparse(profile) and safe_fs.is_plain_dir_no_reparse(cache):
+                if safe_fs.is_plain_dir_no_reparse(profile) and safe_fs.is_plain_dir_no_reparse(
+                    cache
+                ):
                     candidates.append(cache)
     except OSError:
         pass
@@ -401,6 +403,18 @@ def _is_same_or_under(target: Path, base: Path) -> bool:
         return os.path.commonpath([target_norm, base_norm]) == base_norm
     except (OSError, ValueError):
         return False
+
+
+def _norm_match_path(path: Path) -> str:
+    return os.path.normcase(os.path.normpath(str(path)))
+
+
+def _norm_same_or_under(target_norm: str, base_norm: str) -> bool:
+    """纯字符串前缀判断（双方均已 normcase+normpath），供扫描热路径复用。"""
+    if target_norm == base_norm:
+        return True
+    prefix = base_norm.rstrip("\\/") + os.sep
+    return target_norm.startswith(prefix)
 
 
 def _same_path(first: Path, second: Path) -> bool:
@@ -522,7 +536,10 @@ def default_category_roots(
                 continue
             if any(_is_same_or_under(candidate, base) for base in temp_forbidden_subtrees):
                 continue
-            if any(_is_same_or_under(candidate, base) and _same_path(candidate, base) for base in temp_forbidden_exact):
+            if any(
+                _is_same_or_under(candidate, base) and _same_path(candidate, base)
+                for base in temp_forbidden_exact
+            ):
                 continue
             if home is not None and any(
                 _is_same_or_under(candidate, home / name)
@@ -561,10 +578,11 @@ def default_category_roots(
 
     if system_root is not None:
         roots["crash_dumps"] = _first_existing(
-            ([local / "CrashDumps"] if local is not None else [])
-            + [system_root / "Minidump"]
+            ([local / "CrashDumps"] if local is not None else []) + [system_root / "Minidump"]
         )
-        roots["windows_update"] = _first_existing([system_root / "SoftwareDistribution" / "Download"])
+        roots["windows_update"] = _first_existing(
+            [system_root / "SoftwareDistribution" / "Download"]
+        )
         roots["windows_temp"] = _first_existing([system_root / "Temp"])
     elif local is not None:
         roots["crash_dumps"] = _first_existing([local / "CrashDumps"])
@@ -656,8 +674,7 @@ class DiskCleanScanner:
         home_text = self._env.get("USERPROFILE") or self._env.get("HOME")
         self.home = Path(home or (home_text if home_text else Path.home()))
         self._overrides = {
-            key: [Path(p) for p in paths]
-            for key, paths in (root_overrides or {}).items()
+            key: [Path(p) for p in paths] for key, paths in (root_overrides or {}).items()
         }
         self._default_roots = default_category_roots(self._env)
         self._protected = self._collect_protected(protected_roots or [])
@@ -665,6 +682,15 @@ class DiskCleanScanner:
         self.recycle_func: RecycleFunc = recycle_func or send_to_recycle_bin
         self._now_func = now_func or time.time
         self._sensitive_roots = self._build_sensitive_roots()
+        # Phase P：禁止路径集合按扫描器实例预计算，避免逐文件重新解析 env /
+        # normpath / commonpath（800 文件实测 1600 次检查中 90% 是重复计算）。
+        self._root_norm_cache: Dict[str, Optional[str]] = {}
+        self._forbidden_config_invalid = False
+        self._allowed_system_roots = self._allowed_system_root_norms()
+        self._forbidden_exact_norms = self._build_forbidden_exact_norms()
+        self._protected_subtree_norms = self._build_protected_subtree_norms()
+        self._windows_sensitive_norms = self._build_windows_sensitive_norms()
+        self._program_base_norms = self._build_program_base_norms()
 
     # ---- 路径基础 ----
     def _norm(self, value: os.PathLike[str] | str) -> str:
@@ -700,7 +726,15 @@ class DiskCleanScanner:
                 roots.append(Path(anchor))
         except (OSError, ValueError):
             pass
-        for key in ("USERPROFILE", "HOME", "SYSTEMROOT", "WINDIR", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMDATA"):
+        for key in (
+            "USERPROFILE",
+            "HOME",
+            "SYSTEMROOT",
+            "WINDIR",
+            "PROGRAMFILES",
+            "PROGRAMFILES(X86)",
+            "PROGRAMDATA",
+        ):
             value = self._env.get(key)
             if value:
                 candidate = _safe_abspath(Path(value))
@@ -744,17 +778,105 @@ class DiskCleanScanner:
                 Path("Minidump"),
                 Path("SoftwareDistribution") / "Download",
             ):
-                allowed.add(
-                    os.path.normcase(os.path.abspath(str(system_root / tail)))
-                )
+                allowed.add(os.path.normcase(os.path.abspath(str(system_root / tail))))
         return allowed
 
     def _is_within_allowed_system_root(self, path: Path) -> bool:
-        target = os.path.normcase(os.path.abspath(str(path)))
-        for root in self._allowed_system_root_norms():
-            if target == root or target.startswith(root.rstrip("\\/") + os.sep):
-                return True
-        return False
+        try:
+            target = os.path.normcase(os.path.abspath(str(path)))
+        except (OSError, ValueError):
+            return False
+        allowed = getattr(self, "_allowed_system_roots", None)
+        if allowed is None:
+            allowed = self._allowed_system_root_norms()
+            self._allowed_system_roots = allowed
+        return any(_norm_same_or_under(target, root) for root in allowed)
+
+    def _build_forbidden_exact_norms(self) -> frozenset[str]:
+        paths: List[Path] = [self.home]
+        try:
+            anchor = Path(self.home).anchor
+            if anchor:
+                paths.append(Path(anchor))
+        except (OSError, ValueError):
+            self._forbidden_config_invalid = True
+        for key in (
+            "USERPROFILE",
+            "HOME",
+            "LOCALAPPDATA",
+            "APPDATA",
+            "SYSTEMROOT",
+            "WINDIR",
+            "PROGRAMFILES",
+            "PROGRAMDATA",
+        ):
+            value = self._env.get(key)
+            if value:
+                parsed = _safe_abspath(Path(value))
+                if parsed is not None:
+                    paths.append(parsed)
+        result: set[str] = set()
+        for base in paths:
+            try:
+                result.add(_norm_match_path(base))
+            except (OSError, ValueError):
+                self._forbidden_config_invalid = True
+        return frozenset(result)
+
+    def _build_protected_subtree_norms(self) -> Tuple[str, ...]:
+        values: List[str] = []
+        for protected in self._protected:
+            try:
+                values.append(_norm_match_path(protected))
+            except (OSError, ValueError):
+                continue
+        for name in ("Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music"):
+            try:
+                values.append(_norm_match_path(self.home / name))
+            except (OSError, ValueError):
+                continue
+        return tuple(values)
+
+    def _build_windows_sensitive_norms(self) -> Tuple[str, ...]:
+        values: List[str] = []
+        for base in _windows_sensitive_roots():
+            try:
+                values.append(_norm_match_path(base))
+            except (OSError, ValueError):
+                continue
+        return tuple(values)
+
+    def _build_program_base_norms(self) -> Tuple[str, ...]:
+        values: List[str] = []
+        for key in ("PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMDATA"):
+            value = self._env.get(key)
+            if not value:
+                continue
+            parsed = _safe_abspath(Path(value))
+            if parsed is not None:
+                try:
+                    values.append(_norm_match_path(parsed))
+                except (OSError, ValueError):
+                    continue
+        return tuple(values)
+
+    def _root_norm_for_match(self, root: Path) -> Optional[str]:
+        key = str(root)
+        cached = self._root_norm_cache.get(key)
+        if cached is not None or key in self._root_norm_cache:
+            return cached
+        root_abs = _safe_abspath(root)
+        if root_abs is None:
+            value: Optional[str] = None
+        else:
+            try:
+                value = _norm_match_path(root_abs)
+            except (OSError, ValueError):
+                value = None
+        if len(self._root_norm_cache) >= 256:
+            self._root_norm_cache.clear()
+        self._root_norm_cache[key] = value
+        return value
 
     def _root_is_forbidden(self, category: str, root: Path) -> bool:
         """根目录本身不得是盘符根、用户配置根、系统/受保护子树。"""
@@ -777,9 +899,7 @@ class DiskCleanScanner:
                 parsed = _safe_abspath(Path(value))
                 if parsed is not None:
                     system_roots.append(parsed)
-        system_roots.extend(
-            p for p in _windows_sensitive_roots() if p.name.casefold() == "windows"
-        )
+        system_roots.extend(p for p in _windows_sensitive_roots() if p.name.casefold() == "windows")
         for system_root in system_roots:
             if _is_same_or_under(root, system_root):
                 expected = {
@@ -810,7 +930,10 @@ class DiskCleanScanner:
                 parsed = _safe_abspath(Path(value))
                 if parsed is not None:
                     forbidden_exact.append(parsed)
-        return any(_is_same_or_under(root, base) and candidate == self._norm(base) for base in forbidden_exact)
+        return any(
+            _is_same_or_under(root, base) and candidate == self._norm(base)
+            for base in forbidden_exact
+        )
 
     def _root_owned_by_current_user(self, root: Path) -> bool:
         """提权实例只接受当前用户拥有或受信系统根的目录。"""
@@ -964,7 +1087,9 @@ class DiskCleanScanner:
                                 if not entry.is_file(follow_symlinks=False):
                                     continue
                                 visited += 1
-                                if skip_protected and self._is_forbidden_target(path, root=abs_root):
+                                if skip_protected and self._is_forbidden_target(
+                                    path, root=abs_root
+                                ):
                                     continue
                                 key = self._norm(path)
                                 if key in seen_files:
@@ -1031,7 +1156,9 @@ class DiskCleanScanner:
                 candidate_abs = _safe_abspath(Path(candidate))
                 if candidate_abs is None:
                     if len(warnings) < 12:
-                        warnings.append(f"白名单根目录不是受信任的本地绝对路径，已跳过：{candidate}")
+                        warnings.append(
+                            f"白名单根目录不是受信任的本地绝对路径，已跳过：{candidate}"
+                        )
                     continue
                 if not safe_fs.is_plain_dir_no_reparse(candidate_abs):
                     try:
@@ -1039,7 +1166,9 @@ class DiskCleanScanner:
                     except OSError:
                         continue
                     if len(warnings) < 12:
-                        warnings.append(f"白名单根目录是符号链接 / 重解析点，已跳过：{candidate_abs}")
+                        warnings.append(
+                            f"白名单根目录是符号链接 / 重解析点，已跳过：{candidate_abs}"
+                        )
             summary = CategorySummary(
                 key=spec.key,
                 name=spec.name,
@@ -1114,61 +1243,38 @@ class DiskCleanScanner:
         if target_abs is None:
             return True
         try:
-            target = self._norm(target_abs)
+            target = _norm_match_path(target_abs)
         except (OSError, ValueError):
             return True
+        root_norm: Optional[str] = None
         if root is not None:
-            root_abs = _safe_abspath(root)
-            if root_abs is None:
+            root_norm = self._root_norm_for_match(root)
+            if root_norm is None:
                 return True
-            if target == self._norm(root_abs):
+            if target == root_norm:
                 return True
-        forbidden_exact: List[Path] = [self.home]
-        try:
-            anchor = Path(self.home).anchor
-            if anchor:
-                forbidden_exact.append(Path(anchor))
-        except (OSError, ValueError):
+        if self._forbidden_config_invalid:
             return True
-        for key in ("USERPROFILE", "HOME", "LOCALAPPDATA", "APPDATA", "SYSTEMROOT", "WINDIR", "PROGRAMFILES", "PROGRAMDATA"):
-            value = self._env.get(key)
-            if value:
-                parsed = _safe_abspath(Path(value))
-                if parsed is not None:
-                    forbidden_exact.append(parsed)
-        for base in forbidden_exact:
-            try:
-                if target == self._norm(base):
-                    return True
-            except (OSError, ValueError):
+        if target in self._forbidden_exact_norms:
+            return True
+        # 禁止路径的任意子目录：受保护数据目录、常见用户目录、系统/Program Files/ProgramData
+        for base in self._protected_subtree_norms:
+            if _norm_same_or_under(target, base):
                 return True
-        # 禁止路径的任意子目录：受保护数据目录、常见用户目录、系统/Program Files/ProgramData 子树
-        for protected in self._protected:
-            if _is_same_or_under(target_abs, protected):
-                return True
-        for name in ("Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music"):
-            if _is_same_or_under(target_abs, self.home / name):
-                return True
-        for base in _windows_sensitive_roots():
-            if not _is_same_or_under(target_abs, base):
+        for base in self._windows_sensitive_norms:
+            if not _norm_same_or_under(target, base):
                 continue
             # 系统目录下只有白名单类别根（Temp / Minidump / SoftwareDistribution\Download）
             # 及其内部文件可清理；其它系统子树一律拒绝。
             if (
-                root is not None
-                and self._is_within_allowed_system_root(root)
-                and _is_same_or_under(target_abs, root)
+                root_norm is not None
+                and _norm_same_or_under(root_norm, base)
+                and self._is_within_allowed_system_root(Path(root_norm))
+                and _norm_same_or_under(target, root_norm)
             ):
                 continue
             return True
-        for key in ("PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMDATA"):
-            value = self._env.get(key)
-            if not value:
-                continue
-            program_base = _safe_abspath(Path(value))
-            if program_base is not None and _is_same_or_under(target_abs, program_base):
-                return True
-        return False
+        return any(_norm_same_or_under(target, base) for base in self._program_base_norms)
 
     def _validate_clean_target(self, item: DiskItem) -> Tuple[Optional[Path], str]:
         if item.category not in CATEGORY_BY_KEY:
@@ -1256,7 +1362,9 @@ class DiskCleanScanner:
                 # 回收站 API 只接受路径：调用前立刻重新完整校验一次，尽量缩小竞态窗口
                 fresh_path, fresh_reason = self._validate_clean_target(item)
                 if fresh_path is None:
-                    results.append(CleanResult(item.path, False, f"移入回收站前校验失败：{fresh_reason}"))
+                    results.append(
+                        CleanResult(item.path, False, f"移入回收站前校验失败：{fresh_reason}")
+                    )
                     continue
                 path = fresh_path
                 if self.recycle_func is send_to_recycle_bin and sys.platform == "win32":
@@ -1846,7 +1954,9 @@ def filter_cleanable_categories(keys: Sequence[str]) -> List[str]:
     return [key for key in CATEGORY_KEYS if key in wanted]
 
 
-def guess_category_for_path(path: Path, scanner: Optional[DiskCleanScanner] = None) -> Optional[str]:
+def guess_category_for_path(
+    path: Path, scanner: Optional[DiskCleanScanner] = None
+) -> Optional[str]:
     """调试 / 测试辅助：返回路径所在的白名单类别（只看目录包含关系）。"""
     target = os.path.normcase(os.path.abspath(str(path)))
     active = scanner or DiskCleanScanner()
@@ -1859,6 +1969,7 @@ def guess_category_for_path(path: Path, scanner: Optional[DiskCleanScanner] = No
             except ValueError:
                 continue
     return None
+
 
 # ----------------------------------------------------------------------
 # AP85：可回收预估、上次清理记录与可选计划提醒（只读 / 只提醒）
@@ -1963,9 +2074,7 @@ def load_last_clean(path: Optional[Path] = None) -> Optional[DiskLastClean]:
     )
 
 
-def save_last_clean(
-    record: DiskLastClean, path: Optional[Path] = None
-) -> bool:
+def save_last_clean(record: DiskLastClean, path: Optional[Path] = None) -> bool:
     """原子写入最近一次磁盘清理摘要；拒绝跟随符号链接，失败只返回 False。"""
     raw_target = Path(path) if path is not None else datadir.disk_state_path()
     try:

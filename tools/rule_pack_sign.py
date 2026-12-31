@@ -77,11 +77,15 @@ def generate_key(path: Path, *, force: bool = False) -> int:
 def sign_pack(pack_path: Path, key_path: Path) -> int:
     try:
         pack, pack_error = load_json_file(
-            pack_path, max_bytes=4 * 1024 * 1024, max_depth=16,
+            pack_path,
+            max_bytes=4 * 1024 * 1024,
+            max_depth=16,
             prefix="规则包读取失败：",
         )
         key, key_error = load_json_file(
-            key_path, max_bytes=1 * 1024 * 1024, max_depth=8,
+            key_path,
+            max_bytes=1 * 1024 * 1024,
+            max_depth=8,
             prefix="私钥读取失败：",
         )
         if pack_error or not isinstance(pack, dict):
@@ -110,7 +114,9 @@ def trust_key_file(
     """把公钥 JSON（含私钥文件或公钥文件）写入用户级或组织级规则包信任表。"""
     try:
         key, error = load_json_file(
-            key_path, max_bytes=1 * 1024 * 1024, max_depth=8,
+            key_path,
+            max_bytes=1 * 1024 * 1024,
+            max_depth=8,
             prefix="公钥读取失败：",
         )
         if error or not isinstance(key, dict):
@@ -129,7 +135,9 @@ def trust_key_file(
     except (OSError, ValueError, KeyError, TypeError, RulePackError) as exc:
         print(f"写入规则包信任表失败：{exc}")
         return 1
-    print(f"已信任规则包公钥 {key_id}（组织级={organization}）" + (f" → {target}" if target else ""))
+    print(
+        f"已信任规则包公钥 {key_id}（组织级={organization}）" + (f" → {target}" if target else "")
+    )
     return 0
 
 
@@ -162,12 +170,20 @@ def main(argv: list[str] | None = None) -> int:
     sign.add_argument("key", type=Path)
     verify = sub.add_parser("verify", help="校验规则包与签名状态")
     verify.add_argument("pack", type=Path)
-    verify.add_argument("--org-trust", type=Path, default=None, help="指定组织级信任表路径（默认 ProgramData）")
+    verify.add_argument(
+        "--org-trust", type=Path, default=None, help="指定组织级信任表路径（默认 ProgramData）"
+    )
     trust = sub.add_parser("trust-key", help="把公钥加入本机用户级或组织级规则包信任表")
     trust.add_argument("key", type=Path)
     trust.add_argument("--label", default="", help="发布者 / 管理员备注")
-    trust.add_argument("--organization", action="store_true", help="写入组织级信任表（ProgramData，需要管理员权限）")
-    trust.add_argument("--trust-file", type=Path, default=None, help="自定义信任表路径（测试 / 离线部署）")
+    trust.add_argument(
+        "--organization",
+        action="store_true",
+        help="写入组织级信任表（ProgramData，需要管理员权限）",
+    )
+    trust.add_argument(
+        "--trust-file", type=Path, default=None, help="自定义信任表路径（测试 / 离线部署）"
+    )
     args = parser.parse_args(argv)
     if args.command == "generate-key":
         return generate_key(args.key, force=args.force)

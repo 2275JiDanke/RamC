@@ -36,9 +36,7 @@ def _remove_junction(link: Path) -> None:
 # ---------------------------------------------------------------------------
 # 1. diagnostic._tail_log：有界尾部读取，不跟随链接 / 重解析点
 # ---------------------------------------------------------------------------
-def test_diagnostic_tail_log_is_bounded(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_diagnostic_tail_log_is_bounded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     logs = tmp_path / "logs"
     logs.mkdir()
     (logs / "ramc.log").write_text(
@@ -116,9 +114,7 @@ def test_windows_drive_letter_ignores_systemdrive_env(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("SYSTEMDRIVE", "Z:")
-    monkeypatch.setattr(
-        adaptive.winpath, "system_directory", lambda: Path(r"D:\Windows\System32")
-    )
+    monkeypatch.setattr(adaptive.winpath, "system_directory", lambda: Path(r"D:\Windows\System32"))
     assert adaptive._windows_drive_letter(None) == "D"
     monkeypatch.setattr(adaptive.winpath, "system_directory", lambda: None)
     assert adaptive._windows_drive_letter(None) == "C"

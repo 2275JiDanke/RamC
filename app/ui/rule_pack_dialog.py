@@ -70,7 +70,10 @@ class RulePackPreviewDialog(QDialog):
         title.setTextFormat(Qt.PlainText)
         outer.addWidget(title)
 
-        meta_bits = [f"发布者：{preview.publisher or '未填写'}", f"格式版本：v{preview.format_version}"]
+        meta_bits = [
+            f"发布者：{preview.publisher or '未填写'}",
+            f"格式版本：v{preview.format_version}",
+        ]
         if preview.pack_id:
             meta_bits.append(f"包 id：{preview.pack_id}")
         meta = QLabel("    ".join(meta_bits))
@@ -100,7 +103,9 @@ class RulePackPreviewDialog(QDialog):
             if req_parts:
                 policy_bits.append("兼容要求：" + "；".join(req_parts))
         if preview.deprecated:
-            policy_bits.append("规则包状态：" + ("已过期" if preview.expired else "已弃用（未过期）"))
+            policy_bits.append(
+                "规则包状态：" + ("已过期" if preview.expired else "已弃用（未过期）")
+            )
         if policy_bits:
             self.lbl_policy = QLabel("    ".join(policy_bits))
             self.lbl_policy.setObjectName("Hint")
@@ -178,9 +183,7 @@ class RulePackPreviewDialog(QDialog):
         self.btn_import.setObjectName("Primary")
         self.btn_import.setCursor(Qt.PointingHandCursor)
         self.btn_import.setEnabled(preview.can_import)
-        self.btn_import.setToolTip(
-            "导入会生成新的规则 id，不覆盖内置规则；规则包不会自动热更新"
-        )
+        self.btn_import.setToolTip("导入会生成新的规则 id，不覆盖内置规则；规则包不会自动热更新")
         self.btn_import.clicked.connect(self._accept)
         footer.addWidget(self.btn_import)
         outer.addLayout(footer)

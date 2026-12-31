@@ -41,13 +41,17 @@ class MemoryGauge(QWidget):
     纯静态；窗口退到后台时插值动画与常驻定时器立刻停下，不占 CPU。
     """
 
-    def __init__(self, caption: str = "占用", diameter: Optional[int] = None,
-                 parent: Optional[QWidget] = None) -> None:
+    def __init__(
+        self,
+        caption: str = "占用",
+        diameter: Optional[int] = None,
+        parent: Optional[QWidget] = None,
+    ) -> None:
         super().__init__(parent)
         token = t()
         self._value = 0.0
         self._shown = 0.0
-        self._color = token.accent
+        self._color = token.spot if token.flat else token.accent
         # caption 以中文源文案保存，切换语言时通过 retranslate 重放
         self._caption_source = caption
         self._caption = i18n.tr(caption)
@@ -168,8 +172,12 @@ class MemoryGauge(QWidget):
         painter.drawEllipse(rect)
 
         fraction = max(0.0, min(1.0, self._shown / 100.0))
-        liquid_color = QColor(token.text)
-        back_color = QColor(tk.mix(token.text, token.surface, 0.42))
+        liquid_color = QColor(token.spot if token.flat else token.text)
+        back_color = QColor(
+            tk.mix(token.spot, token.surface, 0.42)
+            if token.flat
+            else tk.mix(token.text, token.surface, 0.42)
+        )
         front_path = QPainterPath()
 
         if fraction > 0.0:
@@ -188,9 +196,12 @@ class MemoryGauge(QWidget):
                 for index in range(steps + 1):
                     x = rect.left() - 2 + (side + 4) * index / steps
                     angle = (x - rect.left()) / max(1.0, side) * math.pi * 2.0
-                    y = (surface_y + base_shift
-                         + math.sin(angle * 1.5 + phase + phase_offset) * amp * amp_scale
-                         + math.sin(angle * 2.7 - phase * 1.3) * amp * 0.35 * amp_scale)
+                    y = (
+                        surface_y
+                        + base_shift
+                        + math.sin(angle * 1.5 + phase + phase_offset) * amp * amp_scale
+                        + math.sin(angle * 2.7 - phase * 1.3) * amp * 0.35 * amp_scale
+                    )
                     path.lineTo(x, y)
                 path.lineTo(rect.right() + 2, bottom)
                 path.closeSubpath()
@@ -221,16 +232,26 @@ class MemoryGauge(QWidget):
             self._draw_tide_text(painter, rect, token, QColor(token.on_accent), None, None)
             painter.restore()
 
-    def _draw_tide_text(self, painter: QPainter, rect: QRectF, token: tk.Tokens,
-                        color: QColor, _clip: Optional[QPainterPath],
-                        _mask: Optional[QPainterPath]) -> None:
+    def _draw_tide_text(
+        self,
+        painter: QPainter,
+        rect: QRectF,
+        token: tk.Tokens,
+        color: QColor,
+        _clip: Optional[QPainterPath],
+        _mask: Optional[QPainterPath],
+    ) -> None:
         painter.setPen(color)
         painter.setFont(token.font(30, 700, mono=True))
-        painter.drawText(rect.adjusted(0, -token.sp(9), 0, -token.sp(9)),
-                         Qt.AlignCenter, f"{int(round(self._shown))}%")
+        painter.drawText(
+            rect.adjusted(0, -token.sp(9), 0, -token.sp(9)),
+            Qt.AlignCenter,
+            f"{int(round(self._shown))}%",
+        )
         painter.setFont(token.font(10, 600))
-        painter.drawText(rect.adjusted(0, token.sp(30), 0, token.sp(30)),
-                         Qt.AlignCenter, self._caption)
+        painter.drawText(
+            rect.adjusted(0, token.sp(30), 0, token.sp(30)), Qt.AlignCenter, self._caption
+        )
 
     def _paint_ring(self, painter: QPainter, token: tk.Tokens) -> None:
         """Aui clean 环形仪表：中性细轨 + 墨色进度弧 + 端点圆钮，去掉霓虹刻度。"""
@@ -242,13 +263,18 @@ class MemoryGauge(QWidget):
             side,
         )
         thickness = max(7.0, float(token.sp(9)))
-        arc_rect = rect.adjusted(thickness / 2 + 2, thickness / 2 + 2,
-                                 -thickness / 2 - 2, -thickness / 2 - 2)
+        arc_rect = rect.adjusted(
+            thickness / 2 + 2, thickness / 2 + 2, -thickness / 2 - 2, -thickness / 2 - 2
+        )
         center = arc_rect.center()
         radius = arc_rect.width() / 2
 
-        # 1) 底环：极淡中性轨道，无刻度
-        track_color = QColor(tk.mix(token.surface, token.text, 0.085 if not token.is_dark else 0.12))
+        # 1) 底环：简约风用极淡主色轨道，经典微光保留中性轨道
+        track_color = QColor(
+            token.spot_soft
+            if token.flat
+            else tk.mix(token.surface, token.text, 0.085 if not token.is_dark else 0.12)
+        )
         painter.setPen(QPen(track_color, thickness, Qt.SolidLine, Qt.RoundCap))
         painter.drawArc(arc_rect, 90 * 16, -360 * 16)
 
@@ -268,8 +294,9 @@ class MemoryGauge(QWidget):
 
             # 4) 端点圆钮：小黑点里嵌一个浅色芯，像实体仪表上的指针帽
             theta = math.radians(-90.0 + 360.0 * self._shown / 100.0)
-            knob_center = QPointF(center.x() + math.cos(theta) * radius,
-                                  center.y() + math.sin(theta) * radius)
+            knob_center = QPointF(
+                center.x() + math.cos(theta) * radius, center.y() + math.sin(theta) * radius
+            )
             knob_r = thickness * 0.62
             painter.setPen(Qt.NoPen)
             painter.setBrush(color)
@@ -278,30 +305,45 @@ class MemoryGauge(QWidget):
             painter.setBrush(core)
             painter.drawEllipse(knob_center, knob_r * 0.36, knob_r * 0.36)
 
-        # 5) 内圈：非常淡的井底，托住中心数字
+        # 5) 内圈：简约风用极淡主色井底托住中心数字，经典保留中性灰井底
         inner_r = radius - thickness - token.sp(8)
         if inner_r > 12:
-            inner_rect = QRectF(center.x() - inner_r, center.y() - inner_r,
-                                inner_r * 2, inner_r * 2)
-            painter.setPen(QPen(QColor(tk.mix(token.surface, token.border, 0.65)), 1.0))
-            painter.setBrush(QColor(tk.mix(token.surface, token.surface_alt, 0.55)))
+            inner_rect = QRectF(
+                center.x() - inner_r, center.y() - inner_r, inner_r * 2, inner_r * 2
+            )
+            if token.flat:
+                painter.setPen(QPen(QColor(tk.mix(token.surface, token.spot, 0.28)), 1.0))
+                painter.setBrush(QColor(tk.mix(token.surface, token.spot, 0.075)))
+            else:
+                painter.setPen(QPen(QColor(tk.mix(token.surface, token.border, 0.65)), 1.0))
+                painter.setBrush(QColor(tk.mix(token.surface, token.surface_alt, 0.55)))
             painter.drawEllipse(inner_rect)
 
         # 6) 中心数字 + 说明
-        painter.setPen(QColor(token.text))
+        painter.setPen(QColor(token.spot_text if token.flat else token.text))
         painter.setFont(token.font(30, 700, mono=True))
-        painter.drawText(rect.adjusted(0, -token.sp(9), 0, -token.sp(9)),
-                         Qt.AlignCenter, f"{int(round(self._shown))}%")
+        painter.drawText(
+            rect.adjusted(0, -token.sp(9), 0, -token.sp(9)),
+            Qt.AlignCenter,
+            f"{int(round(self._shown))}%",
+        )
 
         painter.setPen(QColor(token.text_dim))
         painter.setFont(token.font(10, 600))
-        painter.drawText(rect.adjusted(0, token.sp(30), 0, token.sp(30)),
-                         Qt.AlignCenter, self._caption)
+        painter.drawText(
+            rect.adjusted(0, token.sp(30), 0, token.sp(30)), Qt.AlignCenter, self._caption
+        )
 
 
 class StatBlock(QWidget):
-    def __init__(self, label: str, value: str = "—", unit: str = "",
-                 parent: Optional[QWidget] = None, tile: bool = False) -> None:
+    def __init__(
+        self,
+        label: str,
+        value: str = "—",
+        unit: str = "",
+        parent: Optional[QWidget] = None,
+        tile: bool = False,
+    ) -> None:
         super().__init__(parent)
         token = t()
         self._tile = tile
@@ -310,8 +352,10 @@ class StatBlock(QWidget):
             self.setAttribute(Qt.WA_StyledBackground, True)
         self._column = QVBoxLayout(self)
         self._column.setContentsMargins(
-            token.sp(12) if tile else 0, token.sp(10) if tile else 0,
-            token.sp(12) if tile else 0, token.sp(10) if tile else 0,
+            token.sp(12) if tile else 0,
+            token.sp(10) if tile else 0,
+            token.sp(12) if tile else 0,
+            token.sp(10) if tile else 0,
         )
         self._column.setSpacing(token.sp(2))
 
@@ -331,6 +375,7 @@ class StatBlock(QWidget):
         self.label = QLabel(label)
         self.label.setTextFormat(Qt.PlainText)
         self.label.setObjectName("StatLabel")
+        self.label.setWordWrap(True)
         self._column.addWidget(self.label)
         self._level = "text"
         self._style_color: Optional[str] = None
@@ -339,14 +384,13 @@ class StatBlock(QWidget):
     def apply_theme(self) -> None:
         token = t()
         if self._tile:
-            self._column.setContentsMargins(
-                token.sp(12), token.sp(10), token.sp(12), token.sp(10)
-            )
+            self._column.setContentsMargins(token.sp(12), token.sp(10), token.sp(12), token.sp(10))
         self._column.setSpacing(token.sp(2))
         self.refresh_theme()
 
-    def set_value(self, value: str, unit: Optional[str] = None,
-                  level: str = "text", animate: bool = True) -> None:
+    def set_value(
+        self, value: str, unit: Optional[str] = None, level: str = "text", animate: bool = True
+    ) -> None:
         self.value.setText(value, animate=animate)
         if unit is not None and self.unit.text() != unit:
             self.unit.setText(unit)
@@ -357,8 +401,11 @@ class StatBlock(QWidget):
         """内联样式不会随 QSS 变化，主题切换后需重新着色。"""
         token = t()
         color = {
-            "text": token.text, "accent": token.accent, "warn": token.warning,
-            "danger": token.danger, "dim": token.text_dim,
+            "text": token.text,
+            "accent": token.accent,
+            "warn": token.warning,
+            "danger": token.danger,
+            "dim": token.text_dim,
         }.get(self._level, token.text)
         if self._style_color == color:
             return

@@ -155,9 +155,7 @@ def test_autostart_validates_script_exists_for_python_commands(tmp_path: Path) -
     assert autostart.command_is_valid(command) is True
 
 
-def test_elevate_entry_launcher_is_not_passed_as_python_script(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_elevate_entry_launcher_is_not_passed_as_python_script(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delattr(sys, "frozen", raising=False)
     monkeypatch.setattr(sys, "executable", sys.executable)
     monkeypatch.setattr(
@@ -184,9 +182,7 @@ def test_protocol_command_resolves_relative_py_script(tmp_path: Path, monkeypatc
 # 3. CLI：scheduled-clean 仅 L1、执行阶段 ValueError、rollback expanduser
 # ---------------------------------------------------------------------------
 def _status(pid: int = 4321) -> AgentStatus:
-    proc = ProcessMatch(
-        pid=pid, name="doubao.exe", memory_mb=1500.0, private_mb=1500.0
-    )
+    proc = ProcessMatch(pid=pid, name="doubao.exe", memory_mb=1500.0, private_mb=1500.0)
     return AgentStatus(
         rule_id="doubao",
         name="豆包",
@@ -329,7 +325,9 @@ def _write_zip(path: Path, entries: dict[str, str]) -> None:
             archive.writestr(name, text)
 
 
-def _mutate_zip_flag_method(path: Path, *, encrypted: bool = False, method: int | None = None) -> None:
+def _mutate_zip_flag_method(
+    path: Path, *, encrypted: bool = False, method: int | None = None
+) -> None:
     data = bytearray(path.read_bytes())
     if encrypted:
         data[6] |= 1
@@ -424,9 +422,7 @@ def test_llm_int_handles_non_finite_and_overflow() -> None:
     assert llm._int(-5) == 0
 
 
-def test_apply_preset_failure_restores_old_scene_key(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_apply_preset_failure_restores_old_scene_key(tmp_path: Path, monkeypatch) -> None:
     cfg = Config(str(tmp_path / "config.json"))
     assert scene_presets.apply_preset(cfg, "focus")[0] is True
     monkeypatch.setattr(cfg, "save", lambda: False)
@@ -486,9 +482,7 @@ def test_startup_stale_manifest_record_can_be_disabled_again(tmp_path: Path) -> 
 
 def test_session_describe_tolerates_bad_pid() -> None:
     for pid in ("bad", {}, [], float("nan"), "1e400", None):
-        text = describe_session(
-            {"started_at": "2026-12-19", "version": "0.65.3", "pid": pid}
-        )
+        text = describe_session({"started_at": "2026-12-19", "version": "0.65.3", "pid": pid})
         assert "2026-12-19" in text
         assert "PID" not in text
     assert "PID 42" in describe_session({"started_at": "t", "version": "v", "pid": "42"})

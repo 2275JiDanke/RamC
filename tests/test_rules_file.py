@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from app.core.config import Config, rules_store
+from app.core.config.rules import DEFAULT_RULES
 
 
 def _write(path: Path, payload: object) -> None:
@@ -28,13 +29,16 @@ def test_rules_path_follows_config_dir(tmp_path: Path) -> None:
 
 def test_missing_file_changes_nothing(tmp_path: Path) -> None:
     config = Config(str(tmp_path / "config.json"))
-    assert len(config.rules) == 27
+    assert len(config.rules) == len(DEFAULT_RULES)
     assert _rules_by_id(config)["doubao"]["enabled"] is True
 
 
 def test_override_existing_rule(tmp_path: Path) -> None:
     config = Config(str(tmp_path / "config.json"))
-    _write(config.rules_path, {"rules": [{"id": "doubao", "enabled": False, "include_children": False}]})
+    _write(
+        config.rules_path,
+        {"rules": [{"id": "doubao", "enabled": False, "include_children": False}]},
+    )
     config = Config(str(tmp_path / "config.json"))
     doubao = _rules_by_id(config)["doubao"]
     assert doubao["enabled"] is False
@@ -52,20 +56,20 @@ def test_new_rule_appended_as_custom(tmp_path: Path) -> None:
     config = Config(str(tmp_path / "config.json"))
     custom = _rules_by_id(config)["my-agent"]
     assert custom["builtin"] is False
-    assert len(config.rules) == 28
+    assert len(config.rules) == len(DEFAULT_RULES) + 1
 
 
 def test_broken_file_is_ignored(tmp_path: Path) -> None:
     config = Config(str(tmp_path / "config.json"))
     config.rules_path.write_text("{not json", encoding="utf-8")
     reloaded = Config(str(tmp_path / "config.json"))
-    assert len(reloaded.rules) == 27
+    assert len(reloaded.rules) == len(DEFAULT_RULES)
 
 
 def test_wrong_shape_is_ignored(tmp_path: Path) -> None:
     config = Config(str(tmp_path / "config.json"))
     _write(config.rules_path, {"rules": {"id": "doubao"}})
-    assert len(Config(str(tmp_path / "config.json")).rules) == 27
+    assert len(Config(str(tmp_path / "config.json")).rules) == len(DEFAULT_RULES)
 
 
 def test_rule_without_id_is_skipped(tmp_path: Path) -> None:
@@ -179,7 +183,7 @@ def test_reload_keeps_unsaved_config_changes(tmp_path: Path) -> None:
     Config(str(config_path)).save()
     config = Config(str(config_path))
 
-    config.set("monitor.scan_interval_sec", 33, autosave=False)   # 尚未落盘
+    config.set("monitor.scan_interval_sec", 33, autosave=False)  # 尚未落盘
     _write(tmp_path / "rules.json", {"rules": [{"id": "doubao", "include_children": False}]})
 
     assert config.reload_rules_file() == ""
@@ -193,4 +197,4 @@ def test_reload_reports_broken_file(tmp_path: Path) -> None:
     config.rules_path.write_text("{ 坏掉的 JSON", encoding="utf-8")
     error = config.reload_rules_file()
     assert error, "坏文件应返回错误说明"
-    assert len(config.rules) == 27
+    assert len(config.rules) == len(DEFAULT_RULES)

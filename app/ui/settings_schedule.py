@@ -1,4 +1,3 @@
-
 """
 settings_schedule.py - 设置页「定时清理」卡
 
@@ -179,11 +178,13 @@ class SettingsScheduleMixin(_PageBase):
             )
         )
         self.spin_schedule_idle.valueChanged.connect(lambda _value: self._refresh_schedule_hint())
-        card.body.addWidget(SettingRow(
-            "空闲多久后触发",
-            "按系统无键鼠输入计时；0 表示只用上面的固定时刻",
-            self.spin_schedule_idle,
-        ))
+        card.body.addWidget(
+            SettingRow(
+                "空闲多久后自动整理",
+                "按系统无键鼠输入计时；0 表示只用上面的固定时刻（旧字段 cleanup.schedule_idle_min）",
+                self.spin_schedule_idle,
+            )
+        )
         card.body.addSpacing(token.sp(2))
 
         self.spin_schedule_cooldown = QSpinBox()
@@ -202,11 +203,13 @@ class SettingsScheduleMixin(_PageBase):
         self.spin_schedule_cooldown.valueChanged.connect(
             lambda _value: self._refresh_schedule_hint()
         )
-        card.body.addWidget(SettingRow(
-            "空闲触发至少间隔",
-            "只约束空闲触发：空闲清过一次后，要隔这么久才会再清。按点触发按你设的时刻走，不受它限制",
-            self.spin_schedule_cooldown,
-        ))
+        card.body.addWidget(
+            SettingRow(
+                "空闲触发至少间隔",
+                "只约束空闲触发：空闲清过一次后，要隔这么久才会再清。按点触发按你设的时刻走，不受它限制",
+                self.spin_schedule_cooldown,
+            )
+        )
         card.body.addSpacing(token.sp(2))
 
         self.sw_schedule_quiet = self._switch_row(
@@ -285,7 +288,7 @@ class SettingsScheduleMixin(_PageBase):
         """按当前时段重建胶囊行。每次重建而不是增量改：条目最多 6 个，代价可忽略。"""
         while self.times_layout.count():
             item = self.times_layout.takeAt(0)
-            if item is None:      # 理论上不会发生，类型上也允许
+            if item is None:  # 理论上不会发生，类型上也允许
                 break
             widget = item.widget()
             if widget is not None:
@@ -299,9 +302,7 @@ class SettingsScheduleMixin(_PageBase):
                 button.setObjectName("Chip")
                 button.setCursor(Qt.PointingHandCursor)
                 button.setToolTip("点击删除这个时刻")
-                button.clicked.connect(
-                    lambda _checked=False, value=text: self._remove_time(value)
-                )
+                button.clicked.connect(lambda _checked=False, value=text: self._remove_time(value))
                 if times_managed:
                     self._lock_for_policy(button, "cleanup.schedule_times")
                 self.times_layout.addWidget(button)

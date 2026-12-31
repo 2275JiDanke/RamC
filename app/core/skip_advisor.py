@@ -124,9 +124,7 @@ def build_skip_metrics(
         warm_pct=warm_pct,
     )
     adopted = sum(1 for item in recommended if item.rule_id in active)
-    adoption_pct = (
-        round(adopted / len(recommended) * 100.0, 1) if recommended else None
-    )
+    adoption_pct = round(adopted / len(recommended) * 100.0, 1) if recommended else None
     freed_total = 0.0
     dropped_total = 0.0
     settled = 0
@@ -146,9 +144,7 @@ def build_skip_metrics(
         dropped_total += _nonneg(settle.get("dropped_mb"))
     effective_pct: Optional[float] = None
     if settled > 0 and freed_total > 0:
-        effective_pct = round(
-            min(100.0, max(0.0, dropped_total / freed_total * 100.0)), 1
-        )
+        effective_pct = round(min(100.0, max(0.0, dropped_total / freed_total * 100.0)), 1)
     return SkipMetrics(
         recommended=len(recommended),
         adopted=adopted,

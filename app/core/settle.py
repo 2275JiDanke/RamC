@@ -66,15 +66,16 @@ class SettleResult:
             "refill_mb": self.refill_mb,
             "system_avail_before_mb": (
                 round(float(self.system_avail_before_mb), 1)
-                if self.system_avail_before_mb is not None else None
+                if self.system_avail_before_mb is not None
+                else None
             ),
             "system_avail_after_mb": (
                 round(float(self.system_avail_after_mb), 1)
-                if self.system_avail_after_mb is not None else None
+                if self.system_avail_after_mb is not None
+                else None
             ),
             "system_delta_mb": (
-                round(float(self.system_delta_mb), 1)
-                if self.system_delta_mb is not None else None
+                round(float(self.system_delta_mb), 1) if self.system_delta_mb is not None else None
             ),
             "agents": self.agents,
         }
@@ -123,7 +124,8 @@ def measure(
     sys_after = _optional_mb(system_avail_after_mb)
     sys_delta = (
         round(sys_after - sys_before, 1)
-        if sys_before is not None and sys_after is not None else None
+        if sys_before is not None and sys_after is not None
+        else None
     )
     rows: List[Dict[str, Any]] = []
     dropped = 0.0
@@ -132,13 +134,15 @@ def measure(
         delta = max(0.0, float(old or 0.0) - new)
         dropped += delta
         if delta >= 0.5:
-            rows.append({
-                "id": agent_id,
-                "name": names.get(agent_id, agent_id),
-                "before_mb": round(float(old or 0.0), 1),
-                "after_mb": round(new, 1),
-                "dropped_mb": round(delta, 1),
-            })
+            rows.append(
+                {
+                    "id": agent_id,
+                    "name": names.get(agent_id, agent_id),
+                    "before_mb": round(float(old or 0.0), 1),
+                    "after_mb": round(new, 1),
+                    "dropped_mb": round(delta, 1),
+                }
+            )
     rows.sort(key=lambda row: -float(row["dropped_mb"]))
     return SettleResult(
         ref_ts=float(ref_ts),
@@ -169,7 +173,9 @@ class SettleStore:
         if not self.path.exists():
             return []
         payload, error = load_json_file(
-            self.path, max_bytes=1 * 1024 * 1024, max_depth=8,
+            self.path,
+            max_bytes=1 * 1024 * 1024,
+            max_depth=8,
             prefix="读取回读结果失败：",
         )
         if error:
@@ -183,7 +189,7 @@ class SettleStore:
     def put(self, result: SettleResult) -> bool:
         rows = [row for row in self.load() if str(row.get("ref_ts")) != str(result.ref_ts)]
         rows.append(result.to_dict())
-        rows = rows[-self.max_records:]
+        rows = rows[-self.max_records :]
         return self._write(rows)
 
     def clear(self) -> bool:

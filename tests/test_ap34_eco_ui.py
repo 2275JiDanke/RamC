@@ -94,7 +94,7 @@ def test_settings_eco_card_shown_on_win11(config, qtbot, monkeypatch):
     )
     page.refresh_eco_status()
     text = page.lbl_eco_status.text()
-    assert "已作用于 1 个 Agent" in text and "1 个进程" in text
+    assert "已作用于 1 个应用" in text and "1 个进程" in text
     assert "减少调度机会" in text and "不减少内存占用" in text
     assert page.btn_eco_restore.isEnabled()
     assert "chrome.exe（PID 4321）" in page.lbl_eco_status.toolTip()
@@ -213,7 +213,7 @@ def test_dashboard_menu_apply_and_restore_signals(main_window, monkeypatch):
     dashboard._show_tree_menu(dashboard.tree.visualItemRect(item).center())
     labels = dict(seen[-1])
     assert any(text.startswith("重新应用省内存模式") for text in labels)
-    assert labels["恢复默认调度（此 Agent）"] is True
+    assert labels["恢复默认调度（此应用）"] is True
     assert restored == ["doubao"]
 
 

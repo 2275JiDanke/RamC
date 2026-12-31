@@ -213,7 +213,10 @@ class UnloadResult:
         return i18n.tr("{name}：没有可卸载的模型", name=name)
 
 
-RequestFn = Callable[[int, str, str, Optional[Dict[str, Any]], float], Tuple[Optional[int], Optional[Dict[str, Any]], str]]
+RequestFn = Callable[
+    [int, str, str, Optional[Dict[str, Any]], float],
+    Tuple[Optional[int], Optional[Dict[str, Any]], str],
+]
 
 
 def _valid_port(value: Any, default: int) -> int:
@@ -648,10 +651,7 @@ def _parse_gpu_processes(text: str) -> Tuple[GpuProcess, ...]:
             continue
         used_by_pid[pid] = used_by_pid.get(pid, 0) + used
         names.setdefault(pid, _pid_process_name(pid))
-    rows = [
-        GpuProcess(pid=pid, name=names[pid], used_mb=used)
-        for pid, used in used_by_pid.items()
-    ]
+    rows = [GpuProcess(pid=pid, name=names[pid], used_mb=used) for pid, used in used_by_pid.items()]
     rows.sort(key=lambda item: (-item.used_mb, item.pid))
     return tuple(rows[:32])
 
@@ -914,9 +914,7 @@ def unload_models(
             return result
         ids = list(
             dict.fromkeys(
-                mid.strip()
-                for mid in (model_ids or [])
-                if isinstance(mid, str) and mid.strip()
+                mid.strip() for mid in (model_ids or []) if isinstance(mid, str) and mid.strip()
             )
         )
         if provider not in ("ollama", "lmstudio"):
@@ -933,9 +931,7 @@ def unload_models(
             )
             return result
         result.requested = len(ids)
-        deadline = time.monotonic() + min(
-            MAX_UNLOAD_SECONDS, timeout * max(1, len(ids))
-        )
+        deadline = time.monotonic() + min(MAX_UNLOAD_SECONDS, timeout * max(1, len(ids)))
         for index, model_id in enumerate(ids):
             remaining = deadline - time.monotonic()
             if remaining <= 0.05:
@@ -1027,7 +1023,5 @@ def describe_snapshot(snapshot: Optional[LlmSnapshot]) -> str:
         return i18n.tr("{online} 在线，当前未加载模型", online=online)
     errors = [p.name for p in snapshot.providers if p.enabled and p.error]
     if errors:
-        return i18n.tr(
-            "未检测到本地模型服务（已尝试：{errors}）", errors="、".join(errors)
-        )
+        return i18n.tr("未检测到本地模型服务（已尝试：{errors}）", errors="、".join(errors))
     return i18n.tr("未检测到本地模型服务")

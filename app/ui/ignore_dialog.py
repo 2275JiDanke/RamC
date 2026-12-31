@@ -33,9 +33,9 @@ from ..core.ignore_rules import (
     KIND_NAME,
     KIND_PATH,
     MAX_IGNORE_ENTRIES,
-    describe_entry,
     make_entry,
     normalize_entries,
+    split_entry,
 )
 from ..core.ignore_template_io import (
     TemplateAudit,
@@ -82,7 +82,8 @@ class IgnoreListDialog(QDialog):
         self.cmb_kind = QComboBox()
         for kind in (KIND_NAME, KIND_PATH, KIND_CMDLINE):
             self.cmb_kind.addItem(KIND_LABELS[kind], kind)
-        self.cmb_kind.setFixedWidth(104)
+        self.cmb_kind.setMinimumWidth(104)
+        self.cmb_kind.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.edt_value = QLineEdit()
         self.edt_value.setPlaceholderText("例如 python.exe、D:\\venv\\python.exe 或 my-agent serve")
         self.edt_value.returnPressed.connect(self._add)
@@ -146,14 +147,14 @@ class IgnoreListDialog(QDialog):
     def _refresh(self) -> None:
         self.lst_entries.clear()
         for entry in self._entries:
-            item = QListWidgetItem(i18n.translate_text(describe_entry(entry)))
+            kind, value = split_entry(entry)
+            label = i18n.tr(KIND_LABELS.get(kind, KIND_LABELS[KIND_NAME]))
+            item = QListWidgetItem(f"{label} · {value}")
             item.setData(Qt.UserRole, entry)
             item.setToolTip(escape_qt_text(entry))
             self.lst_entries.addItem(item)
         count = len(self._entries)
-        self.lbl_count.setText(
-            i18n.tr("{count} / {max} 条", count=count, max=MAX_IGNORE_ENTRIES)
-        )
+        self.lbl_count.setText(i18n.tr("{count} / {max} 条", count=count, max=MAX_IGNORE_ENTRIES))
         self.btn_remove.setEnabled(bool(count))
         self.btn_clear.setEnabled(bool(count))
         self.btn_add.setEnabled(count < MAX_IGNORE_ENTRIES)
@@ -172,7 +173,9 @@ class IgnoreListDialog(QDialog):
             return
         if len(self._entries) >= MAX_IGNORE_ENTRIES:
             QMessageBox.information(
-                self, "名单已满", escape_qt_text(f"最多保存 {MAX_IGNORE_ENTRIES} 条忽略规则，请先移除旧的。")
+                self,
+                "名单已满",
+                escape_qt_text(f"最多保存 {MAX_IGNORE_ENTRIES} 条忽略规则，请先移除旧的。"),
             )
             return
         self._entries.append(entry)
@@ -191,9 +194,10 @@ class IgnoreListDialog(QDialog):
     def _clear(self) -> None:
         if not self._entries:
             return
-        if QMessageBox.question(
-            self, "清空忽略名单", "将恢复全部未识别进程，确定继续？"
-        ) != QMessageBox.Yes:
+        if (
+            QMessageBox.question(self, "清空忽略名单", "将恢复全部未识别进程，确定继续？")
+            != QMessageBox.Yes
+        ):
             return
         self._entries.clear()
         self._refresh()
@@ -202,7 +206,9 @@ class IgnoreListDialog(QDialog):
     # ---------- 导入 / 导出 ----------
     def _export(self) -> None:
         if not self._entries:
-            QMessageBox.information(self, "无法导出", with_next_step("当前没有忽略规则。", "empty_export"))
+            QMessageBox.information(
+                self, "无法导出", with_next_step("当前没有忽略规则。", "empty_export")
+            )
             return
         suggested = str(default_template_path())
         target, _filter = QFileDialog.getSaveFileName(
@@ -212,25 +218,35 @@ class IgnoreListDialog(QDialog):
             return
         saved, error = export_entries(self._entries, Path(target), title="RamC 忽略名单")
         if saved is None:
-            QMessageBox.warning(self, "导出失败", escape_qt_text(with_next_step(error or "未知错误", "export_failed")))
+            QMessageBox.warning(
+                self,
+                "导出失败",
+                escape_qt_text(with_next_step(error or "未知错误", "export_failed")),
+            )
             return
         QMessageBox.information(
             self,
             "已导出",
-            escape_qt_text(f"{len(self._entries)} 条忽略规则已写入：\n{saved}\n\n"
-            "路径级条目只对这台机器有效，跨机器分享建议只留进程名或命令行。"),
+            escape_qt_text(
+                f"{len(self._entries)} 条忽略规则已写入：\n{saved}\n\n"
+                "路径级条目只对这台机器有效，跨机器分享建议只留进程名或命令行。"
+            ),
         )
 
     def _import(self) -> None:
         target, _filter = QFileDialog.getOpenFileName(
-            self, "导入忽略名单", str(default_template_path().parent),
-            "忽略名单模板 (*.json);;所有文件 (*)"
+            self,
+            "导入忽略名单",
+            str(default_template_path().parent),
+            "忽略名单模板 (*.json);;所有文件 (*)",
         )
         if not target:
             return
         imported, error = load_entries(Path(target))
         if error:
-            QMessageBox.warning(self, "无法导入", escape_qt_text(with_next_step(error, "import_failed")))
+            QMessageBox.warning(
+                self, "无法导入", escape_qt_text(with_next_step(error, "import_failed"))
+            )
             return
         audit = audit_entries(imported)
         if audit.stale_count:
@@ -243,8 +259,10 @@ class IgnoreListDialog(QDialog):
                     QMessageBox.information(
                         self,
                         "没有可导入的条目",
-                        escape_qt_text(f"文件里的 {audit.total} 条忽略规则全部是本机找不到的路径，已全部跳过。\n"
-                        "这类条目多半来自另一台机器，重新添加本机的路径即可。"),
+                        escape_qt_text(
+                            f"文件里的 {audit.total} 条忽略规则全部是本机找不到的路径，已全部跳过。\n"
+                            "这类条目多半来自另一台机器，重新添加本机的路径即可。"
+                        ),
                     )
                     return
         merged, added, skipped, overflow = merge_entries(self._entries, imported)
@@ -252,7 +270,9 @@ class IgnoreListDialog(QDialog):
             QMessageBox.information(
                 self,
                 "没有新增",
-                escape_qt_text(f"文件里的 {len(imported)} 条都已存在，或被 {MAX_IGNORE_ENTRIES} 条上限挡住。"),
+                escape_qt_text(
+                    f"文件里的 {len(imported)} 条都已存在，或被 {MAX_IGNORE_ENTRIES} 条上限挡住。"
+                ),
             )
             return
         self._entries = merged
@@ -271,13 +291,14 @@ class IgnoreListDialog(QDialog):
         box.setWindowTitle(i18n.tr("部分条目在本机无效"))
         box.setIcon(QMessageBox.Question)
         box.setTextFormat(Qt.PlainText)
-        box.setText(i18n.tr(
-            "文件里有 {n} 条路径级条目，本机找不到对应文件。\n这类条目导入后不会生效（常见于从另一台机器分享的名单）。",
-            n=audit.stale_count,
-        ))
+        box.setText(
+            i18n.tr(
+                "文件里有 {n} 条路径级条目，本机找不到对应文件。\n这类条目导入后不会生效（常见于从另一台机器分享的名单）。",
+                n=audit.stale_count,
+            )
+        )
         box.setInformativeText(
-            escape_qt_text("\n".join(audit.missing[:5])
-            + ("\n…" if audit.stale_count > 5 else ""))
+            escape_qt_text("\n".join(audit.missing[:5]) + ("\n…" if audit.stale_count > 5 else ""))
         )
         skip_button = box.addButton(i18n.tr("跳过失效条目"), QMessageBox.AcceptRole)
         all_button = box.addButton(i18n.tr("全部导入"), QMessageBox.ActionRole)

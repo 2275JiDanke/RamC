@@ -11,15 +11,20 @@ icons.py - 程序图标（窗口 / 任务栏 / 托盘 / exe）
 
 from __future__ import annotations
 
-import io
+from functools import lru_cache
 from typing import Tuple
 
 from PIL import Image, ImageDraw
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtGui import QIcon, QImage, QPixmap
 
 # 闪电多边形（24x24 画布坐标），与 vector.py 的 bolt 路径同形
 _BOLT_24: Tuple[Tuple[float, float], ...] = (
-    (13.0, 2.0), (3.0, 14.0), (12.0, 14.0), (11.0, 22.0), (21.0, 10.0), (12.0, 10.0),
+    (13.0, 2.0),
+    (3.0, 14.0),
+    (12.0, 14.0),
+    (11.0, 22.0),
+    (21.0, 10.0),
+    (12.0, 10.0),
 )
 
 
@@ -33,8 +38,39 @@ def _hex_to_rgb(value: str) -> Tuple[int, int, int]:
         return (34, 211, 238)
 
 
-def _mix(first: Tuple[int, int, int], second: Tuple[int, int, int], ratio: float) -> Tuple[int, int, int]:
+def _mix(
+    first: Tuple[int, int, int], second: Tuple[int, int, int], ratio: float
+) -> Tuple[int, int, int]:
     return tuple(int(round(first[i] + (second[i] - first[i]) * ratio)) for i in range(3))  # type: ignore[return-value]
+
+
+def _relative_luminance(rgb: Tuple[int, int, int]) -> float:
+    channels = []
+    for value in rgb:
+        c = value / 255.0
+        channels.append(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+
+def contrast_ratio(first: Tuple[int, int, int], second: Tuple[int, int, int]) -> float:
+    """WCAG 相对对比度；系统图标必须与深色底板拉开差距，避免 16px 下发黑。"""
+    l1 = _relative_luminance(first)
+    l2 = _relative_luminance(second)
+    lighter, darker = max(l1, l2), min(l1, l2)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+_ICON_BASE_RGB: Tuple[int, int, int] = (17, 24, 35)
+_TRAY_OUTLINE_RGB: Tuple[int, int, int] = (10, 14, 20)
+_ICON_FALLBACK_RGB: Tuple[int, int, int] = (250, 250, 250)
+
+
+def _ensure_contrast(
+    rgb: Tuple[int, int, int], background: Tuple[int, int, int]
+) -> Tuple[int, int, int]:
+    if contrast_ratio(rgb, background) >= 4.5:
+        return rgb
+    return _ICON_FALLBACK_RGB
 
 
 def _bolt_points(size: int, scale: float = 1.0, offset: float = 0.0) -> list:
@@ -48,18 +84,26 @@ def _bolt_points(size: int, scale: float = 1.0, offset: float = 0.0) -> list:
     ]
 
 
-def create_icon_image(size: int = 64, accent: str = "#22D3EE", state: str = "normal") -> Image.Image:
+def create_icon_image(
+    size: int = 64, accent: str = "#22D3EE", state: str = "normal"
+) -> Image.Image:
     """
     生成圆角方块品牌图标（窗口 / exe 用）。
     state: normal / alert / busy / idle
     """
-    scale = 4
+    # 大尺寸图标用 2x 超采样即可，避免 256px 图标在 1024px 画布上做无谓重采样
+    scale = 2 if size >= 128 else 4
     s = size * scale
     accent_rgb = _hex_to_rgb(accent)
     if state == "alert":
         accent_rgb = (251, 113, 133)
     elif state == "busy":
         accent_rgb = (251, 191, 36)
+    elif state == "idle":
+        accent_rgb = (140, 156, 174)
+    # 浅色主题默认墨白主色 #18181B 与近黑底板几乎同色，会把整个图标变成黑块；
+    # 低于对比度门槛时改用亮白闪电，保证任何主题/壁纸下都看得清。
+    accent_rgb = _ensure_contrast(accent_rgb, _ICON_BASE_RGB)
 
     image = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
@@ -69,8 +113,11 @@ def create_icon_image(size: int = 64, accent: str = "#22D3EE", state: str = "nor
     # 底色用近黑的蓝调，避免与系统浅色任务栏混在一起
     base = (17, 24, 35, 255)
     draw.rounded_rectangle(
-        [margin, margin, s - margin, s - margin], radius=radius, fill=base,
-        outline=_mix((17, 24, 35), accent_rgb, 0.45) + (255,), width=max(2, int(s * 0.018)),
+        [margin, margin, s - margin, s - margin],
+        radius=radius,
+        fill=base,
+        outline=_mix((17, 24, 35), accent_rgb, 0.45) + (255,),
+        width=max(2, int(s * 0.018)),
     )
     # 顶部主色渐晕：线性渐变叠加圆角蒙版，避免出现横向硬边
     mask = Image.new("L", (s, s), 0)
@@ -88,7 +135,9 @@ def create_icon_image(size: int = 64, accent: str = "#22D3EE", state: str = "nor
     return image.resize((size, size), Image.LANCZOS)
 
 
-def create_tray_image(size: int = 32, accent: str = "#22D3EE", state: str = "normal") -> Image.Image:
+def create_tray_image(
+    size: int = 32, accent: str = "#22D3EE", state: str = "normal"
+) -> Image.Image:
     """托盘图标：只保留闪电，保证 16px 下依然可辨识。"""
     scale = 8
     s = size * scale
@@ -99,6 +148,8 @@ def create_tray_image(size: int = 32, accent: str = "#22D3EE", state: str = "nor
         accent_rgb = (251, 191, 36)
     elif state == "idle":
         accent_rgb = (140, 156, 174)
+    # 深色描边 + 深色闪电在深色任务栏上会糊成一团；同样做对比度兜底。
+    accent_rgb = _ensure_contrast(accent_rgb, _TRAY_OUTLINE_RGB)
 
     image = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
@@ -108,24 +159,27 @@ def create_tray_image(size: int = 32, accent: str = "#22D3EE", state: str = "nor
     return image.resize((size, size), Image.LANCZOS)
 
 
-def _to_qicon(image: Image.Image) -> QIcon:
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
-    pixmap = QPixmap()
-    pixmap.loadFromData(buffer.getvalue(), "PNG")
-    return QIcon(pixmap)
+def _to_pixmap(image: Image.Image) -> QPixmap:
+    """PIL RGBA 图像直接转 QPixmap，跳过 PNG 编解码开销。"""
+    rgba = image.convert("RGBA")
+    width, height = rgba.size
+    data = rgba.tobytes("raw", "RGBA")
+    qimage = QImage(data, width, height, width * 4, QImage.Format.Format_RGBA8888)
+    return QPixmap.fromImage(qimage.copy())
 
 
+@lru_cache(maxsize=32)
 def app_icon(accent: str = "#22D3EE", state: str = "normal") -> QIcon:
-    """窗口图标：提供多档尺寸，任务栏与 Alt-Tab 都清晰。"""
+    """窗口图标：提供多档尺寸，任务栏与 Alt-Tab 都清晰；按主色/状态缓存。"""
     icon = QIcon()
     for size in (16, 24, 32, 48, 64, 128, 256):
-        icon.addPixmap(_to_qicon(create_icon_image(size, accent, state)).pixmap(size, size))
+        icon.addPixmap(_to_pixmap(create_icon_image(size, accent, state)))
     return icon
 
 
+@lru_cache(maxsize=32)
 def tray_icon(accent: str = "#22D3EE", state: str = "normal") -> QIcon:
     icon = QIcon()
     for size in (16, 20, 24, 32, 48):
-        icon.addPixmap(_to_qicon(create_tray_image(size, accent, state)).pixmap(size, size))
+        icon.addPixmap(_to_pixmap(create_tray_image(size, accent, state)))
     return icon

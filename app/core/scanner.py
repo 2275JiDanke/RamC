@@ -26,10 +26,11 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import psutil
 
+from . import i18n
 from .config import Config
 from .file_version import read_company_name
 from .ignore_rules import parse_entries
-from .matcher import IGNORED_PROCESS_NAMES, classify_process, first_match
+from .matcher import IGNORED_PROCESS_NAMES, classify_process, first_match, ordered_rules
 from .winpath import normalize_local_exe_path
 
 # Toolhelp 快照与 ctypes WinDLL 在多线程同时调用时出现过 0xC0000005：
@@ -65,21 +66,21 @@ class ScanTimings:
     这些数字只用于诊断，不参与调度决策。
     """
 
-    enumerate_ms: float = 0.0     # 枚举 pid/name/ppid
-    cmdline_ms: float = 0.0       # 命令行缓存命中与读取
-    match_ms: float = 0.0         # 规则匹配 + 未识别候选廉价过滤
-    memory_ms: float = 0.0        # 命中规则后的内存/CPU 采集
-    children_ms: float = 0.0      # 子进程继承（含其命令行与内存采集）
-    unmatched_ms: float = 0.0     # 未识别候选内存探测（仅窗口到期时）
-    summarize_ms: float = 0.0     # 汇总、排序与缓存清理
+    enumerate_ms: float = 0.0  # 枚举 pid/name/ppid
+    cmdline_ms: float = 0.0  # 命令行缓存命中与读取
+    match_ms: float = 0.0  # 规则匹配 + 未识别候选廉价过滤
+    memory_ms: float = 0.0  # 命中规则后的内存/CPU 采集
+    children_ms: float = 0.0  # 子进程继承（含其命令行与内存采集）
+    unmatched_ms: float = 0.0  # 未识别候选内存探测（仅窗口到期时）
+    summarize_ms: float = 0.0  # 汇总、排序与缓存清理
     total_ms: float = 0.0
-    processes: int = 0            # 本轮需要检查的进程数（已排除全局忽略）
-    matched_processes: int = 0    # 归属到 Agent 的进程数
+    processes: int = 0  # 本轮需要检查的进程数（已排除全局忽略）
+    matched_processes: int = 0  # 归属到 Agent 的进程数
     rules: int = 0
     running_agents: int = 0
     unmatched_reused: bool = False
-    cache_entries: int = 0        # 本轮结束后命令行缓存的条数
-    cache_removed: int = 0        # 本轮淘汰的缓存条数（死进程 / 过期 / 超上限）
+    cache_entries: int = 0  # 本轮结束后命令行缓存的条数
+    cache_removed: int = 0  # 本轮淘汰的缓存条数（死进程 / 过期 / 超上限）
     cache_max: int = CMDLINE_CACHE_MAX
 
     def stages(self) -> List[Tuple[str, float]]:
@@ -110,30 +111,33 @@ class ScanTimings:
             "stages": {key: value for key, value in self.stages()},
         }
 
+
 # 这些进程即使没命中 Agent 规则，也不该出现在「未识别」里：
 # 系统外壳、浏览器主进程本身内存就高，但它们不是待监控的 Agent。
-UNMATCHED_IGNORED_NAMES = frozenset({
-    "explorer.exe",
-    "searchhost.exe",
-    "startmenuexperiencehost.exe",
-    "shellexperiencehost.exe",
-    "textinputhost.exe",
-    "applicationframehost.exe",
-    "runtimebroker.exe",
-    "dllhost.exe",
-    "widgets.exe",
-    "widgetservice.exe",
-    "msmpeng.exe",
-    "securityhealthservice.exe",
-    "chrome.exe",
-    "msedge.exe",
-    "firefox.exe",
-    "brave.exe",
-    "opera.exe",
-    "vivaldi.exe",
-    "360se.exe",
-    "qqbrowser.exe",
-})
+UNMATCHED_IGNORED_NAMES = frozenset(
+    {
+        "explorer.exe",
+        "searchhost.exe",
+        "startmenuexperiencehost.exe",
+        "shellexperiencehost.exe",
+        "textinputhost.exe",
+        "applicationframehost.exe",
+        "runtimebroker.exe",
+        "dllhost.exe",
+        "widgets.exe",
+        "widgetservice.exe",
+        "msmpeng.exe",
+        "securityhealthservice.exe",
+        "chrome.exe",
+        "msedge.exe",
+        "firefox.exe",
+        "brave.exe",
+        "opera.exe",
+        "vivaldi.exe",
+        "360se.exe",
+        "qqbrowser.exe",
+    }
+)
 
 
 def is_unmatched_candidate(name_lower: str, exe_hint: str) -> bool:
@@ -156,14 +160,32 @@ def is_unmatched_candidate(name_lower: str, exe_hint: str) -> bool:
 class ProcessMatch:
     pid: int
     name: str
-    memory_mb: float          # 工作集 Working Set，EmptyWorkingSet 回收对象
-    private_mb: float         # 私有提交 Private Bytes
+    memory_mb: float  # 工作集 Working Set，EmptyWorkingSet 回收对象
+    private_mb: float  # 私有提交 Private Bytes
     cpu_percent: float = 0.0
     cmdline: str = ""
-    can_clean: bool = True    # 是否建议清理
-    keep_hint: str = ""       # 不建议清理的原因
-    match_reason: str = ""    # 归属原因，如「进程名 cursor.exe」「关键字 trae」
-    exe_path: str = ""        # 命令行首段（镜像路径），用于「只忽略此路径」
+    can_clean: bool = True  # 是否建议清理
+    keep_hint: str = ""  # 不建议清理的原因
+    match_reason: str = ""  # 归属原因，如「进程名 cursor.exe」「关键字 trae」
+    exe_path: str = ""  # 命令行首段（镜像路径），用于「只忽略此路径」
+    create_time: float = 0.0  # 扫描期进程创建时间；清理链路用于防止 PID 复用
+
+
+@dataclass
+class ProcessSample:
+    """扫描到的单个进程工作集快照（仅在守护模式启用时采集）。"""
+
+    pid: int
+    name: str
+    ppid: int = 0
+    memory_mb: float = 0.0  # 工作集
+    private_mb: float = 0.0
+    exe_path: str = ""
+    rule_id: str = ""  # 命中的受管应用规则；未命中为空
+    category: str = ""
+    can_clean: bool = True
+    keep_hint: str = ""
+    create_time: float = 0.0  # 创建时间，用于执行前校验 PID 身份
 
 
 @dataclass
@@ -176,16 +198,23 @@ class AgentStatus:
     builtin: bool = False
     running: bool = False
     processes: List[ProcessMatch] = field(default_factory=list)
-    total_memory_mb: float = 0.0     # 工作集合计
-    total_private_mb: float = 0.0    # 私有提交合计
-    cpu_percent: float = 0.0         # 各进程 CPU% 之和（单核百分比，可 >100）
-    idle_sec: float = 0.0            # CPU 持续低于告警空闲阈值的秒数
-    last_seen: float = 0.0           # unix 时间戳，0 表示尚未观测到运行
+    total_memory_mb: float = 0.0  # 工作集合计
+    total_private_mb: float = 0.0  # 私有提交合计
+    cpu_percent: float = 0.0  # 各进程 CPU% 之和（单核百分比，可 >100）
+    idle_sec: float = 0.0  # CPU 持续低于告警空闲阈值的秒数
+    last_seen: float = 0.0  # unix 时间戳，0 表示尚未观测到运行
     # v0.37.0：这条规则自己的限值（MB）。0 表示没单独设，跟随全局默认值。
     alert_mb: int = 0
     # v0.68.0（AP82）：自动清理保护标记（空串 / "generating"）。
     # 前台 Agent 正在生成时只标记、不自动清理；手动清理不受影响。
     cleanup_mark: str = ""
+    # beta0.0.3：受管应用分类、规则优先级与应用级清理策略。
+    category: str = "agent"
+    priority: int = 0
+    auto_trim: bool = False
+    auto_trim_allowed: bool = True
+    trim_skip_foreground: bool = True
+    trim_idle_sustain_sec: int = 60
 
     @property
     def process_count(self) -> int:
@@ -194,6 +223,15 @@ class AgentStatus:
     @property
     def cleanable_pids(self) -> List[int]:
         return [p.pid for p in self.processes if p.can_clean]
+
+    @property
+    def cleanable_targets(self) -> List[Tuple[int, float]]:
+        """可清理进程的 (pid, create_time)；时间缺失时保留 0 交给清理层 fail-closed。"""
+        return [
+            (p.pid, float(getattr(p, "create_time", 0.0) or 0.0))
+            for p in self.processes
+            if p.can_clean
+        ]
 
     def is_redundant(
         self, threshold_mb: float, idle_cpu_max: float, idle_sec_required: float = 0.0
@@ -356,7 +394,7 @@ class AgentScanner:
     def __init__(self, config: Config) -> None:
         self.config = config
         self._last_seen: Dict[str, float] = {}
-        self._idle_since: Dict[str, float] = {}          # rule_id -> 开始空闲的时间戳
+        self._idle_since: Dict[str, float] = {}  # rule_id -> 开始空闲的时间戳
         # pid -> (进程名, 创建时间, 命令行, exe 提示)：带创建时间才能识别 PID 复用
         self._cmdline_cache: Dict[int, Tuple[str, float, str, str]] = {}
         # pid -> 最近一次命中的扫描代次；用于清理长期没再出现的条目
@@ -371,6 +409,8 @@ class AgentScanner:
         # 最近一次扫描里「没命中任何规则、但工作集很高」的进程。
         # 只在 scan(collect_unmatched=True) 时填充；CLI 默认关闭，保持扫描开销不变。
         self.last_unmatched: List[ProcessMatch] = []
+        # beta0.0.3：仅守护启用（collect_all_processes=True）时填充的全进程工作集快照。
+        self.last_process_samples: List[ProcessSample] = []
         self._unmatched_next_at = 0.0
         self._unmatched_rules_sig: Tuple[Any, ...] = ()
 
@@ -405,9 +445,7 @@ class AgentScanner:
         except Exception:  # noqa: BLE001
             return "", exe_path
 
-    def _cmdline_cached(
-        self, proc: psutil.Process, pid: int, name_lower: str
-    ) -> Tuple[str, str]:
+    def _cmdline_cached(self, proc: psutil.Process, pid: int, name_lower: str) -> Tuple[str, str]:
         """命令行缓存：进程存活期间只读取一次，大幅降低后台开销。
 
         缓存键包含创建时间：Windows 会复用 PID，只比 PID + 进程名时，
@@ -415,17 +453,19 @@ class AgentScanner:
         """
         cached = self._cmdline_cache.get(pid)
         current = self._scan_generation
-        if cached is not None and cached[0] == name_lower:
-            checked = self._cmdline_checked.get(pid, -10**9)
+        created = 0.0
+        if cached is not None and cached[0] == name_lower and cached[1] > 0:
+            checked = self._cmdline_checked.get(pid, -(10**9))
             if current - checked < CMDLINE_VALIDATE_EVERY:
                 self._cmdline_touched[pid] = current
                 return cached[2], cached[3]
             created = _win32_process_created(pid)
-            if abs(cached[1] - created) < 0.01:
+            # AP137：创建时间取不到（0）时无法证明还是同一进程，绝不复用缓存
+            if created > 0 and abs(cached[1] - created) < 0.01:
                 self._cmdline_checked[pid] = current
                 self._cmdline_touched[pid] = current
                 return cached[2], cached[3]
-        else:
+        if created <= 0:
             created = _win32_process_created(pid)
         cmdline, exe_hint = self._read_cmdline(proc)
         self._cmdline_cache[pid] = (name_lower, created, cmdline, exe_hint)
@@ -457,9 +497,7 @@ class AgentScanner:
 
         overflow = len(self._cmdline_cache) - CMDLINE_CACHE_MAX
         if overflow > 0:
-            oldest = sorted(
-                self._cmdline_touched.items(), key=lambda item: item[1]
-            )[:overflow]
+            oldest = sorted(self._cmdline_touched.items(), key=lambda item: item[1])[:overflow]
             for pid, _touched in oldest:
                 self._cmdline_cache.pop(pid, None)
                 self._cmdline_touched.pop(pid, None)
@@ -494,9 +532,7 @@ class AgentScanner:
             # 后续命令行缓存校验不会每轮重新调用一次 create_time。
             ppid_map = {row_pid: row_ppid for row_pid, _name, row_ppid in rows}
             try:
-                for proc in psutil.process_iter(
-                    attrs=["pid", "name"], ad_value=None
-                ):
+                for proc in psutil.process_iter(attrs=["pid", "name"], ad_value=None):
                     try:
                         info = proc.info
                         raw_pid = info.get("pid")
@@ -516,9 +552,7 @@ class AgentScanner:
             return result
 
         try:
-            for proc in psutil.process_iter(
-                attrs=["pid", "name", "ppid"], ad_value=None
-            ):
+            for proc in psutil.process_iter(attrs=["pid", "name", "ppid"], ad_value=None):
                 try:
                     info = proc.info
                     raw_pid = info.get("pid")
@@ -527,9 +561,7 @@ class AgentScanner:
                         continue
                     if name.lower() in IGNORED_PROCESS_NAMES:
                         continue
-                    result.append(
-                        (int(raw_pid), name, int(info.get("ppid") or 0), proc)
-                    )
+                    result.append((int(raw_pid), name, int(info.get("ppid") or 0), proc))
                 except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                     continue
                 except Exception:  # noqa: BLE001
@@ -544,6 +576,7 @@ class AgentScanner:
         idle_cpu_max: Optional[float] = None,
         collect_unmatched: bool = False,
         unmatched_ignore: Optional[List[str]] = None,
+        collect_all_processes: bool = False,
     ) -> List[AgentStatus]:
         """扫描一次，返回所有规则（含未运行的）的当前状态。
 
@@ -565,13 +598,16 @@ class AgentScanner:
         seen_pids: Set[int] = set()
         if not collect_unmatched:
             self.last_unmatched = []
+        if not collect_all_processes:
+            self.last_process_samples = []
+        samples_by_pid: Dict[int, ProcessSample] = {}
         # pid -> (name, cmdline, exe_hint)：未命中规则的候选，等子进程归属算完再采内存
         unmatched: Dict[int, Tuple[str, str, str]] = {}
 
         # 进程树信息：用于把 Agent 派生的子进程（渲染器、辅助服务）归到同一个 Agent。
         # 豆包这类 Chromium 应用里，主进程叫 Doubao.exe，子进程却可能是
         # file_utils_host.exe / aha_doctor.exe，只按名字匹配会漏掉一大半内存。
-        proc_index: Dict[int, Tuple[str, int]] = {}      # pid -> (name, ppid)
+        proc_index: Dict[int, Tuple[str, int]] = {}  # pid -> (name, ppid)
         children: Dict[int, List[int]] = {}
         handles: Dict[int, psutil.Process] = {}
 
@@ -594,7 +630,9 @@ class AgentScanner:
         memory_ms = 0.0
         # 发布者（CompanyName）读取要走版本资源，比较贵：只有在存在带 publishers
         # 的规则时才查，并按 exe 路径缓存；没有这类规则时本轮扫描零额外开销。
-        needs_publisher = any(bool(r.get("publishers")) for r in rules)
+        needs_publisher = any(
+            bool(r.get("publishers")) or bool(r.get("signature_publishers")) for r in rules
+        )
         publisher_cache: Dict[str, str] = {}
         for pid, (name, ppid) in proc_index.items():
             handle = handles.get(pid)
@@ -607,20 +645,37 @@ class AgentScanner:
                 cmdline_ms += (time.perf_counter() - tick) * 1000
 
                 tick = time.perf_counter()
-                parent_name_l = (
-                    proc_index.get(ppid, ("", 0))[0].lower() if ppid else ""
-                )
+                parent_name_l = proc_index.get(ppid, ("", 0))[0].lower() if ppid else ""
                 publisher = ""
                 if needs_publisher and exe_hint:
                     cache_key = exe_hint.strip('"')
                     if cache_key not in publisher_cache:
                         publisher_cache[cache_key] = read_company_name(cache_key)
                     publisher = publisher_cache[cache_key]
-                # 先判断是否命中任一规则，未命中则不采集内存与 CPU，降低开销
+                memory_for_all: Optional[Tuple[float, float]] = None
+                created_for_all = 0.0
+                if collect_all_processes:
+                    memory_for_all = self._memory_of(handle)
+                    created_for_all = self._create_time_of(handle)
+                    memory_ms += (time.perf_counter() - tick) * 1000
+                # 先判断是否命中任一规则，未命中则按需采集内存与 CPU，降低开销
                 hit_rule, reason = first_match(
                     rules, name_l, cmdline, exe_hint, parent_name_l, publisher
                 )
                 if hit_rule is None:
+                    if collect_all_processes and memory_for_all is not None:
+                        can_clean, keep_hint = classify_process(name_l)
+                        samples_by_pid[pid] = ProcessSample(
+                            pid=pid,
+                            name=name,
+                            ppid=ppid,
+                            memory_mb=memory_for_all[0],
+                            private_mb=memory_for_all[1],
+                            exe_path=(exe_hint or "")[:300],
+                            can_clean=can_clean,
+                            keep_hint=keep_hint,
+                            create_time=created_for_all,
+                        )
                     if (
                         collect_unmatched
                         and is_unmatched_candidate(name_l, exe_hint)
@@ -635,11 +690,32 @@ class AgentScanner:
 
                 tick = time.perf_counter()
                 match = self._make_match(
-                    handle, pid, name, cmdline, reason, exe_path=exe_hint
+                    handle,
+                    pid,
+                    name,
+                    cmdline,
+                    reason,
+                    memory=memory_for_all,
+                    exe_path=exe_hint,
                 )
                 memory_ms += (time.perf_counter() - tick) * 1000
                 if match is not None:
+                    self._mark_protected(hit_rule, match)
                     matched[hit_rule["id"]].append(match)
+                    if collect_all_processes:
+                        samples_by_pid[pid] = ProcessSample(
+                            pid=pid,
+                            name=name,
+                            ppid=ppid,
+                            memory_mb=match.memory_mb,
+                            private_mb=match.private_mb,
+                            exe_path=match.exe_path,
+                            rule_id=str(hit_rule.get("id", "")),
+                            category=str(hit_rule.get("category", "agent") or "agent"),
+                            can_clean=match.can_clean,
+                            keep_hint=match.keep_hint,
+                            create_time=created_for_all,
+                        )
             except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                 continue
             except Exception:  # noqa: BLE001
@@ -727,7 +803,30 @@ class AgentScanner:
                     idle_sec=idle_sec,
                     last_seen=self._last_seen.get(rule["id"], 0.0),
                     alert_mb=int(rule.get("alert_mb", 0) or 0),
+                    category=str(rule.get("category", "agent") or "agent"),
+                    priority=int(rule.get("priority", 0) or 0),
+                    auto_trim=bool(rule.get("auto_trim", False)),
+                    auto_trim_allowed=bool(rule.get("auto_trim_allowed", True)),
+                    trim_skip_foreground=bool(rule.get("trim_skip_foreground", True)),
+                    trim_idle_sustain_sec=int(rule.get("trim_idle_sustain_sec", 60) or 60),
                 )
+            )
+
+        if collect_all_processes:
+            for rule in rules:
+                for match in matched.get(rule["id"], []):
+                    sample = samples_by_pid.get(match.pid)
+                    if sample is None:
+                        continue
+                    sample.rule_id = str(rule.get("id", ""))
+                    sample.category = str(rule.get("category", "agent") or "agent")
+                    sample.memory_mb = match.memory_mb
+                    sample.private_mb = match.private_mb
+                    sample.can_clean = match.can_clean
+                    sample.keep_hint = match.keep_hint
+            self.last_process_samples = sorted(
+                samples_by_pid.values(),
+                key=lambda item: (-item.memory_mb, item.name.lower(), item.pid),
             )
 
         # 运行中的按内存降序，便于优先关注高占用项
@@ -754,7 +853,6 @@ class AgentScanner:
         )
         self.last_scan_ms = self.last_timings.total_ms
         return statuses
-
 
     def _collect_unmatched(
         self,
@@ -789,9 +887,15 @@ class AgentScanner:
         picked.sort(key=lambda item: (-item[1].memory_mb, item[1].name.lower(), item[0]))
         return [match for _pid, match in picked[:UNMATCHED_LIMIT]]
 
-    def _memory_of(
-        self, proc: psutil.Process
-    ) -> Optional[Tuple[float, float]]:
+    def _create_time_of(self, proc: psutil.Process) -> float:
+        try:
+            return round(float(proc.create_time()), 3)
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            return 0.0
+        except Exception:  # noqa: BLE001
+            return 0.0
+
+    def _memory_of(self, proc: psutil.Process) -> Optional[Tuple[float, float]]:
         """读取 (工作集 MB, 私有提交 MB)；进程退出或没权限时返回 None。"""
         try:
             mem = proc.memory_info()
@@ -835,7 +939,20 @@ class AgentScanner:
             keep_hint=keep_hint,
             match_reason=reason,
             exe_path=(exe_path or "")[:300],
+            create_time=self._create_time_of(proc),
         )
+
+    @staticmethod
+    def _mark_protected(rule: Dict[str, Any], match: ProcessMatch) -> None:
+        """档案声明的受保护子进程照常归组，但始终不可清理。"""
+        protected = {
+            str(item).strip().lower()
+            for item in (rule.get("protected_children", []) or [])
+            if str(item).strip()
+        }
+        if protected and match.name.lower() in protected:
+            match.can_clean = False
+            match.keep_hint = i18n.tr("受保护子进程，不自动清理")
 
     def _inherit_children(
         self,
@@ -853,7 +970,7 @@ class AgentScanner:
         if not children:
             return
         assigned = {match.pid for items in matched.values() for match in items}
-        for rule in rules:
+        for rule in ordered_rules(rules):
             if not rule.get("include_children", True):
                 continue
             seeds = [match.pid for match in matched.get(rule["id"], [])]
@@ -877,9 +994,7 @@ class AgentScanner:
                         continue
                     if info[0].lower() in IGNORED_PROCESS_NAMES:
                         continue
-                    cmdline, exe_hint = self._cmdline_cached(
-                        handle, child_pid, info[0].lower()
-                    )
+                    cmdline, exe_hint = self._cmdline_cached(handle, child_pid, info[0].lower())
                     match = self._make_match(
                         handle,
                         child_pid,
@@ -890,6 +1005,7 @@ class AgentScanner:
                     )
                     if match is None:
                         continue
+                    self._mark_protected(rule, match)
                     matched[rule["id"]].append(match)
                     assigned.add(child_pid)
                     queue.append((child_pid, depth + 1))

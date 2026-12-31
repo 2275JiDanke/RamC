@@ -1,4 +1,3 @@
-
 """llm_card.py - 控制台「本地模型」卡（v0.54.0，批次 AP35）。
 
 显示本机 Ollama / LM Studio / ComfyUI 的在线状态与已加载模型，并把「卸载」
@@ -25,7 +24,7 @@ class LlmCard(Card):
     """标题 + 状态徽标 + 刷新；正文按服务分组列出已加载模型与卸载按钮。"""
 
     refreshRequested = Signal()
-    unloadRequested = Signal(str, str)      # provider, model_id（ComfyUI 为空串）
+    unloadRequested = Signal(str, str)  # provider, model_id（ComfyUI 为空串）
     unloadAllRequested = Signal(str, list)  # provider, [model_id, ...]
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
@@ -144,9 +143,7 @@ class LlmCard(Card):
         self._insight = insight
         self._update_insight()
 
-    def set_comparison(
-        self, comparison: Optional[llm_view.UnloadComparison]
-    ) -> None:
+    def set_comparison(self, comparison: Optional[llm_view.UnloadComparison]) -> None:
         """最近一次卸载前后对比；None 表示隐藏。"""
         self._comparison = comparison
         self._update_comparison()
@@ -164,9 +161,7 @@ class LlmCard(Card):
         gpu_text = llm_core.format_gpu(snapshot.gpu) if snapshot.enabled else ""
         self.lbl_gpu.setText(gpu_text)
         self.lbl_gpu.setVisible(bool(gpu_text))
-        gpu_proc_text = (
-            llm_view.format_gpu_processes(snapshot.gpu) if snapshot.enabled else ""
-        )
+        gpu_proc_text = llm_view.format_gpu_processes(snapshot.gpu) if snapshot.enabled else ""
         self.lbl_gpu_processes.setText(gpu_proc_text)
         self.lbl_gpu_processes.setVisible(bool(gpu_proc_text))
 
@@ -207,9 +202,7 @@ class LlmCard(Card):
     # ------------------------------------------------------------------
     def _set_chip(self, text: str, level: str) -> None:
         self.chip_state.setText(text)
-        self.chip_state.setObjectName(
-            {"accent": "Chip", "warn": "ChipWarn"}.get(level, "ChipDim")
-        )
+        self.chip_state.setObjectName({"accent": "Chip", "warn": "ChipWarn"}.get(level, "ChipDim"))
         style = self.chip_state.style()
         if style is not None:
             style.unpolish(self.chip_state)
@@ -221,9 +214,7 @@ class LlmCard(Card):
         elif snapshot.total_models > 0:
             self._set_chip(i18n.tr("已加载 {n} 个模型", n=snapshot.total_models), "accent")
         elif snapshot.reachable_count > 0:
-            self._set_chip(
-                i18n.tr("{n} 个服务在线", n=snapshot.reachable_count), "accent"
-            )
+            self._set_chip(i18n.tr("{n} 个服务在线", n=snapshot.reachable_count), "accent")
         else:
             self._set_chip(i18n.tr("未检测到服务"), "dim")
 
@@ -294,7 +285,9 @@ class LlmCard(Card):
                     i18n.tr("逐个调用卸载接口，释放这一服务的全部已加载模型"),
                 )
                 unload_all.clicked.connect(
-                    lambda _=False, p=state.provider, mids=ids: self.unloadAllRequested.emit(p, mids)
+                    lambda _=False, p=state.provider, mids=ids: self.unloadAllRequested.emit(
+                        p, mids
+                    )
                 )
                 self._unload_buttons.append(unload_all)
                 head.addWidget(unload_all)
@@ -307,9 +300,7 @@ class LlmCard(Card):
                     items=llm_view.format_processes(state.processes),
                 )
             else:
-                ownership_text = i18n.tr(
-                    "进程归属：未取得（可能需要更高权限，或服务不是独立进程）"
-                )
+                ownership_text = i18n.tr("进程归属：未取得（可能需要更高权限，或服务不是独立进程）")
             ownership = QLabel(ownership_text)
             ownership.setTextFormat(Qt.PlainText)
             ownership.setObjectName("Hint")
@@ -369,7 +360,9 @@ class LlmCard(Card):
                     ),
                 )
                 unload.clicked.connect(
-                    lambda _=False, p=state.provider, mid=model.model_id: self.unloadRequested.emit(p, mid)
+                    lambda _=False, p=state.provider, mid=model.model_id: self.unloadRequested.emit(
+                        p, mid
+                    )
                 )
                 self._unload_buttons.append(unload)
                 row.addWidget(unload)
@@ -386,7 +379,9 @@ class LlmCard(Card):
         self._clear_providers()
         snapshot = self._snapshot
         if snapshot is None:
-            hint = QLabel(i18n.tr("点击右上角刷新，探测本机 Ollama / LM Studio / ComfyUI 是否有已加载模型"))
+            hint = QLabel(
+                i18n.tr("点击右上角刷新，探测本机 Ollama / LM Studio / ComfyUI 是否有已加载模型")
+            )
             hint.setTextFormat(Qt.PlainText)
             hint.setObjectName("Hint")
             hint.setWordWrap(True)

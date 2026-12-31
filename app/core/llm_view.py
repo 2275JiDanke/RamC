@@ -38,9 +38,7 @@ def _fmt_mb(value_mb: Optional[float]) -> str:
     return fmt_size(int(round(mb * 1024 * 1024)))
 
 
-def _provider_state(
-    snapshot: Optional[LlmSnapshot], provider: str
-) -> Optional[ProviderState]:
+def _provider_state(snapshot: Optional[LlmSnapshot], provider: str) -> Optional[ProviderState]:
     if snapshot is None:
         return None
     for state in snapshot.providers:
@@ -83,7 +81,7 @@ def format_processes(processes: Sequence[Any]) -> str:
             )
         else:
             items.append(i18n.tr("{name}（PID {pid}）", name=name, pid=pid))
-    return "、".join(items)
+    return i18n.join_list(items)
 
 
 def format_gpu_processes(gpu: Optional[GpuInfo]) -> str:
@@ -109,7 +107,7 @@ def format_gpu_processes(gpu: Optional[GpuInfo]) -> str:
         )
     if not items:
         return ""
-    return i18n.tr("显存进程：{items}", items="、".join(items))
+    return i18n.tr("显存进程：{items}", items=i18n.join_list(items))
 
 
 # ----------------------------------------------------------------------
@@ -181,21 +179,15 @@ def format_estimate(estimate: Optional[UnloadEstimate]) -> str:
         return i18n.tr("预计释放显存与缓存（未取得显卡占用）")
     numbers: List[str] = []
     if estimate.memory_bytes > 0:
-        numbers.append(
-            i18n.tr("内存 {size}", size=fmt_size(estimate.memory_bytes))
-        )
+        numbers.append(i18n.tr("内存 {size}", size=fmt_size(estimate.memory_bytes)))
     if estimate.vram_bytes > 0:
-        numbers.append(
-            i18n.tr("显存 {size}", size=fmt_size(estimate.vram_bytes))
-        )
+        numbers.append(i18n.tr("显存 {size}", size=fmt_size(estimate.vram_bytes)))
     if not numbers:
         numbers.append(i18n.tr("占用未上报"))
     joined = " · ".join(numbers)
     if estimate.all_models:
         return i18n.tr("全部卸载预计释放：{numbers}", numbers=joined)
-    return i18n.tr(
-        "卸载这 {n} 个模型预计释放：{numbers}", n=estimate.count, numbers=joined
-    )
+    return i18n.tr("卸载这 {n} 个模型预计释放：{numbers}", n=estimate.count, numbers=joined)
 
 
 # ----------------------------------------------------------------------
@@ -275,16 +267,10 @@ def compare_unload(
             reason=reason,
         )
     target = deduped or list(before_models.keys())
-    freed = [
-        mid for mid in target if mid in before_models and mid not in after_models
-    ]
+    freed = [mid for mid in target if mid in before_models and mid not in after_models]
     remaining = [mid for mid in target if mid in after_models]
-    memory_freed = sum(
-        max(0, int(before_models[mid].size_bytes or 0)) for mid in freed
-    )
-    vram_freed = sum(
-        max(0, int(before_models[mid].vram_bytes or 0)) for mid in freed
-    )
+    memory_freed = sum(max(0, int(before_models[mid].size_bytes or 0)) for mid in freed)
+    vram_freed = sum(max(0, int(before_models[mid].vram_bytes or 0)) for mid in freed)
     if not after.enabled or after_state is None or not after_state.reachable:
         verified, reason = False, "provider_unreachable"
         remaining = remaining or list(target)
@@ -326,19 +312,11 @@ def format_comparison(comparison: Optional[UnloadComparison]) -> str:
         else:
             parts.append(i18n.tr("ComfyUI 释放请求"))
     elif comparison.freed_ids:
-        detail: List[str] = [
-            i18n.tr(
-                "已确认释放 {n} 个模型", n=len(comparison.freed_ids)
-            )
-        ]
+        detail: List[str] = [i18n.tr("已确认释放 {n} 个模型", n=len(comparison.freed_ids))]
         if comparison.memory_freed_bytes > 0:
-            detail.append(
-                i18n.tr("内存 {size}", size=fmt_size(comparison.memory_freed_bytes))
-            )
+            detail.append(i18n.tr("内存 {size}", size=fmt_size(comparison.memory_freed_bytes)))
         if comparison.vram_freed_bytes > 0:
-            detail.append(
-                i18n.tr("显存 {size}", size=fmt_size(comparison.vram_freed_bytes))
-            )
+            detail.append(i18n.tr("显存 {size}", size=fmt_size(comparison.vram_freed_bytes)))
         parts.append(" · ".join(detail))
     else:
         parts.append(i18n.tr("未观察到模型被移除"))
@@ -459,11 +437,7 @@ def build_insight(
         all_events = store.events(since, stamp, limit=1000)
     except Exception:  # noqa: BLE001
         all_events = []
-    llm_events = [
-        event
-        for event in all_events
-        if event.kind in (EVENT_LLM_LOAD, EVENT_LLM_UNLOAD)
-    ]
+    llm_events = [event for event in all_events if event.kind in (EVENT_LLM_LOAD, EVENT_LLM_UNLOAD)]
     totals = _sum_by_bucket(model_rows)
     if totals:
         latest_ts = max(totals)
@@ -484,9 +458,7 @@ def build_insight(
     load_events = sum(1 for event in llm_events if event.kind == EVENT_LLM_LOAD)
     unload_events = sum(1 for event in llm_events if event.kind == EVENT_LLM_UNLOAD)
     load_mb = sum(max(0.0, event.value) for event in llm_events if event.kind == EVENT_LLM_LOAD)
-    unload_mb = sum(
-        max(0.0, event.value) for event in llm_events if event.kind == EVENT_LLM_UNLOAD
-    )
+    unload_mb = sum(max(0.0, event.value) for event in llm_events if event.kind == EVENT_LLM_UNLOAD)
     if not sample_count and not llm_events:
         return LlmInsight(window_hours=hours)
     trend = LlmTrendSummary(

@@ -65,9 +65,7 @@ def test_update_sign_generate_key_force_backs_up_then_overwrites(tmp_path, monke
     private.write_text("OLD PRIVATE", encoding="utf-8")
     public.write_text("OLD PUBLIC", encoding="utf-8")
 
-    code = update_sign.main(
-        ["generate-key", str(private), "--public", str(public), "--force"]
-    )
+    code = update_sign.main(["generate-key", str(private), "--public", str(public), "--force"])
     out = capsys.readouterr().out
     assert code == 0 and "已备份原私钥" in out and "已备份原公钥" in out
     assert private.with_name("private.json.bak").read_text(encoding="utf-8") == "OLD PRIVATE"
@@ -184,9 +182,7 @@ def test_scoop_autoupdate_uses_version_placeholder(tmp_path):
     release_dir.mkdir()
     (release_dir / "RamC-0.61.0.exe").write_bytes(b"x")
     sha = "a" * 64
-    (release_dir / "SHA256SUMS.txt").write_text(
-        f"{sha}  RamC-0.61.0.exe  1\n", encoding="utf-8"
-    )
+    (release_dir / "SHA256SUMS.txt").write_text(f"{sha}  RamC-0.61.0.exe  1\n", encoding="utf-8")
     written = make_distribution.generate(
         "0.61.0", release_dir, "https://github.com/acme/ramc", tmp_path / "out"
     )
@@ -200,9 +196,7 @@ def test_scoop_autoupdate_uses_version_placeholder(tmp_path):
         "/releases/download/v0.61.0/RamC-0.61.0.exe"
     )
 
-    committed = json.loads(
-        (ROOT / "packaging" / "scoop" / "ramc.json").read_text(encoding="utf-8")
-    )
+    committed = json.loads((ROOT / "packaging" / "scoop" / "ramc.json").read_text(encoding="utf-8"))
     committed_auto = committed["autoupdate"]["architecture"]["64bit"]["url"]
     assert "/download/v$version/RamC-$version.exe" in committed_auto
     assert "v0.61.0" not in committed_auto

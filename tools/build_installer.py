@@ -82,14 +82,40 @@ def build_payload(python: str) -> Path:
     return PAYLOAD
 
 
+PORTABLE_TOP_LEVEL = frozenset({"RamC.exe", "_internal"})
+PORTABLE_EXCLUDED_SUFFIXES = (".pdb", ".log", ".tmp", ".bak", ".orig", ".rej")
+
+
+def portable_files(payload: Path) -> list[Path]:
+    """便携包白名单：只收 RamC.exe 与 _internal/，拒绝链接与调试/日志残留。"""
+    selected: list[Path] = []
+    for path in sorted(payload.rglob("*")):
+        if path.is_symlink():
+            raise SystemExit(f"便携载荷包含符号链接，已拒绝打包：{path}")
+        if not path.is_file():
+            continue
+        rel = path.relative_to(payload)
+        if not rel.parts or rel.parts[0] not in PORTABLE_TOP_LEVEL:
+            continue
+        if rel.parts[0] == "RamC.exe" and len(rel.parts) != 1:
+            continue
+        if rel.parts[0] == "_internal" and len(rel.parts) < 2:
+            continue
+        if path.suffix.lower() in PORTABLE_EXCLUDED_SUFFIXES:
+            continue
+        selected.append(path)
+    if not (payload / "RamC.exe").is_file():
+        raise SystemExit(f"便携载荷缺少 RamC.exe：{payload}")
+    return selected
+
+
 def make_zip(payload: Path, version: str) -> Path:
     target = DIST / f"RamC-{version}-portable.zip"
     if target.exists():
         target.unlink()
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:
-        for path in sorted(payload.rglob("*")):
-            if path.is_file():
-                bundle.write(path, Path("RamC") / path.relative_to(payload))
+        for path in portable_files(payload):
+            bundle.write(path, Path("RamC") / path.relative_to(payload))
     return target
 
 

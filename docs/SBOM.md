@@ -1,6 +1,6 @@
 # RamC 软件物料清单（SBOM）
 
-- 应用版本：beta0.0.1
+- 应用版本：beta0.1.0
 - 清单格式：CycloneDX 1.5
 - 数据来源：`requirements.lock`（Python 组件名称、版本、wheel SHA-256） + 本地构建目录二进制（名称、版本、来源路径、SHA-256）
 - 生成方式：本地离线、确定性排序

@@ -127,8 +127,8 @@ def test_update_audit_bounded_rotation_bad_lines_and_schema(tmp_path: Path) -> N
 
     # 追加坏行与截断行：加载器必须跳过坏数据并保留合法记录
     with log.open("ab") as stream:
-        stream.write(b"{not-json}\n{\"schema\":\"ramc/update-audit\"")
-        stream.write(b"\n{\"schema\":\"other\",\"action\":\"check\"}\n")
+        stream.write(b'{not-json}\n{"schema":"ramc/update-audit"')
+        stream.write(b'\n{"schema":"other","action":"check"}\n')
     records = update_audit.load_update_audit(log)
     assert [record["action"] for record in records] == ["stage"]
     assert records[0]["version"] == "9.9.9"
@@ -137,7 +137,9 @@ def test_update_audit_bounded_rotation_bad_lines_and_schema(tmp_path: Path) -> N
 
     # 审计摘要只保留白名单字段，不记录资产内容 / 清单正文
     rec = update_audit.record_check_result(
-        _fake_result(status="update_available", can_install=True, preview=SimpleNamespace(version="9.9.9")),
+        _fake_result(
+            status="update_available", can_install=True, preview=SimpleNamespace(version="9.9.9")
+        ),
         trigger="auto",
         path=log,
     )
@@ -292,9 +294,7 @@ def test_settings_stage_apply_rollback_record_audit(
     backups.mkdir(parents=True, exist_ok=True)
     backup_file = backups / "RamC.exe.1.bak"
     backup_file.write_bytes(b"OLD-EXE")
-    monkeypatch.setattr(
-        upd, "rollback_update", lambda *args, **kwargs: (backup_file, "")
-    )
+    monkeypatch.setattr(upd, "rollback_update", lambda *args, **kwargs: (backup_file, ""))
     page._on_update_rollback_clicked()
 
     records = update_audit.load_update_audit(audit_log)

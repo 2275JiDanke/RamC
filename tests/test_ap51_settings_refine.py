@@ -43,9 +43,7 @@ def test_settings_navigation_is_single_transparent_row(main_window):
     assert page is not None
     assert page._section_toolbar.objectName() == "SettingsNavRow"
     assert page.seg_section.parentWidget() is page._section_toolbar
-    assert not page._section_toolbar.findChildren(
-        type(page._section_toolbar), "GlassToolbar"
-    )
+    assert not page._section_toolbar.findChildren(type(page._section_toolbar), "GlassToolbar")
     runtime_row = page.seg_runtime.parentWidget()
     assert runtime_row is not None
     assert runtime_row.objectName() == "SettingsSubNavRow"
@@ -62,7 +60,7 @@ def test_runtime_tab_hint_updates_with_tab(main_window):
     assert page.lbl_runtime_hint.text() == "扫描频率、内存告警与提醒冷却"
     page.seg_runtime.setCurrentIndex(3, animate=False)
     page._switch_runtime_tab(3)
-    assert page.lbl_runtime_hint.text() == "配置备份、自检、诊断包与软件更新"
+    assert page.lbl_runtime_hint.text() == "配置备份、自检、诊断包、软件更新与关于与信任"
 
 
 def test_appearance_split_into_four_cards_with_icons(main_window):

@@ -1,4 +1,3 @@
-
 """
 history.py - 清理记录页
 
@@ -251,25 +250,32 @@ def weekly_totals(records: List[Dict], now: Optional[float] = None) -> List[Dict
 def weekly_export_rows(weeks: List[Dict]) -> Tuple[List[str], List[List[object]]]:
     """把周汇总转成 CSV 表头与行（从旧到新，和逐条记录导出保持同一时间方向）。"""
     header = [
-        i18n.tr("周开始"), i18n.tr("周结束"), i18n.tr("次数"), i18n.tr("释放(MB)"),
-        i18n.tr("平均每次(MB)"), i18n.tr("平均缺页(次)"),
-        i18n.tr("平均磁盘读写(MB)"), i18n.tr("主要 Agent"),
+        i18n.tr("周开始"),
+        i18n.tr("周结束"),
+        i18n.tr("次数"),
+        i18n.tr("释放(MB)"),
+        i18n.tr("平均每次(MB)"),
+        i18n.tr("平均缺页(次)"),
+        i18n.tr("平均磁盘读写(MB)"),
+        i18n.tr("主要 Agent"),
     ]
     rows: List[List[object]] = []
     for entry in reversed(weeks):
         agents = " / ".join(
             f"{row['name']} {float(row['mb']):.0f}MB" for row in entry["agents"][:3]
         )
-        rows.append([
-            entry["start_text"],
-            entry["end_text"],
-            int(entry["count"]),
-            round(float(entry["mb"]), 2),
-            round(float(entry["avg_mb"]), 2),
-            round(float(entry["faults_avg"]), 1),
-            round(float(entry["io_avg"]), 2),
-            agents,
-        ])
+        rows.append(
+            [
+                entry["start_text"],
+                entry["end_text"],
+                int(entry["count"]),
+                round(float(entry["mb"]), 2),
+                round(float(entry["avg_mb"]), 2),
+                round(float(entry["faults_avg"]), 1),
+                round(float(entry["io_avg"]), 2),
+                agents,
+            ]
+        )
     return header, rows
 
 
@@ -316,7 +322,7 @@ class CostTrend(QWidget):
         if not self._points:
             painter.setPen(QColor(token.text_faint))
             painter.setFont(token.font(11, 400))
-            painter.drawText(rect, Qt.AlignCenter, "还没有带代价数据的记录")
+            painter.drawText(rect, Qt.AlignCenter, i18n.tr("还没有带代价数据的记录"))
             return
 
         faults_values = [faults for faults, _io in self._points]
@@ -324,8 +330,8 @@ class CostTrend(QWidget):
         peak_index = faults_values.index(peak) if peak > 0 else -1
         slot = rect.width() / max(1, len(self._points))
         bar_w = max(4.0, min(slot * 0.42, 16.0))
-        soft = QColor(tk.mix(token.accent, token.surface, 0.68))
-        strong = QColor(token.accent)
+        soft = QColor(tk.mix(token.spot, token.surface, 0.68))
+        strong = QColor(token.spot)
         faint = QColor(token.border_strong)
         for index, (faults, _io) in enumerate(self._points):
             if peak <= 0 or faults <= 0:
@@ -355,9 +361,9 @@ class CostTrend(QWidget):
 
 class HistoryPage(QWidget):
     cleared = Signal()
-    exported = Signal(str)     # 导出成功后的绝对路径（主窗口可据此提示）
+    exported = Signal(str)  # 导出成功后的绝对路径（主窗口可据此提示）
     cleanupSkipChanged = Signal()  # 建议卡里加入/移出「一键优化跳过名单」
-    ecoApplyRequested = Signal(str)    # AP76：建议卡请求开启省内存模式
+    ecoApplyRequested = Signal(str)  # AP76：建议卡请求开启省内存模式
     ecoRestoreRequested = Signal(str)  # AP76：建议卡请求恢复默认调度
     statusMessage = Signal(str)
 
@@ -380,15 +386,23 @@ class HistoryPage(QWidget):
         outer.addWidget(self.header)
 
         self.btn_export = icon_button(
-            "download", "导出 CSV", icon_size=token.sp(16), box=34,
+            "download",
+            "导出 CSV",
+            icon_size=token.sp(16),
+            box=34,
             object_name="ConsoleIcon",
         )
-        self.btn_export.setToolTip("导出当前筛选下的明细记录（跟随时间范围与 Agent 筛选，不受时间序/按周影响）")
+        self.btn_export.setToolTip(
+            "导出当前筛选下的明细记录（跟随时间范围与 Agent 筛选，不受时间序/按周影响）"
+        )
         self.btn_export.clicked.connect(self._on_export)
         self.header.add_action(self.btn_export)
 
         self.btn_clear = icon_button(
-            "trash", "清空全部记录", icon_size=token.sp(16), box=34,
+            "trash",
+            "清空全部记录",
+            icon_size=token.sp(16),
+            box=34,
             object_name="ConsoleIcon",
         )
         self.btn_clear.clicked.connect(self._on_clear)
@@ -508,7 +522,9 @@ class HistoryPage(QWidget):
         self.combo_source = Combo()
         for key, label in SCOPE_FILTERS:
             self.combo_source.addItem(i18n.tr(label), key)
-        self.combo_source.setToolTip(i18n.tr("按来源筛选明细：一键优化 / 定时清理 / 提醒清理 / 选中清理"))
+        self.combo_source.setToolTip(
+            i18n.tr("按来源筛选明细：一键优化 / 定时清理 / 提醒清理 / 选中清理")
+        )
         self.combo_source.setMinimumWidth(token.sp(112))
         self.combo_source.currentIndexChanged.connect(self._on_source_changed)
         filter_toolbar.addWidget(self.combo_source)
@@ -659,9 +675,7 @@ class HistoryPage(QWidget):
     # ------------------------------------------------------------------
     def apply_theme(self) -> None:
         token = tk.current()
-        layout_of(self).setContentsMargins(
-            token.sp(28), token.sp(18), token.sp(28), token.sp(16)
-        )
+        layout_of(self).setContentsMargins(token.sp(28), token.sp(18), token.sp(28), token.sp(16))
         layout_of(self).setSpacing(token.sp(16))
         # 头部图标用当前主题色重绘：QIcon 的颜色在创建时烘焙，切主题不会自动翻色
         self.header.apply_theme()
@@ -697,7 +711,9 @@ class HistoryPage(QWidget):
 
     def refresh(self) -> None:
         token = tk.current()
-        records_all: List[Dict] = [record for record in self.config.history() if isinstance(record, dict)]
+        records_all: List[Dict] = [
+            record for record in self.config.history() if isinstance(record, dict)
+        ]
         records_scoped = [record for record in records_all if self._in_range(record)]
         # 过滤目标被清空后（例如一键清空历史）自动退出过滤，避免停在空白页
         if self._agent_filter is not None and not any(
@@ -741,9 +757,7 @@ class HistoryPage(QWidget):
         count = len(records_scoped)
         self.stat_count.set_value(str(count))
         total_value, total_unit = _split_mb(total_freed)
-        self.stat_freed.set_value(
-            total_value, total_unit, "accent" if total_freed > 0 else "text"
-        )
+        self.stat_freed.set_value(total_value, total_unit, "accent" if total_freed > 0 else "text")
         average = total_freed / count if count else 0.0
         self.stat_avg.set_value(f"{average:.0f}", "MB")
 
@@ -751,13 +765,9 @@ class HistoryPage(QWidget):
         items = build_advice(records_scoped)
         self.advice_card.setVisible(bool(items))
         if items:
-            self.lbl_advice_count.setText(
-                i18n.tr("{n} 个 Agent 回弹偏高", n=len(items))
-            )
+            self.lbl_advice_count.setText(i18n.tr("{n} 个 Agent 回弹偏高", n=len(items)))
             quality = evaluate_advice(records_scoped)
-            skip_metrics = build_skip_metrics(
-                records_scoped, self.config.cleanup_skip_ids()
-            )
+            skip_metrics = build_skip_metrics(records_scoped, self.config.cleanup_skip_ids())
             self.lbl_advice_quality.setText(
                 i18n.tr(
                     "误报检查：最近一次已有效 {recent}/{total}（{pct}%） · 跳过建议采纳 {adopted}/{recommended}（{adoption}） · 清理有效率 {effective}（{settled} 次带回读）",
@@ -865,13 +875,15 @@ class HistoryPage(QWidget):
             item.setFont(2, token.font(11, 400, mono=True))
             item.setForeground(2, QColor(token.text_dim))
             item.setFont(3, token.font(12, 700, mono=True))
-            item.setForeground(3, QColor(token.accent if freed > 0 else token.text_faint))
+            item.setForeground(3, QColor(token.spot_text if freed > 0 else token.text_faint))
             item.setFont(4, token.font(10, 400, mono=True))
             item.setForeground(4, QColor(token.text_dim if faults else token.text_faint))
             item.setFont(5, token.font(10, 500, mono=True))
             item.setForeground(5, QColor(token.text_faint))
             item.setFont(6, token.font(11, 600 if settle else 400, mono=True))
-            item.setForeground(6, QColor(token.text if settle and dropped > 0 else token.text_faint))
+            item.setForeground(
+                6, QColor(token.text if settle and dropped > 0 else token.text_faint)
+            )
             item.setToolTip(
                 6,
                 escape_qt_text(
@@ -931,8 +943,8 @@ class HistoryPage(QWidget):
             label.setTextFormat(Qt.RichText)
             label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
             label.setText(
-                f'<span style="color:{colors.get(item.level, token.text_dim)};">●</span> '
-                f'<span style="color:{token.text_dim};">{html.escape(i18n.translate_text(item.text))}</span>'
+                f'<span style="color:{html.escape(str(colors.get(item.level, token.text_dim)))};">●</span> '
+                f'<span style="color:{html.escape(str(token.text_dim))};">{html.escape(i18n.translate_text(item.text))}</span>'
             )
             text_col.addWidget(label)
             hint = QLabel(item.explain_text)
@@ -947,9 +959,7 @@ class HistoryPage(QWidget):
             buttons_col.setSpacing(token.sp(4))
 
             skipped = self.config.is_cleanup_skipped(item.rule_id)
-            skip_button = QPushButton(
-                i18n.tr("恢复一键优化" if skipped else "一键优化跳过")
-            )
+            skip_button = QPushButton(i18n.tr("恢复一键优化" if skipped else "一键优化跳过"))
             skip_button.setObjectName("RowPillAccent" if not skipped else "RowPill")
             skip_button.setCursor(Qt.PointingHandCursor)
             skip_button.setFixedHeight(token.sp(26))
@@ -960,19 +970,17 @@ class HistoryPage(QWidget):
                 until = self.config.cleanup_skip_until(item.rule_id)
                 if until is not None:
                     expire = time.strftime("%Y-%m-%d %H:%M", time.localtime(until))
-                    skip_tip = i18n.tr(
-                        "该 Agent 已限时跳过至 {when}，点此立即恢复", when=expire
-                    )
+                    skip_tip = i18n.tr("该 Agent 已限时跳过至 {when}，点此立即恢复", when=expire)
             skip_button.setToolTip(escape_qt_text(skip_tip))
             if skipped:
                 skip_button.clicked.connect(
-                    lambda _checked=False, rule_id=item.rule_id:
-                    self._toggle_cleanup_skip(rule_id, False)
+                    lambda _checked=False, rule_id=item.rule_id: self._toggle_cleanup_skip(
+                        rule_id, False
+                    )
                 )
             else:
                 skip_button.clicked.connect(
-                    lambda _checked=False, advice=item:
-                    self._confirm_cleanup_skip(advice)
+                    lambda _checked=False, advice=item: self._confirm_cleanup_skip(advice)
                 )
             buttons_col.addWidget(skip_button)
 
@@ -983,11 +991,12 @@ class HistoryPage(QWidget):
                 temp_button.setFixedHeight(token.sp(26))
                 temp_button.setEnabled(bool(item.rule_id))
                 temp_button.setToolTip(
-                    i18n.tr("7 天后自动恢复一键优化，无需手动撤销；到期前仍可随时点「恢复一键优化」")
+                    i18n.tr(
+                        "7 天后自动恢复一键优化，无需手动撤销；到期前仍可随时点「恢复一键优化」"
+                    )
                 )
                 temp_button.clicked.connect(
-                    lambda _checked=False, advice=item:
-                    self._confirm_temporary_skip(advice, 7)
+                    lambda _checked=False, advice=item: self._confirm_temporary_skip(advice, 7)
                 )
                 buttons_col.addWidget(temp_button)
 
@@ -1000,23 +1009,28 @@ class HistoryPage(QWidget):
             eco_button.setFixedHeight(token.sp(26))
             eco_button.setEnabled(bool(item.rule_id) and (applied_count > 0 or eco_supported))
             if applied_count > 0:
-                eco_tip = i18n.tr("该 Agent 已有 {n} 个进程处于省内存模式；点此恢复默认调度（可撤销）", n=applied_count)
+                eco_tip = i18n.tr(
+                    "该 Agent 已有 {n} 个进程处于省内存模式；点此恢复默认调度（可撤销）",
+                    n=applied_count,
+                )
             elif not eco_supported:
                 eco_tip = eco_reason
             elif not eco_enabled:
-                eco_tip = i18n.tr("省内存模式（实验）未开启：请先到 设置 → 清理策略 打开；它只减少调度机会，不减少内存占用")
+                eco_tip = i18n.tr(
+                    "省内存模式（实验）未开启：请先到 设置 → 清理策略 打开；它只减少调度机会，不减少内存占用"
+                )
             else:
-                eco_tip = i18n.tr("对当前运行进程开启省内存模式（实验）：只减少调度机会，不减少内存占用；可点此恢复默认调度")
+                eco_tip = i18n.tr(
+                    "对当前运行进程开启省内存模式（实验）：只减少调度机会，不减少内存占用；可点此恢复默认调度"
+                )
             eco_button.setToolTip(escape_qt_text(eco_tip))
             if applied_count > 0:
                 eco_button.clicked.connect(
-                    lambda _checked=False, rule_id=item.rule_id:
-                    self._restore_eco(rule_id)
+                    lambda _checked=False, rule_id=item.rule_id: self._restore_eco(rule_id)
                 )
             else:
                 eco_button.clicked.connect(
-                    lambda _checked=False, advice=item:
-                    self._confirm_eco_apply(advice)
+                    lambda _checked=False, advice=item: self._confirm_eco_apply(advice)
                 )
             buttons_col.addWidget(eco_button)
             row.addLayout(buttons_col, 0)
@@ -1027,11 +1041,13 @@ class HistoryPage(QWidget):
         answer = QMessageBox.question(
             self,
             i18n.tr("确认加入一键优化跳过名单？"),
-            escape_qt_text(i18n.tr(
-                "将把「{name}」加入一键优化跳过名单：定时与一键优化不再清理它，手动勾选清理仍然生效，可随时在建议卡点击「恢复一键优化」撤销。\n\n{evidence}",
-                name=item.name,
-                evidence=item.explain_text,
-            )),
+            escape_qt_text(
+                i18n.tr(
+                    "将把「{name}」加入一键优化跳过名单：定时与一键优化不再清理它，手动勾选清理仍然生效，可随时在建议卡点击「恢复一键优化」撤销。\n\n{evidence}",
+                    name=item.name,
+                    evidence=item.explain_text,
+                )
+            ),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -1043,12 +1059,14 @@ class HistoryPage(QWidget):
         answer = QMessageBox.question(
             self,
             escape_qt_text(i18n.tr("确认限时跳过 {days} 天？", days=days)),
-            escape_qt_text(i18n.tr(
-                "将把「{name}」限时加入一键优化跳过名单 {days} 天：到期后自动恢复，期间定时与一键优化不再清理它，手动勾选清理仍然生效，也可随时点「恢复一键优化」。\n\n{evidence}",
-                name=item.name,
-                days=days,
-                evidence=item.explain_text,
-            )),
+            escape_qt_text(
+                i18n.tr(
+                    "将把「{name}」限时加入一键优化跳过名单 {days} 天：到期后自动恢复，期间定时与一键优化不再清理它，手动勾选清理仍然生效，也可随时点「恢复一键优化」。\n\n{evidence}",
+                    name=item.name,
+                    days=days,
+                    evidence=item.explain_text,
+                )
+            ),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -1066,11 +1084,13 @@ class HistoryPage(QWidget):
         answer = QMessageBox.question(
             self,
             i18n.tr("确认开启省内存模式？"),
-            escape_qt_text(i18n.tr(
-                "将对「{name}」当前运行的进程开启省内存模式（实验）：只减少调度机会，不减少内存占用；可在建议卡点击「恢复默认调度」撤销。\n\n{evidence}",
-                name=item.name,
-                evidence=item.explain_text,
-            )),
+            escape_qt_text(
+                i18n.tr(
+                    "将对「{name}」当前运行的进程开启省内存模式（实验）：只减少调度机会，不减少内存占用；可在建议卡点击「恢复默认调度」撤销。\n\n{evidence}",
+                    name=item.name,
+                    evidence=item.explain_text,
+                )
+            ),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -1206,7 +1226,7 @@ class HistoryPage(QWidget):
                 item.setFont(column, token.font(11, 500, mono=True))
                 item.setForeground(column, QColor(token.text_dim))
                 item.setTextAlignment(column, Qt.AlignRight | Qt.AlignVCenter)
-            item.setForeground(2, QColor(token.accent if entry["mb"] > 0 else token.text_faint))
+            item.setForeground(2, QColor(token.spot_text if entry["mb"] > 0 else token.text_faint))
             for column in range(5):
                 item.setSizeHint(column, QSize(0, token.sp(38)))
             self.agent_tree.addTopLevelItem(item)
@@ -1227,7 +1247,9 @@ class HistoryPage(QWidget):
             if detailed == 0:
                 message = i18n.tr("这些记录都早于 v0.4.9，没有 Agent 明细；下次清理起开始记录。")
             elif detailed < len(records):
-                message = base + i18n.tr(" 另有 {n} 次旧记录没有明细，未计入。", n=len(records) - detailed)
+                message = base + i18n.tr(
+                    " 另有 {n} 次旧记录没有明细，未计入。", n=len(records) - detailed
+                )
             else:
                 message = base + i18n.tr(" 双击某行可在「时间序」里只看该 Agent。")
         self.agent_hint.setText(message)
@@ -1248,7 +1270,12 @@ class HistoryPage(QWidget):
             item.setText(3, f"{avg_value} {avg_unit}")
             faults_avg = float(entry["faults_avg"])
             io_avg = float(entry["io_avg"])
-            item.setText(4, i18n.tr("{value} 次", value=_compact(faults_avg)) if (faults_avg or io_avg) else "—")
+            item.setText(
+                4,
+                i18n.tr("{value} 次", value=_compact(faults_avg))
+                if (faults_avg or io_avg)
+                else "—",
+            )
 
             lines = [
                 i18n.tr("{range} · {n} 次清理", range=entry["range_text"], n=entry["count"]),
@@ -1271,7 +1298,7 @@ class HistoryPage(QWidget):
                 lines.append(
                     i18n.tr(
                         "主要 Agent：{names}",
-                        names="、".join(f"{row['name']} {row['mb']:.0f} MB" for row in top),
+                        names=i18n.join_list(f"{row['name']} {row['mb']:.0f} MB" for row in top),
                     )
                 )
             tip = "\n".join(lines)
@@ -1281,12 +1308,12 @@ class HistoryPage(QWidget):
             item.setToolTip(4, escape_qt_text(week_tip))
 
             item.setFont(0, token.font(12, 600 if entry["is_current"] else 500))
-            item.setForeground(0, QColor(token.accent if entry["is_current"] else token.text))
+            item.setForeground(0, QColor(token.spot_text if entry["is_current"] else token.text))
             for column in (1, 2, 3, 4):
                 item.setFont(column, token.font(11, 500, mono=True))
                 item.setForeground(column, QColor(token.text_dim))
                 item.setTextAlignment(column, Qt.AlignRight | Qt.AlignVCenter)
-            item.setForeground(2, QColor(token.accent if entry["mb"] > 0 else token.text_faint))
+            item.setForeground(2, QColor(token.spot_text if entry["mb"] > 0 else token.text_faint))
             for column in range(5):
                 item.setSizeHint(column, QSize(0, token.sp(38)))
             self.week_tree.addTopLevelItem(item)
@@ -1323,7 +1350,9 @@ class HistoryPage(QWidget):
             else:
                 change_mb, change_unit = _split_mb(abs(delta_mb))
                 sign = "+" if delta_mb > 0 else "-"
-                change = i18n.tr("较上周 {sign}{value} {unit}", sign=sign, value=change_mb, unit=change_unit)
+                change = i18n.tr(
+                    "较上周 {sign}{value} {unit}", sign=sign, value=change_mb, unit=change_unit
+                )
                 if delta_count:
                     change += i18n.tr("、{delta:+d} 次", delta=delta_count)
             hint += i18n.tr("；{change}", change=change)
@@ -1350,9 +1379,13 @@ class HistoryPage(QWidget):
         if index == 2:
             self.btn_export.setToolTip(i18n.tr("导出按周汇总 CSV（跟随时间范围与 Agent 筛选）"))
         elif index == 1:
-            self.btn_export.setToolTip(i18n.tr("导出当前筛选下的明细记录（按 Agent 汇总不带入 CSV）"))
+            self.btn_export.setToolTip(
+                i18n.tr("导出当前筛选下的明细记录（按 Agent 汇总不带入 CSV）")
+            )
         else:
-            self.btn_export.setToolTip(i18n.tr("导出当前筛选下的明细记录（跟随时间范围与 Agent 筛选）"))
+            self.btn_export.setToolTip(
+                i18n.tr("导出当前筛选下的明细记录（跟随时间范围与 Agent 筛选）")
+            )
 
     # ------------------------------------------------------------------
     # 按 Agent 下钻：从汇总行跳回时间序，只看这个 Agent 参与过的清理
@@ -1386,8 +1419,11 @@ class HistoryPage(QWidget):
         """按来源筛选明细；`all` 恢复全部。供测试与将来的快捷入口调用。"""
         target = kind if kind in dict(SCOPE_FILTERS) else "all"
         index = next(
-            (i for i in range(self.combo_source.count())
-             if self.combo_source.itemData(i) == target),
+            (
+                i
+                for i in range(self.combo_source.count())
+                if self.combo_source.itemData(i) == target
+            ),
             0,
         )
         if self.combo_source.currentIndex() == index:
@@ -1523,31 +1559,40 @@ class HistoryPage(QWidget):
                 saved = self.config.export_history_csv(path, records)
                 summary = i18n.tr("{n} 条明细记录", n=len(records))
         except OSError as exc:
-            QMessageBox.warning(self, i18n.tr("导出失败"), escape_qt_text(with_next_step(i18n.tr("写文件失败：{exc}", exc=exc), "history_export_failed")))
+            QMessageBox.warning(
+                self,
+                i18n.tr("导出失败"),
+                escape_qt_text(
+                    with_next_step(i18n.tr("写文件失败：{exc}", exc=exc), "history_export_failed")
+                ),
+            )
             return
         self.exported.emit(saved)
         QMessageBox.information(
-            self, i18n.tr("导出完成"), escape_qt_text(i18n.tr("已导出{summary}到：\n{saved}", summary=summary, saved=saved))
+            self,
+            i18n.tr("导出完成"),
+            escape_qt_text(i18n.tr("已导出{summary}到：\n{saved}", summary=summary, saved=saved)),
         )
 
     def _on_clear(self) -> None:
         if not self.config.history():
             return
-        if QMessageBox.question(
-            self,
-            i18n.tr("确认清空"),
-            i18n.tr("确定清空全部清理历史？此操作不可撤销（配置与规则不受影响）。"),
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.No,
-        ) != QMessageBox.Yes:
+        if (
+            QMessageBox.question(
+                self,
+                i18n.tr("确认清空"),
+                i18n.tr("确定清空全部清理历史？此操作不可撤销（配置与规则不受影响）。"),
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            != QMessageBox.Yes
+        ):
             return
         if not self.config.clear_history():
             QMessageBox.warning(
                 self,
                 i18n.tr("清空失败"),
-                with_next_step(
-                    i18n.tr("写入历史文件失败，记录仍然保留。"), "history_clear_failed"
-                ),
+                with_next_step(i18n.tr("写入历史文件失败，记录仍然保留。"), "history_clear_failed"),
             )
             return
         self.refresh()

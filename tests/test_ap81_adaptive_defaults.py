@@ -30,8 +30,23 @@ def _profile(
 
 @pytest.mark.parametrize(
     "gb, expected",
-    [(4.0, 8), (7.8, 8), (8.0, 8), (12.0, 8), (12.1, 16), (15.6, 16), (16.0, 16),
-     (24.0, 16), (24.1, 32), (31.2, 32), (32.0, 32), (48.0, 32), (48.1, 64), (62.0, 64), (64.0, 64)],
+    [
+        (4.0, 8),
+        (7.8, 8),
+        (8.0, 8),
+        (12.0, 8),
+        (12.1, 16),
+        (15.6, 16),
+        (16.0, 16),
+        (24.0, 16),
+        (24.1, 32),
+        (31.2, 32),
+        (32.0, 32),
+        (48.0, 32),
+        (48.1, 64),
+        (62.0, 64),
+        (64.0, 64),
+    ],
 )
 def test_memory_tier_boundaries(gb: float, expected: int) -> None:
     assert adaptive.memory_tier(gb) == expected
@@ -63,7 +78,9 @@ def test_tier_matrix_values_are_schema_valid_and_sensible(tier: int) -> None:
 
 
 def test_matrix_scales_with_memory_tier() -> None:
-    recs = {tier: adaptive.recommend(_profile(float(tier))).values for tier in adaptive.MEMORY_TIERS}
+    recs = {
+        tier: adaptive.recommend(_profile(float(tier))).values for tier in adaptive.MEMORY_TIERS
+    }
     alerts = [recs[t]["monitor.alert_threshold_mb"] for t in adaptive.MEMORY_TIERS]
     limits = [recs[t]["monitor.agent_limit_mb"] for t in adaptive.MEMORY_TIERS]
     assert alerts == sorted(alerts) and len(set(alerts)) == 4
@@ -87,13 +104,18 @@ def test_hdd_and_battery_modifiers_relax_intervals() -> None:
     assert "hdd" not in base.modifiers
     assert hdd.modifiers == ("hdd",)
     assert hdd.values["monitor.scan_interval_sec"] > base.values["monitor.scan_interval_sec"]
-    assert hdd.values["cleanup.schedule_cooldown_min"] > base.values["cleanup.schedule_cooldown_min"]
+    assert (
+        hdd.values["cleanup.schedule_cooldown_min"] > base.values["cleanup.schedule_cooldown_min"]
+    )
     assert hdd.values["cleanup.schedule_idle_min"] > base.values["cleanup.schedule_idle_min"]
 
     assert battery.modifiers == ("battery",)
     assert battery.values["monitor.scan_interval_sec"] > base.values["monitor.scan_interval_sec"]
     assert battery.values["cleanup.schedule_skip_on_battery"] is True
-    assert battery.values["cleanup.schedule_cooldown_min"] > base.values["cleanup.schedule_cooldown_min"]
+    assert (
+        battery.values["cleanup.schedule_cooldown_min"]
+        > base.values["cleanup.schedule_cooldown_min"]
+    )
 
     assert both.modifiers == ("hdd", "battery")
     assert both.values["monitor.scan_interval_sec"] > hdd.values["monitor.scan_interval_sec"]
@@ -112,7 +134,7 @@ def test_unknown_disk_does_not_apply_hdd_penalty() -> None:
 
 def test_detect_profile_uses_injected_probes_and_battery_guard() -> None:
     profile = adaptive.detect_profile(
-        memory_bytes=16 * 1024 ** 3,
+        memory_bytes=16 * 1024**3,
         disk_type=adaptive.DISK_HDD,
         is_laptop=True,
         on_battery=True,
@@ -121,7 +143,9 @@ def test_detect_profile_uses_injected_probes_and_battery_guard() -> None:
     assert profile.disk_type == adaptive.DISK_HDD
     assert profile.on_battery is True
     # 非笔记本即使传入 on_battery 也归一为 False
-    desktop = adaptive.HardwareProfile(memory_gb=16, disk_type="weird", is_laptop=False, on_battery=True)
+    desktop = adaptive.HardwareProfile(
+        memory_gb=16, disk_type="weird", is_laptop=False, on_battery=True
+    )
     normalized = desktop.normalized()
     assert normalized.on_battery is False
     assert normalized.disk_type == adaptive.DISK_UNKNOWN
@@ -129,7 +153,11 @@ def test_detect_profile_uses_injected_probes_and_battery_guard() -> None:
 
 def test_detect_disk_type_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(adaptive.sys, "platform", "linux")
-    assert adaptive.detect_disk_type() in (adaptive.DISK_SSD, adaptive.DISK_HDD, adaptive.DISK_UNKNOWN)
+    assert adaptive.detect_disk_type() in (
+        adaptive.DISK_SSD,
+        adaptive.DISK_HDD,
+        adaptive.DISK_UNKNOWN,
+    )
 
 
 def test_build_recommendation_without_injection_returns_valid_matrix() -> None:
@@ -251,6 +279,7 @@ def test_apply_rejects_unknown_mode(config: Config) -> None:
     assert result.ok is False
     assert "未知" in result.message
 
+
 # ---------------------------------------------------------------------------
 # 设置页 / 首启卡片 / 四语
 # ---------------------------------------------------------------------------
@@ -322,9 +351,18 @@ def test_adaptive_i18n_has_four_languages() -> None:
 
     assert len(ROWS) == ROW_COUNT == 28
     kwargs = {
-        "tier": "16", "disk": "SSD", "device": "Desktop",
-        "alert": "800", "limit": "640", "acd": "120", "lcd": "900",
-        "scan": "5", "minp": "50", "scd": "60", "freq": "2", "count": "3",
+        "tier": "16",
+        "disk": "SSD",
+        "device": "Desktop",
+        "alert": "800",
+        "limit": "640",
+        "acd": "120",
+        "lcd": "900",
+        "scan": "5",
+        "minp": "50",
+        "scd": "60",
+        "freq": "2",
+        "count": "3",
     }
     try:
         for locale, index in (("zh-TW", 1), ("en", 2), ("ja", 3)):

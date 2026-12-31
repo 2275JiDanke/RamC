@@ -25,7 +25,7 @@ def test_font_combos_arrow_click_opens_list(main_window) -> None:
     window.show()
     window._switch_page(2)
     window.settings_page._switch_section(0)
-    QTest.qWait(220)      # 等页面淡入结束
+    QTest.qWait(220)  # 等页面淡入结束
 
     page = window.settings_page
     for combo in (page.cmb_font, page.cmb_mono):

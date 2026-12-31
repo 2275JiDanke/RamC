@@ -19,11 +19,19 @@ CATALOG: Dict[str, Translations] = {
     "控制台": {"zh-TW": "控制台", "en": "Console", "ja": "コンソール"},
     "记录": {"zh-TW": "記錄", "en": "History", "ja": "履歴"},
     "启动项": {"zh-TW": "啟動項", "en": "Startup", "ja": "スタートアップ"},
-    "磁盘清理": {"zh-TW": "磁碟清理", "en": "Disk Cleanup", "ja": "ディスクのクリーンアップ"},
+    "磁盘清理": {"zh-TW": "磁碟清理", "en": "Disk Cleanup", "ja": "ディスククリーンアップ"},
     "设置": {"zh-TW": "設定", "en": "Settings", "ja": "設定"},
     "帮助": {"zh-TW": "說明", "en": "Help", "ja": "ヘルプ"},
-    "后台监控中": {"zh-TW": "後台監控中", "en": "Monitoring in background", "ja": "バックグラウンドで監視中"},
-    "自动扫描已暂停": {"zh-TW": "自動掃描已暫停", "en": "Auto scan paused", "ja": "自動スキャン停止中"},
+    "后台监控中": {
+        "zh-TW": "後台監控中",
+        "en": "Monitoring in background",
+        "ja": "バックグラウンドで監視中",
+    },
+    "自动扫描已暂停": {
+        "zh-TW": "自動掃描已暫停",
+        "en": "Auto scan paused",
+        "ja": "自動スキャン停止中",
+    },
     "监控已暂停 · 剩 {remain} 分钟": {
         "zh-TW": "監控已暫停 · 剩 {remain} 分鐘",
         "en": "Monitoring paused · {remain} min left",
@@ -46,11 +54,19 @@ CATALOG: Dict[str, Translations] = {
     },
     "等待首次扫描 · 每 {sec} 秒": {
         "zh-TW": "等待首次掃描 · 每 {sec} 秒",
-        "en": "Waiting for first scan · every {sec}s",
+        "en": "Scan pending · every {sec}s",
         "ja": "初回スキャン待ち · {sec} 秒ごと",
     },
-    "管理员 · L2 可用": {"zh-TW": "管理員 · L2 可用", "en": "Admin · L2 available", "ja": "管理者 · L2 利用可"},
-    "普通权限 · 仅 L1": {"zh-TW": "一般權限 · 僅 L1", "en": "Standard user · L1 only", "ja": "一般権限 · L1 のみ"},
+    "管理员 · L2 可用": {
+        "zh-TW": "管理員 · L2 可用",
+        "en": "Admin · L2 available",
+        "ja": "管理者 · L2 利用可",
+    },
+    "普通权限 · 仅 L1": {
+        "zh-TW": "一般權限 · 僅 L1",
+        "en": "Standard user · L1 only",
+        "ja": "一般権限 · L1 のみ",
+    },
     "内存 {pct}% · 可用 {avail} GB · Agent {running}/{total} · v{version}": {
         "zh-TW": "記憶體 {pct}% · 可用 {avail} GB · Agent {running}/{total} · v{version}",
         "en": "Memory {pct}% · Free {avail} GB · Agents {running}/{total} · v{version}",
@@ -77,11 +93,23 @@ CATALOG: Dict[str, Translations] = {
         "en": "Rescan and settle pending 60-second read-backs",
         "ja": "再スキャンして未完了の 60 秒後測定を確定",
     },
-    "导出诊断包…": {"zh-TW": "匯出診斷包…", "en": "Export diagnostics…", "ja": "診断パッケージを書き出す…"},
+    "导出诊断包…": {
+        "zh-TW": "匯出診斷包…",
+        "en": "Export diagnostics…",
+        "ja": "診断パッケージを書き出す…",
+    },
     "查看日志": {"zh-TW": "檢視日誌", "en": "View log", "ja": "ログを表示"},
-    "上次退出异常": {"zh-TW": "上次結束異常", "en": "Last exit was abnormal", "ja": "前回が異常終了しました"},
+    "上次退出异常": {
+        "zh-TW": "上次結束異常",
+        "en": "Last exit was abnormal",
+        "ja": "前回が異常終了しました",
+    },
     # 托盘动态摘要与状态（带 {占位符}，由 tr(..., **kwargs) 填值）
-    "暂无 Agent 运行": {"zh-TW": "暫無 Agent 執行中", "en": "No agents running", "ja": "実行中の Agent はありません"},
+    "暂无 Agent 运行": {
+        "zh-TW": "暫無 Agent 執行中",
+        "en": "No agents running",
+        "ja": "実行中の Agent はありません",
+    },
     "{running} 个 Agent · 占用 {memory}": {
         "zh-TW": "{running} 個 Agent · 佔用 {memory}",
         "en": "{running} agents · Using {memory}",
@@ -97,7 +125,11 @@ CATALOG: Dict[str, Translations] = {
         "en": " ({total} rules total)",
         "ja": "（全 {total} ルール）",
     },
-    "进程 {processes} 个": {"zh-TW": "處理程序 {processes} 個", "en": "{processes} processes", "ja": "プロセス {processes} 個"},
+    "进程 {processes} 个": {
+        "zh-TW": "處理程序 {processes} 個",
+        "en": "{processes} processes",
+        "ja": "プロセス {processes} 個",
+    },
     "可回收 = 点「立即优化」能拿回来的工作集": {
         "zh-TW": "可回收 = 點「立即最佳化」能拿回來的工作集",
         "en": "Reclaimable = working set recovered by Optimize now",
@@ -120,8 +152,16 @@ CATALOG: Dict[str, Translations] = {
         "en": "Memory usage summary of the latest scan",
         "ja": "最新スキャンのメモリ使用量の概要",
     },
-    "显示主界面(&S)": {"zh-TW": "顯示主介面(&S)", "en": "Show window(&S)", "ja": "メイン画面を表示(&S)"},
-    "把窗口唤到最前": {"zh-TW": "把視窗喚到最前", "en": "Bring the window to the front", "ja": "ウィンドウを最前面に表示"},
+    "显示主界面(&S)": {
+        "zh-TW": "顯示主介面(&S)",
+        "en": "Show window(&S)",
+        "ja": "メイン画面を表示(&S)",
+    },
+    "把窗口唤到最前": {
+        "zh-TW": "把視窗喚到最前",
+        "en": "Bring the window to the front",
+        "ja": "ウィンドウを最前面に表示",
+    },
     "立即优化(&O)": {"zh-TW": "立即最佳化(&O)", "en": "Optimize now(&O)", "ja": "今すぐ最適化(&O)"},
     "回收全部可清理的 Agent 工作集": {
         "zh-TW": "回收全部可清理的 Agent 工作集",
@@ -134,13 +174,21 @@ CATALOG: Dict[str, Translations] = {
         "en": "When off, scan only on manual refresh",
         "ja": "オフにすると手動更新時のみスキャン",
     },
-    "暂停监控 1 小时(&P)": {"zh-TW": "暫停監控 1 小時(&P)", "en": "Pause monitoring for 1 hour(&P)", "ja": "監視を 1 時間停止(&P)"},
+    "暂停监控 1 小时(&P)": {
+        "zh-TW": "暫停監控 1 小時(&P)",
+        "en": "Pause monitoring for 1 hour(&P)",
+        "ja": "監視を 1 時間停止(&P)",
+    },
     "暂停扫描告警与自动回收；手动优化始终可用": {
         "zh-TW": "暫停掃描告警與自動回收；手動最佳化始終可用",
         "en": "Pause scan alerts and auto reclaim; manual optimization stays available",
         "ja": "スキャン通知と自動回収を停止。手動最適化は常に利用可能",
     },
-    "静默模式(&U)": {"zh-TW": "靜默模式(&U)", "en": "Silent mode(&U)", "ja": "サイレントモード(&U)"},
+    "静默模式(&U)": {
+        "zh-TW": "靜默模式(&U)",
+        "en": "Silent mode(&U)",
+        "ja": "サイレントモード(&U)",
+    },
     "只执行自动回收与记录，不弹告警卡和系统内存提示": {
         "zh-TW": "只執行自動回收與記錄，不彈告警卡和系統記憶體提示",
         "en": "Only auto reclaim and log; no alert cards or system memory notices",
@@ -152,7 +200,11 @@ CATALOG: Dict[str, Translations] = {
         "en": "Clear agents muted for this session",
         "ja": "このセッションで「再通知しない」にした Agent を解除",
     },
-    "今天不再按点清理(&K)": {"zh-TW": "今天不再按時段清理(&K)", "en": "Skip scheduled cleanup today(&K)", "ja": "今日の定時クリーンアップをスキップ(&K)"},
+    "今天不再按点清理(&K)": {
+        "zh-TW": "今天不再按時段清理(&K)",
+        "en": "Skip scheduled cleanup today(&K)",
+        "ja": "今日の定時クリーンアップをスキップ(&K)",
+    },
     "只停按点触发；空闲触发仍按你的设置生效，第二天自动恢复": {
         "zh-TW": "只停按時段觸發；閒置觸發仍依你的設定生效，隔天自動恢復",
         "en": "Stops scheduled triggers only; idle triggers still apply and resume tomorrow",
@@ -273,6 +325,9 @@ CATALOG: Dict[str, Translations] = {
     "搜索": {"zh-TW": "搜尋", "en": "Search", "ja": "検索"},
     # ---- 主题色预置名称 ----
     "极光青": {"zh-TW": "極光青", "en": "Aurora Cyan", "ja": "オーロラシアン"},
+    "墨白": {"zh-TW": "墨白", "en": "Ink", "ja": "墨白"},
+    "珊瑚橙": {"zh-TW": "珊瑚橙", "en": "Coral Orange", "ja": "コーラルオレンジ"},
+    "青柠绿": {"zh-TW": "青檸綠", "en": "Lime Green", "ja": "ライムグリーン"},
     "电光蓝": {"zh-TW": "電光藍", "en": "Electric Blue", "ja": "エレクトリックブルー"},
     "霓虹紫": {"zh-TW": "霓虹紫", "en": "Neon Violet", "ja": "ネオンバイオレット"},
     "薄荷绿": {"zh-TW": "薄荷綠", "en": "Mint Green", "ja": "ミントグリーン"},

@@ -164,6 +164,7 @@ class Switch(QWidget):
             painter.setPen(QPen(QColor(token.accent), 1.6))
             painter.drawRoundedRect(rect.adjusted(0.8, 0.8, -0.8, -0.8), radius, radius)
 
+
 class DawnBadge(QWidget):
     """DawnBadge 风格通知角标：计数弹入长大，清零时啪地收回消失。"""
 
@@ -293,8 +294,9 @@ class DawnBadge(QWidget):
         # 极淡投影，白底/深底上都能从铃铛图标里浮出来
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(0, 0, 0, 38 if not token.is_dark else 70))
-        painter.drawRoundedRect(rect.adjusted(0, 1.2 * self._scale, 0, 1.2 * self._scale),
-                                dh / 2, dh / 2)
+        painter.drawRoundedRect(
+            rect.adjusted(0, 1.2 * self._scale, 0, 1.2 * self._scale), dh / 2, dh / 2
+        )
         painter.setPen(QPen(QColor(token.surface), max(1.0, token.sp(1.2))))
         painter.setBrush(QColor(token.accent))
         painter.drawRoundedRect(rect, dh / 2, dh / 2)
@@ -395,6 +397,11 @@ class DawnTiltSlider(QSlider):
             return
         super().mouseReleaseEvent(event)
 
+    def wheelEvent(self, event) -> None:  # noqa: N802 - Qt 命名
+        # 设置页里滚动经过滑块不应改值；忽略后事件会冒泡给外层滚动区域。
+        # 应用级 wheel_guard 也会兜底拦截，这里保证本控件可独立安全使用。
+        event.ignore()
+
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt 命名
         token = t()
         painter = QPainter(self)
@@ -417,13 +424,12 @@ class DawnTiltSlider(QSlider):
             painter.setBrush(QColor(token.accent))
             painter.drawRoundedRect(fill, track_h / 2, track_h / 2)
 
-        # 拇指：柔和投影 + 白色圆面 + 发丝边
+        # 拇指：柔和投影 + 高亮圆面 + 发丝边（颜色从令牌派生，不写死白）
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(0, 0, 0, 30))
-        painter.drawEllipse(
-            QRectF(thumb_x - radius, cy - radius + 1.5, radius * 2, radius * 2)
-        )
-        painter.setBrush(QColor("#ffffff"))
+        painter.drawEllipse(QRectF(thumb_x - radius, cy - radius + 1.5, radius * 2, radius * 2))
+        thumb_color = "#FFFFFF" if token.is_dark else token.surface
+        painter.setBrush(QColor(thumb_color))
         painter.setPen(QPen(QColor(tk.mix(token.border_strong, token.text, 0.12)), 1.0))
         painter.drawEllipse(QRectF(thumb_x - radius, cy - radius, radius * 2, radius * 2))
         painter.setPen(Qt.NoPen)
@@ -448,8 +454,13 @@ class Segmented(QWidget):
 
     changed = Signal(int)
 
-    def __init__(self, options: Sequence[str], current: int = 0,
-                 parent: Optional[QWidget] = None) -> None:
+    def __init__(
+        self,
+        options: Sequence[str],
+        current: int = 0,
+        parent: Optional[QWidget] = None,
+        wrap_columns: int = 0,
+    ) -> None:
         super().__init__(parent)
         token = t()
         # 枚举选项在构造时翻译，同时保留源文案供运行时切换语言重放
@@ -460,6 +471,12 @@ class Segmented(QWidget):
         self._width = 0
         self._h = 0
         self._seg_w = 0
+        self._wrap_columns = max(0, int(wrap_columns))
+        self._rows: list[list[int]] = []
+        self._row_bounds: list[list[float]] = []
+        self._row_gap = token.sp(6)
+        self._seg_widths: list[float] = []
+        self._seg_bounds: list[float] = []
         self._update_geometry(token)
         self._update_a11y()
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
@@ -467,12 +484,6 @@ class Segmented(QWidget):
         self.setFocusPolicy(Qt.StrongFocus)
         self.setMouseTracking(True)
         self._hover = -1
-
-        font = token.font(12, 500)
-        metrics = QFontMetrics(font)
-        widest = max(metrics.horizontalAdvance(option) for option in self._options) if self._options else 40
-        self._seg_w = int(widest + token.sp(26))
-        self.setFixedWidth(self._seg_w * len(self._options) + token.sp(6))
 
         self._anim = QVariantAnimation(self)
         self._anim.setDuration(200)
@@ -491,15 +502,39 @@ class Segmented(QWidget):
         token = token or t()
         font = token.font(12, 500)
         metrics = QFontMetrics(font)
-        widest = (
-            max(metrics.horizontalAdvance(option) for option in self._options)
-            if self._options
-            else 40
-        )
         self._h = max(token.sp(34), metrics.height() + token.sp(14))
-        self._seg_w = int(widest + token.sp(26))
-        self._width = self._seg_w * len(self._options) + token.sp(6)
-        self.setFixedHeight(self._h)
+        # Phase U：每段按自身文案宽度分配（长选项不再拖宽整个控件），
+        # 英文/160% 字号下「稳定通道（stable）/测试通道（stable + beta）」仍能收进卡片。
+        pad = token.sp(26)
+        min_seg = token.sp(48)
+        self._seg_widths = [
+            float(max(min_seg, metrics.horizontalAdvance(option) + pad)) for option in self._options
+        ] or [float(min_seg)]
+        self._seg_bounds = [0.0]
+        for width in self._seg_widths:
+            self._seg_bounds.append(self._seg_bounds[-1] + width)
+        self._seg_w = int(max(self._seg_widths))
+        self._rows = []
+        self._row_bounds = []
+        self._row_gap = token.sp(6)
+        if self._wrap_columns > 0:
+            count = len(self._options)
+            for start in range(0, count, self._wrap_columns):
+                row = list(range(start, min(count, start + self._wrap_columns)))
+                self._rows.append(row)
+                bounds = [0.0]
+                for index in row:
+                    bounds.append(bounds[-1] + self._seg_widths[index])
+                self._row_bounds.append(bounds)
+            row_widths = [bounds[-1] + token.sp(6) for bounds in self._row_bounds]
+            self._width = int(max(row_widths) if row_widths else token.sp(48))
+            self._height = int(
+                len(self._rows) * self._h + max(0, len(self._rows) - 1) * self._row_gap
+            )
+        else:
+            self._width = int(sum(self._seg_widths) + token.sp(6))
+            self._height = self._h
+        self.setFixedHeight(self._height)
         self.setFixedWidth(self._width)
         self.update()
 
@@ -528,7 +563,7 @@ class Segmented(QWidget):
             return
         self._current = index
         self._update_a11y()
-        dur = motion.duration(200) if animate else 0
+        dur = motion.duration(200) if animate and self._wrap_columns <= 0 else 0
         if dur > 0:
             self._anim.stop()
             self._anim.setDuration(dur)
@@ -547,15 +582,32 @@ class Segmented(QWidget):
         option = self._options[self._current]
         self.setAccessibleDescription(f"{option} ({self._current + 1}/{len(self._options)})")
 
-    def _index_at(self, x: float) -> int:
-        return max(0, min(len(self._options) - 1, int(x // max(1, self._seg_w))))
+    def _index_at(self, x: float, y: float = 0.0) -> int:
+        if self._wrap_columns > 0 and self._rows:
+            stride = self._h + self._row_gap
+            row_index = max(0, min(len(self._rows) - 1, int(y // max(1, stride))))
+            row = self._rows[row_index]
+            bounds = self._row_bounds[row_index]
+            for local in range(len(row)):
+                if x < bounds[local + 1]:
+                    return row[local]
+            return row[-1]
+        bounds = self._seg_bounds
+        if len(bounds) < 2:
+            return 0
+        for index in range(len(self._options)):
+            if x < bounds[index + 1]:
+                return index
+        return len(self._options) - 1
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.LeftButton:
-            index = self._index_at(event.position().x())
+            index = self._index_at(event.position().x(), event.position().y())
+            self._hover = -1
             if index != self._current:
                 self.setCurrentIndex(index)
                 self.changed.emit(index)
+            self.update()
             event.accept()
             return
         super().mousePressEvent(event)
@@ -578,7 +630,7 @@ class Segmented(QWidget):
         super().keyPressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
-        index = self._index_at(event.position().x())
+        index = self._index_at(event.position().x(), event.position().y())
         if index != self._hover:
             self._hover = index
             self.update()
@@ -590,47 +642,162 @@ class Segmented(QWidget):
             self.update()
         super().leaveEvent(event)
 
+    def clear_hover(self) -> None:
+        """hover_guard 在失焦/隐藏/弹窗打开时调用，避免中亮残留。"""
+        if self._hover != -1:
+            self._hover = -1
+            self.update()
+
+    def _paint_wrapped(self, token, painter: QPainter, radius: int) -> None:
+        """多行分段：每行一条独立轨道，选项按自身宽度排布。"""
+        seg_h = self._h
+        gap = self._row_gap
+        pill_color = token.surface if not token.is_dark else token.surface_hover
+        pill_pen = QColor(token.border_strong if not token.is_dark else token.border)
+        for row_index, row in enumerate(self._rows):
+            y = row_index * (seg_h + gap)
+            bounds = self._row_bounds[row_index]
+            row_w = min(float(self.width()), bounds[-1] + token.sp(6))
+            track = QRectF(0, y, row_w, seg_h)
+            painter.setPen(QPen(QColor(token.border), 1))
+            painter.setBrush(QColor(token.surface_alt))
+            painter.drawRoundedRect(track.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius)
+            for local, index in enumerate(row):
+                rect = QRectF(bounds[local], y, self._seg_widths[index], seg_h)
+                if self._hover == index and self._hover != self._current:
+                    hr = QRectF(
+                        rect.x() + token.sp(3),
+                        y + token.sp(3),
+                        rect.width() - token.sp(6),
+                        seg_h - token.sp(6),
+                    )
+                    painter.setPen(Qt.NoPen)
+                    painter.setBrush(
+                        QColor(
+                            token.spot_soft
+                            if token.flat
+                            else tk.mix(token.surface_alt, token.text, 0.045)
+                        )
+                    )
+                    painter.drawRoundedRect(hr, radius - 2, radius - 2)
+                if self._current == index:
+                    pill = QRectF(
+                        rect.x() + token.sp(3),
+                        y + token.sp(3),
+                        rect.width() - token.sp(6),
+                        seg_h - token.sp(6),
+                    )
+                    if token.flat:
+                        painter.setPen(QPen(QColor(token.accent), 1))
+                        painter.setBrush(QColor(token.accent))
+                    else:
+                        painter.setPen(Qt.NoPen)
+                        painter.setBrush(QColor(0, 0, 0, 16 if not token.is_dark else 40))
+                        painter.drawRoundedRect(
+                            pill.adjusted(0, 1.2, 0, 1.2), radius - 2, radius - 2
+                        )
+                        painter.setPen(QPen(pill_pen, 1))
+                        painter.setBrush(QColor(pill_color))
+                    painter.drawRoundedRect(pill, radius - 2, radius - 2)
+                selected = index == self._current
+                painter.setFont(token.font(12, 600 if selected else 500))
+                if selected:
+                    color = token.on_accent if token.flat else token.text
+                else:
+                    color = token.text_dim
+                painter.setPen(QColor(color))
+                painter.drawText(rect, Qt.AlignCenter, self._options[index])
+        if self.hasFocus():
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(QColor(token.accent), 1.6))
+            painter.drawRoundedRect(
+                QRectF(0.8, 0.8, self.width() - 1.6, self.height() - 1.6),
+                radius,
+                radius,
+            )
+
     def paintEvent(self, event) -> None:  # noqa: N802
         token = t()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
 
-        track = QRectF(0, 0, self.width(), self.height())
         radius = token.radius("sm")
+        if self._wrap_columns > 0 and self._rows:
+            self._paint_wrapped(token, painter, radius)
+            return
+
+        track = QRectF(0, 0, self.width(), self.height())
         # Aui segmented：浅灰中性轨道 + 白色圆角滑块（带发丝边和极淡投影）
         painter.setPen(QPen(QColor(token.border), 1))
         painter.setBrush(QColor(token.surface_alt))
         painter.drawRoundedRect(track.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius)
 
-        # 悬停段：极淡的中性水洗，只做提示不喧宾夺主
-        if 0 <= self._hover < len(self._options) and self._hover != self._current:
-            hr = QRectF(self._hover * self._seg_w + token.sp(3), token.sp(3),
-                        self._seg_w - token.sp(6), self.height() - token.sp(6))
+        # 悬停段：极淡的中性水洗，只在滑块动画结束后显示；动画途中避免中亮压住选中块
+        animating = (
+            self._anim.state() == QVariantAnimation.State.Running
+            or abs(self._pos - float(self._current)) > 0.01
+        )
+        if not animating and 0 <= self._hover < len(self._options) and self._hover != self._current:
+            hr = QRectF(
+                self._seg_bounds[self._hover] + token.sp(3),
+                token.sp(3),
+                self._seg_widths[self._hover] - token.sp(6),
+                self.height() - token.sp(6),
+            )
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(tk.mix(token.surface_alt, token.text, 0.045)))
+            painter.setBrush(
+                QColor(
+                    token.spot_soft if token.flat else tk.mix(token.surface_alt, token.text, 0.045)
+                )
+            )
             painter.drawRoundedRect(hr, radius - 2, radius - 2)
 
-        pill_w = self._seg_w - token.sp(6)
-        pill_x = token.sp(3) + self._pos * self._seg_w
+        count = max(1, len(self._options))
+        pos = max(0.0, min(float(count - 1), float(self._pos)))
+        left_idx = min(count - 1, int(pos))
+        right_idx = min(count - 1, left_idx + 1)
+        frac = pos - left_idx
+        left_x = self._seg_bounds[left_idx]
+        right_x = self._seg_bounds[right_idx]
+        left_w = self._seg_widths[left_idx]
+        right_w = self._seg_widths[right_idx]
+        pill_w = max(0.0, left_w + (right_w - left_w) * frac - token.sp(6))
+        pill_x = token.sp(3) + left_x + (right_x - left_x) * frac
         pill = QRectF(pill_x, token.sp(3), pill_w, self.height() - token.sp(6))
         pill_radius = radius - 2
+        if token.flat:
+            # 简约风：选中段用主色实心块，替代白块 + 灰边，高亮更直接
+            painter.setPen(QPen(QColor(token.accent), 1))
+            painter.setBrush(QColor(token.accent))
+            painter.drawRoundedRect(pill, pill_radius, pill_radius)
+        else:
+            # 极淡的下缘投影，让白块像浮在轨道上
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(0, 0, 0, 16 if not token.is_dark else 40))
+            painter.drawRoundedRect(pill.adjusted(0, 1.2, 0, 1.2), pill_radius, pill_radius)
 
-        # 极淡的下缘投影，让白块像浮在轨道上
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(0, 0, 0, 16 if not token.is_dark else 40))
-        painter.drawRoundedRect(pill.adjusted(0, 1.2, 0, 1.2), pill_radius, pill_radius)
-
-        pill_color = token.surface if not token.is_dark else token.surface_hover
-        painter.setPen(QPen(QColor(token.border_strong if not token.is_dark else token.border), 1))
-        painter.setBrush(QColor(pill_color))
-        painter.drawRoundedRect(pill, pill_radius, pill_radius)
+            pill_color = token.surface if not token.is_dark else token.surface_hover
+            painter.setPen(
+                QPen(QColor(token.border_strong if not token.is_dark else token.border), 1)
+            )
+            painter.setBrush(QColor(pill_color))
+            painter.drawRoundedRect(pill, pill_radius, pill_radius)
 
         for index, option in enumerate(self._options):
             selected = index == self._current
             painter.setFont(token.font(12, 600 if selected else 500))
-            painter.setPen(QColor(token.text if selected else token.text_dim))
+            if selected:
+                color = token.on_accent if token.flat else token.text
+            else:
+                color = token.text_dim
+            painter.setPen(QColor(color))
             painter.drawText(
-                QRectF(index * self._seg_w, 0, self._seg_w, self.height()),
+                QRectF(
+                    self._seg_bounds[index],
+                    0,
+                    self._seg_widths[index],
+                    self.height(),
+                ),
                 Qt.AlignCenter,
                 option,
             )
@@ -639,6 +806,7 @@ class Segmented(QWidget):
             painter.setBrush(Qt.NoBrush)
             painter.setPen(QPen(QColor(token.accent), 1.6))
             painter.drawRoundedRect(track.adjusted(1, 1, -1, -1), radius, radius)
+
 
 class _ComboPaint:
     """给 QComboBox 系补充自绘箭头（QSS 无法内联矢量图，因此用绘制覆盖）。
@@ -676,11 +844,17 @@ class _ComboPaint:
             y = (host.height() - size) / 2
         painter.drawPixmap(int(x), int(y), pixmap)
 
+
 class Combo(_ComboPaint, QComboBox):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setCursor(Qt.PointingHandCursor)
         self.view().setMinimumWidth(160)
+
+    def wheelEvent(self, event) -> None:  # noqa: N802 - Qt 命名
+        # 滚轮经过下拉框时滚动页面而不是切换选项；打开下拉列表后列表内滚动不受影响。
+        event.ignore()
+
 
 class FontCombo(_ComboPaint, QFontComboBox):
     """已弃用：QFontComboBox 逐项用自身字体渲染，字族多时弹窗极慢。
@@ -694,6 +868,7 @@ class FontCombo(_ComboPaint, QFontComboBox):
         self.setMinimumWidth(t().sp(190))
         self.view().setMinimumWidth(t().sp(240))
 
+
 def search_box(placeholder: str = "搜索") -> QLineEdit:
     token = t()
     edit = QLineEdit()
@@ -703,18 +878,22 @@ def search_box(placeholder: str = "搜索") -> QLineEdit:
     edit.setMinimumWidth(token.sp(150))
     return edit
 
+
 class SwatchRow(QWidget):
     changed = Signal(str)
 
-    def __init__(self, presets: Sequence[dict], current: str,
-                 parent: Optional[QWidget] = None) -> None:
+    def __init__(
+        self, presets: Sequence[dict], current: str, parent: Optional[QWidget] = None
+    ) -> None:
         super().__init__(parent)
         token = t()
         self._presets = list(presets)
         self._current = str(current).upper()
         self._d = token.sp(24)
         self._gap = token.sp(10)
-        self.setFixedSize(len(self._presets) * (self._d + self._gap) - self._gap, self._d + token.sp(8))
+        self.setFixedSize(
+            len(self._presets) * (self._d + self._gap) - self._gap, self._d + token.sp(8)
+        )
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
         self._update_a11y()
@@ -749,7 +928,15 @@ class SwatchRow(QWidget):
 
     def keyPressEvent(self, event) -> None:  # noqa: N802
         key = event.key()
-        if key in (Qt.Key_Left, Qt.Key_Right, Qt.Key_Home, Qt.Key_End, Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
+        if key in (
+            Qt.Key_Left,
+            Qt.Key_Right,
+            Qt.Key_Home,
+            Qt.Key_End,
+            Qt.Key_Space,
+            Qt.Key_Return,
+            Qt.Key_Enter,
+        ):
             index = self._current_index()
             if key == Qt.Key_Home:
                 target = 0
@@ -758,7 +945,7 @@ class SwatchRow(QWidget):
             elif key in (Qt.Key_Left, Qt.Key_Right):
                 target = index + (-1 if key == Qt.Key_Left else 1)
             else:
-                target = index      # 空格 / 回车：确认当前色块（已选中时不重复发信号）
+                target = index  # 空格 / 回车：确认当前色块（已选中时不重复发信号）
             self._select_index(target)
             event.accept()
             return

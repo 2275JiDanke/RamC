@@ -37,6 +37,7 @@ from .controls import (
     search_box,
 )
 from .daylight import DayNightToggle
+from .flow import FlowLayout, make_flow_host
 from .gauge import MemoryGauge, StatBlock
 from .glass import (
     ConsoleBackdrop,
@@ -49,6 +50,7 @@ from .glass import (
 from .llm_card import LlmCard
 from .nav import GooeyNavDock, NavButton
 from .outcome import OutcomeCard, ReboundCurve
+from .palette_picker import PaletteGallery
 from .resize_handle import SidebarResizeHandle
 from .rewind import RewindUndoBar
 from .scroll import GlassScrollBar, install_glass_scrollbar
@@ -69,6 +71,7 @@ __all__ = [
     "DawnTiltSlider",
     "DayNightToggle",
     "EmptyState",
+    "FlowLayout",
     "FontCombo",
     "GlassCard",
     "GlassScrollBar",
@@ -82,6 +85,7 @@ __all__ = [
     "NavButton",
     "OutcomeCard",
     "PageHeader",
+    "PaletteGallery",
     "TickerLabel",
     "ReboundCurve",
     "RewindUndoBar",
@@ -100,6 +104,7 @@ __all__ = [
     "icon_label",
     "install_glass_scrollbar",
     "layout_of",
+    "make_flow_host",
     "search_box",
     "t",
 ]

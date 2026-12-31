@@ -77,7 +77,12 @@ def parse_import_url(url: str) -> Tuple[Optional[Path], str]:
     raw_path = values[0].strip()
     if '"' in raw_path or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw_path):
         return None, "path 包含双引号或非法控制字符"
-    if raw_path.startswith("\\\\") or raw_path.startswith("//") or raw_path.startswith("/\\") or raw_path.startswith("\\/"):
+    if (
+        raw_path.startswith("\\\\")
+        or raw_path.startswith("//")
+        or raw_path.startswith("/\\")
+        or raw_path.startswith("\\/")
+    ):
         return None, "不支持网络共享路径，请先把规则包保存到本地磁盘"
     expanded = os.path.expanduser(raw_path)
     if os.name == "nt" and not _is_drive_absolute(expanded):

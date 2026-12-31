@@ -46,6 +46,7 @@ NON_TEXT_CHECKS: Tuple[Tuple[str, str, float], ...] = (
 
 def _contrast(first: str, second: str) -> float:
     """WCAG 相对亮度对比度；独立实现避免核心层依赖 Qt。"""
+
     def channel(value: int) -> float:
         raw = value / 255.0
         return raw / 12.92 if raw <= 0.04045 else ((raw + 0.055) / 1.055) ** 2.4
@@ -66,7 +67,9 @@ def _contrast(first: str, second: str) -> float:
     return (high + 0.05) / (low + 0.05)
 
 
-def _run_checks(tokens: Any, definitions: Sequence[Tuple[str, str, float]], kind: str) -> List[Dict[str, Any]]:
+def _run_checks(
+    tokens: Any, definitions: Sequence[Tuple[str, str, float]], kind: str
+) -> List[Dict[str, Any]]:
     results: List[Dict[str, Any]] = []
     for foreground, background, required in definitions:
         fg = str(getattr(tokens, foreground, "") or "")
@@ -89,7 +92,9 @@ def _run_checks(tokens: Any, definitions: Sequence[Tuple[str, str, float]], kind
 
 def audit_tokens(tokens: Any) -> Dict[str, Any]:
     """审计单个主题令牌，返回含逐项比值与 failures 的字典。"""
-    checks = _run_checks(tokens, TEXT_CHECKS, "text") + _run_checks(tokens, NON_TEXT_CHECKS, "non_text")
+    checks = _run_checks(tokens, TEXT_CHECKS, "text") + _run_checks(
+        tokens, NON_TEXT_CHECKS, "non_text"
+    )
     failures = [item for item in checks if not item["passed"]]
     return {
         "mode": str(getattr(tokens, "mode", "unknown")),

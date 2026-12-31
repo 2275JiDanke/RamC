@@ -89,9 +89,7 @@ class _KindGlyph(QWidget):
         painter.drawPath(path)
         size = token.sp(15)
         pix = vector.icon_pixmap(self._icon, color, size)
-        painter.drawPixmap(
-            int((self.width() - size) / 2), int((self.height() - size) / 2), pix
-        )
+        painter.drawPixmap(int((self.width() - size) / 2), int((self.height() - size) / 2), pix)
 
 
 class NotificationCard(GlassCard):
@@ -136,7 +134,9 @@ class NotificationCard(GlassCard):
             new_badge.setTextFormat(Qt.PlainText)
             new_badge.setObjectName("NotifNew")
             new_badge.setAlignment(Qt.AlignCenter)
-            badge_h = max(int(token.sp(18)), QFontMetrics(token.font(11, 600)).height() + int(token.sp(6)))
+            badge_h = max(
+                int(token.sp(18)), QFontMetrics(token.font(11, 600)).height() + int(token.sp(6))
+            )
             new_badge.setFixedHeight(badge_h)
             new_badge.setMinimumWidth(badge_h)
             new_badge.setToolTip(i18n.tr("打开通知中心后自动标为已读"))
@@ -218,9 +218,7 @@ class NotificationCard(GlassCard):
 class NotificationCenterDialog(QDialog):
     """通知中心：回看 + 已读 / 清空 + 单条回溯删除。"""
 
-    def __init__(
-        self, store: NotificationStore, parent: Optional[QWidget] = None
-    ) -> None:
+    def __init__(self, store: NotificationStore, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.store = store
         self.new_count = 0
@@ -381,8 +379,18 @@ class NotificationCenterDialog(QDialog):
             self._build_list(mark_read=False)
             return
         self._refresh_summary()
-        # 布局重排完成后再恢复滚动位置；列表变短时 clamp 到底部而不是跳到另一头
-        QTimer.singleShot(0, self, lambda: bar.setValue(min(old_value, bar.maximum())))
+        # 布局重排完成后再恢复滚动位置；列表变短时 clamp 到底部而不是跳到另一头。
+        # 用方法回调取当前滚动条（而不是捕获旧 QScrollBar）：期间列表被清空重建或
+        # 对话框销毁时不会访问已释放的 C++ 对象。
+        QTimer.singleShot(0, self, lambda value=old_value: self._restore_scroll_after_delete(value))
+
+    def _restore_scroll_after_delete(self, old_value: int) -> None:
+        try:
+            bar = self.scroll_area.verticalScrollBar()
+            if bar is not None:
+                bar.setValue(min(old_value, bar.maximum()))
+        except RuntimeError:
+            return
 
     def _on_item_restored(self, _notification_id: str) -> None:
         # 恢复后不重建列表，卡片自身已还原；只刷新汇总摘要

@@ -166,7 +166,7 @@ def test_cleanup_detects_pid_identity_change_after_trim(
     monkeypatch.setattr(memory, "process_counters", lambda proc: (0, 0, 0))
     monkeypatch.setattr(memory, "empty_process_working_set", fake_empty)
     result = memory.cleanup(
-        [424243],
+        [(424243, 100.0)],
         {
             "process_working_set": True,
             "min_process_memory_mb": 0,
@@ -184,8 +184,16 @@ def test_rule_pack_audit_hash_chain_detects_tamper_and_truncation(
     tmp_path: Path,
 ) -> None:
     audit = tmp_path / "rule_pack_audit.json"
-    assert rule_pack.record_audit_event({"action": "import", "ok": True, "applied": True}, path=audit) == ""
-    assert rule_pack.record_audit_event({"action": "import", "ok": False, "applied": False}, path=audit) == ""
+    assert (
+        rule_pack.record_audit_event({"action": "import", "ok": True, "applied": True}, path=audit)
+        == ""
+    )
+    assert (
+        rule_pack.record_audit_event(
+            {"action": "import", "ok": False, "applied": False}, path=audit
+        )
+        == ""
+    )
     log, error = rule_pack.load_audit_log(audit)
     assert error == "" and log["integrity_status"] == "verified"
     assert [item["seq"] for item in log["entries"]] == [1, 2]
@@ -251,9 +259,9 @@ def test_sensitive_outputs_use_safe_fs_atomic_no_follow() -> None:
     ):
         source = (ROOT / rel).read_text(encoding="utf-8")
         assert "write_new_atomic_no_follow" in source, rel
-        assert "write_text(" not in source.replace(
-            "public key / 签名输出", ""
-        ), f"{rel} 仍存在直接 write_text"
+        assert "write_text(" not in source.replace("public key / 签名输出", ""), (
+            f"{rel} 仍存在直接 write_text"
+        )
 
 
 def test_tray_notification_strips_control_and_multiline_text() -> None:

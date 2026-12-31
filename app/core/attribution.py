@@ -26,13 +26,13 @@ from .presence import SCENE_LABELS, SCENE_NONE
 from .trend_store import AgentPoint, EventRecord, TrendStore
 
 # ---- 事件类型 ----
-EVENT_RULE_CHANGE = "rule_change"       # 规则命中变化：开始 / 不再命中
-EVENT_PROCESS_NEW = "process_new"       # 新进程进入某个 Agent
-EVENT_LLM_LOAD = "llm_load"             # 本地模型加载
-EVENT_LLM_UNLOAD = "llm_unload"         # 本地模型卸载
-EVENT_CLEANUP = "cleanup"               # 清理（按 Agent 记录释放量）
-EVENT_SETTLE = "settle"                 # 清理后 60 秒回读
-EVENT_SCENE_SWITCH = "scene_switch"     # 场景切换（全局事件）
+EVENT_RULE_CHANGE = "rule_change"  # 规则命中变化：开始 / 不再命中
+EVENT_PROCESS_NEW = "process_new"  # 新进程进入某个 Agent
+EVENT_LLM_LOAD = "llm_load"  # 本地模型加载
+EVENT_LLM_UNLOAD = "llm_unload"  # 本地模型卸载
+EVENT_CLEANUP = "cleanup"  # 清理（按 Agent 记录释放量）
+EVENT_SETTLE = "settle"  # 清理后 60 秒回读
+EVENT_SCENE_SWITCH = "scene_switch"  # 场景切换（全局事件）
 
 EVENT_ALL_KINDS: Tuple[str, ...] = (
     EVENT_RULE_CHANGE,
@@ -166,7 +166,9 @@ def format_event(event: EventRecord) -> str:
         return f"{text} · {detail}" if detail else text
     if kind == EVENT_CLEANUP:
         scope = i18n.tr(label) if label else i18n.tr("清理")
-        return i18n.tr("清理：{scope} · 该 Agent 释放 {mb}", scope=scope, mb=f"{event.value:.0f} MB")
+        return i18n.tr(
+            "清理：{scope} · 该 Agent 释放 {mb}", scope=scope, mb=f"{event.value:.0f} MB"
+        )
     if kind == EVENT_SETTLE:
         return i18n.tr("60 秒回读：回落 {pct}%", pct=f"{event.value:.0f}")
     if kind == EVENT_SCENE_SWITCH:
@@ -273,9 +275,7 @@ def build_report(
     counts: Dict[str, int] = {}
     for event in events:
         counts[event.kind] = counts.get(event.kind, 0) + 1
-    ordered_counts = tuple(
-        (kind, counts[kind]) for kind in EVENT_ALL_KINDS if counts.get(kind)
-    )
+    ordered_counts = tuple((kind, counts[kind]) for kind in EVENT_ALL_KINDS if counts.get(kind))
 
     if not samples:
         return AttributionReport(

@@ -415,9 +415,7 @@ def summarize_soak(
         "handles_early_median": _round(early_handles, 1),
         "handles_tail_median": _round(tail_handles, 1),
         "handle_growth": _round(handle_growth, 1),
-        "threads_max": max(
-            (s.threads for s in ordered if s.threads is not None), default=None
-        ),
+        "threads_max": max((s.threads for s in ordered if s.threads is not None), default=None),
         "first_screen_ms": _round(first_screen_ms, 1),
         "crashed": process_exit_ok is False,
     }
@@ -492,9 +490,7 @@ def record_startup(
     staging = target.with_suffix(target.suffix + ".new")
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        _write_new_staging_no_follow(
-            staging, json.dumps(payload, ensure_ascii=False, indent=2)
-        )
+        _write_new_staging_no_follow(staging, json.dumps(payload, ensure_ascii=False, indent=2))
         os.replace(staging, target)
         return True
     except OSError:

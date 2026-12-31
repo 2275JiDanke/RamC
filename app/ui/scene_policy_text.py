@@ -39,9 +39,7 @@ def status_text(config: Any, active: bool = False) -> str:
     )
 
 
-def _current_text(
-    key: str, presence: Presence, on_battery: bool
-) -> str:
+def _current_text(key: str, presence: Presence, on_battery: bool) -> str:
     if key == "lock":
         return (
             i18n.tr("当前：已锁屏")

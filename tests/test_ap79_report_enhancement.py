@@ -75,10 +75,14 @@ def test_html_has_fixed_sections_csp_avatar_and_no_active_content():
     assert 'data-section="conclusion"' in html
     assert 'data-section="evidence"' in html
     assert 'data-section="advice"' in html
-    assert html.index('data-section="conclusion"') < html.index('data-section="evidence"') < html.index('data-section="advice"')
+    assert (
+        html.index('data-section="conclusion"')
+        < html.index('data-section="evidence"')
+        < html.index('data-section="advice"')
+    )
     assert "Content-Security-Policy" in html and "default-src 'none'" in html
     assert "<script" not in html.lower()
-    assert "<svg class=\"avatar\"" in html and "RC</text>" in html
+    assert '<svg class="avatar"' in html and "RC</text>" in html
     assert "◈ RamC" in html
     assert "http://" not in html and "https://" not in html
 
@@ -152,7 +156,9 @@ def test_four_language_exports_have_no_fallback(locale, conclusion, evidence, ad
         i18n.set_language(previous)
 
 
-def test_dialog_displays_three_sections_brand_and_redacts_png_export(main_window, qtbot, tmp_path, monkeypatch):
+def test_dialog_displays_three_sections_brand_and_redacts_png_export(
+    main_window, qtbot, tmp_path, monkeypatch
+):
     from PySide6.QtGui import QColor, QPixmap
 
     from app.core import report as report_mod

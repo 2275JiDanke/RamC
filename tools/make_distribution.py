@@ -23,12 +23,14 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 _SHA_LINE = re.compile(r"^([0-9a-fA-F]{64})\s+(\S+)(?:\s+(\d+))?\s*$")
+_VERSION_RE = re.compile(r"^(?:beta)?[0-9]+(?:\.[0-9]+)+$")
+_REPO_URL_RE = re.compile(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?/?$")
 DEFAULT_REPO = "https://github.com/2275JiDanke/RamC"
 DESCRIPTION = (
-    "Windows 上 AI Agent 运行时内存清理与监控工具：按 Agent 归组进程、单 Agent 告警阈值、"
-    "一键清理工作集、场景避让、启动项管理与规则包签名校验。"
+    "Windows 上受管应用运行时内存清理与性能守护工具：支持 AI Agent 与常见大内存软件、"
+    "性能守护 / 全局压制、按应用清理规则、场景避让、启动项管理与规则包签名校验。"
 )
-SHORT_DESCRIPTION = "Windows AI Agent 内存清理与监控工具"
+SHORT_DESCRIPTION = "Windows 上受管应用内存清理与性能守护工具"
 
 
 def parse_sums(path: Path) -> Dict[str, str]:
@@ -54,50 +56,56 @@ def _release_asset(version: str, release_dir: Path) -> Tuple[str, str]:
 def build_winget(
     version: str, exe_name: str, sha256: str, download_base: str, repo_url: str
 ) -> Dict[str, str]:
-    installer_yaml = "\n".join([
-        "# 由 tools/make_distribution.py 生成。",
-        "PackageIdentifier: RamC.RamC",
-        f"PackageVersion: {version}",
-        "InstallerType: portable",
-        "Commands:",
-        "  - ramc",
-        "Installers:",
-        "  - Architecture: x64",
-        f"    InstallerUrl: {download_base}/{exe_name}",
-        f"    InstallerSha256: {sha256.upper()}",
-        "ManifestType: installer",
-        "ManifestVersion: 1.6.0",
-        "",
-    ])
-    locale_yaml = "\n".join([
-        "PackageIdentifier: RamC.RamC",
-        f"PackageVersion: {version}",
-        "PackageLocale: zh-CN",
-        "Publisher: RamC",
-        f"PublisherUrl: {repo_url}",
-        "PackageName: RamC",
-        f"PackageUrl: {repo_url}",
-        "License: MIT",
-        f"LicenseUrl: {repo_url}/blob/main/LICENSE",
-        f"ShortDescription: {SHORT_DESCRIPTION}",
-        f"Description: {DESCRIPTION}",
-        "Tags:",
-        "  - memory",
-        "  - cleaner",
-        "  - ai-agent",
-        "  - system-tools",
-        "ManifestType: defaultLocale",
-        "ManifestVersion: 1.6.0",
-        "",
-    ])
-    version_yaml = "\n".join([
-        "PackageIdentifier: RamC.RamC",
-        f"PackageVersion: {version}",
-        "DefaultLocale: zh-CN",
-        "ManifestType: version",
-        "ManifestVersion: 1.6.0",
-        "",
-    ])
+    installer_yaml = "\n".join(
+        [
+            "# 由 tools/make_distribution.py 生成。",
+            "PackageIdentifier: RamC.RamC",
+            f"PackageVersion: {version}",
+            "InstallerType: portable",
+            "Commands:",
+            "  - ramc",
+            "Installers:",
+            "  - Architecture: x64",
+            f"    InstallerUrl: {download_base}/{exe_name}",
+            f"    InstallerSha256: {sha256.upper()}",
+            "ManifestType: installer",
+            "ManifestVersion: 1.6.0",
+            "",
+        ]
+    )
+    locale_yaml = "\n".join(
+        [
+            "PackageIdentifier: RamC.RamC",
+            f"PackageVersion: {version}",
+            "PackageLocale: zh-CN",
+            "Publisher: RamC",
+            f"PublisherUrl: {repo_url}",
+            "PackageName: RamC",
+            f"PackageUrl: {repo_url}",
+            "License: Apache-2.0",
+            f"LicenseUrl: {repo_url}/blob/main/LICENSE",
+            f"ShortDescription: {SHORT_DESCRIPTION}",
+            f"Description: {DESCRIPTION}",
+            "Tags:",
+            "  - memory",
+            "  - cleaner",
+            "  - ai-agent",
+            "  - system-tools",
+            "ManifestType: defaultLocale",
+            "ManifestVersion: 1.6.0",
+            "",
+        ]
+    )
+    version_yaml = "\n".join(
+        [
+            "PackageIdentifier: RamC.RamC",
+            f"PackageVersion: {version}",
+            "DefaultLocale: zh-CN",
+            "ManifestType: version",
+            "ManifestVersion: 1.6.0",
+            "",
+        ]
+    )
     return {
         "RamC.RamC.installer.yaml": installer_yaml,
         "RamC.RamC.locale.zh-CN.yaml": locale_yaml,
@@ -124,19 +132,33 @@ def build_scoop(
         "checkver": {"github": repo_url},
         "autoupdate": {
             "architecture": {
-                "64bit": {
-                    "url": f"{repo_url}/releases/download/v$version/RamC-$version.exe"
-                }
+                "64bit": {"url": f"{repo_url}/releases/download/v$version/RamC-$version.exe"}
             }
         },
     }
 
 
-def generate(
-    version: str, release_dir: Path, repo_url: str, out_dir: Path
-) -> List[Path]:
-    version = version.strip().lstrip("v")
-    repo_url = repo_url.rstrip("/")
+def validate_inputs(version: str, repo_url: str) -> Tuple[str, str]:
+    """校验版本号与仓库地址，避免非法字符（换行 / 引号）进入 YAML / JSON 清单。"""
+    raw_version = str(version or "")
+    if any(ch in raw_version for ch in "\r\n"):
+        raise ValueError("版本号不能包含换行")
+    raw_version = raw_version.strip()
+    if raw_version.startswith("v"):
+        raw_version = raw_version[1:]
+    if not _VERSION_RE.fullmatch(raw_version):
+        raise ValueError(f"版本号格式不合法（仅允许数字与点）：{version!r}")
+    raw_repo = str(repo_url or "")
+    if any(ch in raw_repo for ch in "\r\n"):
+        raise ValueError(f"仓库地址不能包含换行：{repo_url!r}")
+    raw_repo = raw_repo.strip().rstrip("/")
+    if not _REPO_URL_RE.fullmatch(raw_repo):
+        raise ValueError(f"仓库地址必须是 HTTPS GitHub 仓库地址：{repo_url!r}")
+    return raw_version, raw_repo
+
+
+def generate(version: str, release_dir: Path, repo_url: str, out_dir: Path) -> List[Path]:
+    version, repo_url = validate_inputs(version, repo_url)
     exe_name, sha256 = _release_asset(version, release_dir)
     download_base = f"{repo_url}/releases/download/v{version}"
     winget_dir = out_dir / "winget" / "manifests" / "r" / "RamC" / "RamC" / version
@@ -149,7 +171,11 @@ def generate(
     scoop_path = out_dir / "scoop" / "ramc.json"
     scoop_path.parent.mkdir(parents=True, exist_ok=True)
     scoop_path.write_text(
-        json.dumps(build_scoop(version, exe_name, sha256, download_base, repo_url), ensure_ascii=False, indent=2)
+        json.dumps(
+            build_scoop(version, exe_name, sha256, download_base, repo_url),
+            ensure_ascii=False,
+            indent=2,
+        )
         + "\n",
         encoding="utf-8",
     )
@@ -173,7 +199,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     for path in written:
         print(f"  - {path}")
     if "OWNER/REPO" in args.repo_url:
-        print("注意：当前仓库地址仍是占位 OWNER/REPO；提交 winget / Scoop 前请用 --repo-url 重新生成。")
+        print(
+            "注意：当前仓库地址仍是占位 OWNER/REPO；提交 winget / Scoop 前请用 --repo-url 重新生成。"
+        )
     return 0
 
 

@@ -4,8 +4,8 @@ RamC 支持面向组织环境的静默安装、机器级策略与 Intune / `.int
 
 ## 安装
 
-- 用户级静默安装：`RamC-beta0.0.1-Setup.exe --silent --dir <目录> --log <日志>`
-- 机器级安装（需要管理员）：`RamC-beta0.0.1-Setup.exe --silent --machine --prepare-policy-dir`
+- 用户级静默安装：`RamC-beta0.1.0-Setup.exe --silent --dir <目录> --log <日志>`
+- 机器级安装（需要管理员）：`RamC-beta0.1.0-Setup.exe --silent --machine --prepare-policy-dir`
 - 分发包可附带 `install.cmd` 与 `uninstall.cmd`，安装脚本会调用安装器，并在需要时传入 `--machine --prepare-policy-dir`、`--policy "%~dp0policy.json"` 与 `--policy-trust "%~dp0policy_trust.json"`。
 - 卸载使用安装目录下的 `uninstall.cmd`，默认保留用户配置与历史。
 

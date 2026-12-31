@@ -31,12 +31,17 @@ def _assets(tokens: Tokens) -> Dict[str, str]:
     if _asset_dir is None:
         _asset_dir = Path(tempfile.gettempdir()) / "ramc_ui"
         _asset_dir.mkdir(parents=True, exist_ok=True)
-    stamp = f"{tokens.mode}-{tokens.accent.strip('#')}-{tokens.fs(14)}-{'hc' if tokens.high_contrast else 'std'}"
+    stamp = (
+        f"{tokens.mode}-{tokens.accent.strip('#')}-{tokens.theme_style}-"
+        f"{tokens.fs(14)}-{'hc' if tokens.high_contrast else 'std'}"
+    )
     assets: Dict[str, str] = {}
 
     check_pixmap = vector.icon_pixmap("check", tokens.on_accent, tokens.fs(12), stroke=2.6)
     dash_pixmap = vector.icon_pixmap("minus", tokens.on_accent, tokens.fs(12), stroke=2.6)
-    closed_pixmap = vector.icon_pixmap("chevron-right", tokens.text_faint, tokens.fs(12), stroke=2.2)
+    closed_pixmap = vector.icon_pixmap(
+        "chevron-right", tokens.text_faint, tokens.fs(12), stroke=2.2
+    )
     open_pixmap = vector.icon_pixmap("chevron-down", tokens.text_faint, tokens.fs(12), stroke=2.2)
 
     for name, pixmap in (
@@ -81,8 +86,7 @@ QLabel#BrandVersion {
 }
 QLabel#PageTitle { font-size: __F26__px; font-weight: 600; color: __TEXT__; }
 QFrame#AccentBar {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-        stop:0 __ACCENT__, stop:1 __ACCENT_PRESS__);
+    background: __GRAD_ACCENT_V__;
     border: none; border-radius: __S2__px;
 }
 QLabel#SidebarSection {
@@ -160,19 +164,24 @@ QFrame#GlassCard { background: transparent; border: none; }
 QWidget#PageHost { background: transparent; border: none; }
 QDialog#AuiDialog { background: __BG__; }
 QWidget#GlassWell {
-    background: __SURFACE_ALT__; border: 1px solid __BORDER__;
+    background: __SURFACE__; border: 1px solid __BORDER__;
     border-radius: __R_SM__px;
 }
 QFrame#GlassToolbar {
     background: __SURFACE__; border: 1px solid __BORDER__;
     border-radius: __S20__px;
 }
+/* AP-171：外观设置底部暂存/应用操作条 */
+QFrame#AppearanceApplyBar {
+    background: __SURFACE_ALT__; border: 1px solid __BORDER__;
+    border-radius: __R_SM__px;
+}
 /* 设置页顶部分区行与运行子页条（v0.65.1）：透明底，不再叠两层满宽白卡 */
 QFrame#SettingsNavRow, QFrame#SettingsSubNavRow {
     background: transparent; border: none;
 }
 QLabel#CardIcon {
-    background: __SURFACE_ALT__; border: 1px solid __BORDER__;
+    background: __ACCENT_SOFT__; border: 1px solid __ACCENT_LINE__;
     border-radius: __R_SM__px;
 }
 QLabel#CardTitle[variant="setting"] { font-size: __F15__px; font-weight: 600; }
@@ -236,15 +245,13 @@ QPushButton#Primary:disabled {
 /* v0.64.0：所有状态都显式带圆角，并且不使用过大的 999px —— 实测 Qt 对
    超出按钮高度的超大圆角会整条忽略，宁可写 18px 的胶囊半径也不能退化成直角 */
 QPushButton#ConsolePrimary {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-        stop:0 __ACCENT__, stop:1 __ACCENT_HOVER__);
+    background: __GRAD_PRIMARY__;
     color: __ON_ACCENT__; border: 1px solid __ACCENT__;
     border-radius: __S18__px; padding: __S8__px __S18__px;
     min-height: __S20__px; font-weight: 700;
 }
 QPushButton#ConsolePrimary:hover {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-        stop:0 __ACCENT_HOVER__, stop:1 __ACCENT__);
+    background: __GRAD_PRIMARY_HOVER__;
     border-color: __ACCENT_HOVER__; border-radius: __S18__px;
 }
 QPushButton#ConsolePrimary:pressed {
@@ -362,7 +369,9 @@ QPushButton#NavItem {
     padding: 0 __S14__px; text-align: left; min-height: 0;
     color: __TEXT_DIM__; font-size: __F13__px; font-weight: 500;
 }
-QPushButton#NavItem:hover { background: __SURFACE_HOVER__; color: __TEXT__; }
+QPushButton#NavItem:hover {
+    background: transparent; color: __TEXT__;
+}
 /* v0.64.0 GooeyNavDock：选中态由父轨道自绘墨色粘滞胶囊托底，
    按钮只保留文字与图标换色，不再自己画底，避免胶囊与按钮底色打架 */
 QPushButton#NavItem:checked {
@@ -370,7 +379,7 @@ QPushButton#NavItem:checked {
     border: 1px solid transparent; font-weight: 600;
 }
 QFrame#NavRail {
-    background: __SURFACE_ALT__; border: 1px solid __BORDER__;
+    background: __SURFACE__; border: 1px solid __BORDER__;
     border-radius: __R_LG__px;
 }
 /* AP86 帮助页关键流程一步一图 */
@@ -606,8 +615,7 @@ QProgressBar {
     height: 8px; text-align: center; color: transparent;
 }
 QProgressBar::chunk {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-        stop:0 __ACCENT_PRESS__, stop:0.55 __ACCENT__, stop:1 __ACCENT_HOVER__);
+    background: __GRAD_PROGRESS__;
     border-radius: 4px;
 }
 
@@ -686,12 +694,72 @@ QLineEdit#RuleSearch {
     padding: __S6__px __S12__px __S6__px __S32__px;
 }
 QLineEdit#RuleSearch:focus { border: __FOCUS_SM__px solid __FOCUS__; }
+QLineEdit#SettingsSearch {
+    background: __SURFACE__;
+    border: 1px solid __BORDER__;
+    border-radius: 17px;
+    padding: __S6__px __S12__px;
+}
+QLineEdit#SettingsSearch:focus { border: __FOCUS_SM__px solid __FOCUS__; }
+QFrame#SettingsSearchPanel {
+    background-color: __SURFACE__;
+    border: 1px solid __BORDER_STRONG__;
+    border-radius: __R_SM__px;
+}
+QListWidget#SettingsSearchList {
+    background: transparent;
+    border: none;
+    outline: none;
+}
+QListWidget#SettingsSearchList::item {
+    border-radius: __R_SM__px;
+    padding: __S4__px;
+}
+QListWidget#SettingsSearchList::item:selected { background: __ACCENT_SOFT__; }
+QLabel#SearchResultTitle { color: __TEXT__; font-weight: 600; }
 """
 
 
 def build_stylesheet(tokens: Tokens) -> str:
     assets = _assets(tokens)
+    flat = bool(getattr(tokens, "flat", False))
+    accent_bar_bg = (
+        tokens.accent
+        if flat
+        else (
+            f"qlineargradient(x1:0, y1:0, x2:0, y2:1, "
+            f"stop:0 {tokens.accent}, stop:1 {tokens.accent_press})"
+        )
+    )
+    primary_bg = (
+        tokens.accent
+        if flat
+        else (
+            f"qlineargradient(x1:0, y1:0, x2:1, y2:1, "
+            f"stop:0 {tokens.accent}, stop:1 {tokens.accent_hover})"
+        )
+    )
+    primary_hover_bg = (
+        tokens.accent_hover
+        if flat
+        else (
+            f"qlineargradient(x1:0, y1:0, x2:1, y2:1, "
+            f"stop:0 {tokens.accent_hover}, stop:1 {tokens.accent})"
+        )
+    )
+    progress_bg = (
+        tokens.accent
+        if flat
+        else (
+            f"qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {tokens.accent_press}, "
+            f"stop:0.55 {tokens.accent}, stop:1 {tokens.accent_hover})"
+        )
+    )
     replacements: Dict[str, str] = {
+        "__GRAD_ACCENT_V__": accent_bar_bg,
+        "__GRAD_PRIMARY__": primary_bg,
+        "__GRAD_PRIMARY_HOVER__": primary_hover_bg,
+        "__GRAD_PROGRESS__": progress_bg,
         "__BG__": tokens.bg,
         "__SIDEBAR__": tokens.sidebar,
         "__SURFACE__": tokens.surface,
@@ -709,11 +777,11 @@ def build_stylesheet(tokens: Tokens) -> str:
         "__FOCUS_SM__": "3" if tokens.high_contrast else "1",
         "__ACCENT_HOVER__": tokens.accent_hover,
         "__ACCENT_PRESS__": tokens.accent_press,
-        "__ACCENT_SOFT__": tokens.accent_soft,
-        "__ACCENT_SOFT_HOVER__": tokens.accent_soft_hover,
-        "__ACCENT_LINE__": tokens.accent_line,
-        "__ACCENT_TEXT__": tokens.accent_text,
-        "__ACCENT_GLOW__": tokens.accent_glow,
+        "__ACCENT_SOFT__": tokens.spot_soft,
+        "__ACCENT_SOFT_HOVER__": tokens.spot_soft_hover,
+        "__ACCENT_LINE__": tokens.spot_line,
+        "__ACCENT_TEXT__": tokens.spot_text,
+        "__ACCENT_GLOW__": tokens.spot_glow,
         "__ON_ACCENT__": tokens.on_accent,
         "__WARNING__": tokens.warning,
         "__DANGER__": tokens.danger,

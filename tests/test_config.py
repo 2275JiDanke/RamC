@@ -22,12 +22,15 @@ def _write(path, payload: dict) -> None:
 def test_legacy_v3_migrates_to_current(tmp_path):
     """v3 的两个 Standby 开关 + compact_mode 要合成为三态与密度。"""
     cfg_path = tmp_path / "config.json"
-    _write(cfg_path, {
-        "version": 3,
-        "general": {"single_instance": True, "start_minimized": True},
-        "cleanup": {"clean_standby_list": False, "clean_low_priority_standby": True},
-        "ui": {"theme_mode": "light", "accent_preset": "cyan", "compact_mode": True},
-    })
+    _write(
+        cfg_path,
+        {
+            "version": 3,
+            "general": {"single_instance": True, "start_minimized": True},
+            "cleanup": {"clean_standby_list": False, "clean_low_priority_standby": True},
+            "ui": {"theme_mode": "light", "accent_preset": "cyan", "compact_mode": True},
+        },
+    )
 
     cfg = Config(str(cfg_path))
 
@@ -42,10 +45,13 @@ def test_legacy_v3_migrates_to_current(tmp_path):
 def test_bare_ignore_entries_migrate_and_notice_once(tmp_path):
     """旧裸进程名要按 name: 迁移，并只留一次提示；保存后不再重复检测。"""
     cfg_path = tmp_path / "config.json"
-    _write(cfg_path, {
-        "version": 5,
-        "monitor": {"unmatched_ignore": ["python.exe", r"C:\Tools\python.exe"]},
-    })
+    _write(
+        cfg_path,
+        {
+            "version": 5,
+            "monitor": {"unmatched_ignore": ["python.exe", r"C:\Tools\python.exe"]},
+        },
+    )
 
     cfg = Config(str(cfg_path))
     assert cfg.legacy_ignore_detected is True
@@ -78,12 +84,15 @@ def test_migration_is_idempotent(tmp_path):
 def test_invalid_values_are_clamped(tmp_path):
     """非法枚举与越界数字要回落到合法值，而不是写进去让程序崩。"""
     cfg_path = tmp_path / "config.json"
-    _write(cfg_path, {
-        "version": 4,
-        "ui": {"density": "超紧凑", "font_scale": 900, "theme_mode": "neon"},
-        "monitor": {"scan_interval_sec": -5, "alert_sustain_sec": 999999},
-        "cleanup": {"standby_mode": "全部"},
-    })
+    _write(
+        cfg_path,
+        {
+            "version": 4,
+            "ui": {"density": "超紧凑", "font_scale": 900, "theme_mode": "neon"},
+            "monitor": {"scan_interval_sec": -5, "alert_sustain_sec": 999999},
+            "cleanup": {"standby_mode": "全部"},
+        },
+    )
 
     cfg = Config(str(cfg_path))
 

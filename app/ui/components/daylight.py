@@ -52,7 +52,7 @@ class DayNightToggle(QAbstractButton):
         self.setMouseTracking(True)
         self.setToolTip("切换深色 / 浅色主题")
         self.setAccessibleName("切换深色 / 浅色主题")
-        self.setAccessibleDescription("在浅色墨白与深色之间切换，界面立即生效")
+        self.setAccessibleDescription("在浅色与深色之间切换，界面立即生效")
 
         self._anim = QVariantAnimation(self)
         self._anim.setDuration(280)
@@ -114,9 +114,16 @@ class DayNightToggle(QAbstractButton):
         self.update()
         super().leaveEvent(event)
 
+    def clear_hover(self) -> None:
+        if self._hover:
+            self._hover = False
+            self.update()
+
     def focusInEvent(self, event) -> None:  # noqa: N802
         self._focus_visible = event.reason() in (
-            Qt.TabFocusReason, Qt.BacktabFocusReason, Qt.ShortcutFocusReason,
+            Qt.TabFocusReason,
+            Qt.BacktabFocusReason,
+            Qt.ShortcutFocusReason,
         )
         super().focusInEvent(event)
         self.update()
@@ -138,17 +145,23 @@ class DayNightToggle(QAbstractButton):
 
         if token.is_dark:
             track_color = QColor(tk.mix(token.surface_alt, token.text, 0.10))
-            border_color = QColor(tk.mix(token.border_strong, token.text, 0.10 if self._hover else 0.0))
+            border_color = QColor(
+                tk.mix(token.border_strong, token.text, 0.10 if self._hover else 0.0)
+            )
         else:
             track_color = QColor(tk.mix(token.surface_alt, token.text, 0.15))
-            border_color = QColor(tk.mix(token.border_strong, token.text, 0.18 if self._hover else 0.0))
+            border_color = QColor(
+                tk.mix(token.border_strong, token.text, 0.18 if self._hover else 0.0)
+            )
 
         painter.setPen(QPen(border_color, 1.0))
         painter.setBrush(track_color)
         painter.drawRoundedRect(track, radius, radius)
 
         # 顶部一丝内高光，让轨道像玻璃而非实心色块
-        highlight = QRectF(track.left() + 2, track.top() + 1, track.width() - 4, track.height() * 0.45)
+        highlight = QRectF(
+            track.left() + 2, track.top() + 1, track.width() - 4, track.height() * 0.45
+        )
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(255, 255, 255, 24 if token.is_dark else 70))
         painter.drawRoundedRect(highlight, radius, radius)

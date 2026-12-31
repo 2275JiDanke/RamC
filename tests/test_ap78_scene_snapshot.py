@@ -39,7 +39,7 @@ class _FakeScanner:
             memory_mb=256.0,
             private_mb=128.0,
             cmdline=(
-                'C:\\Users\\alice\\secret\\agent.exe --api-key supersecret '
+                "C:\\Users\\alice\\secret\\agent.exe --api-key supersecret "
                 '--workdir "D:\\Projects\\private" --token=abc123 positional-secret'
             ),
             exe_path="C:\\Users\\alice\\secret\\agent.exe",
@@ -71,8 +71,7 @@ def _all_snapshot_text(saved: Path) -> str:
         return saved.read_text(encoding="utf-8")
     with zipfile.ZipFile(saved) as bundle:
         return "\n".join(
-            bundle.read(name).decode("utf-8", errors="replace")
-            for name in bundle.namelist()
+            bundle.read(name).decode("utf-8", errors="replace") for name in bundle.namelist()
         )
 
 
@@ -99,7 +98,7 @@ def test_sanitize_text_and_command_line_remove_sensitive_values() -> None:
     assert "<PATH>" in cleaned
 
     cmd = sanitize_command_line(
-        'C:\\Users\\alice\\agent.exe --api-key supersecret --flag '
+        "C:\\Users\\alice\\agent.exe --api-key supersecret --flag "
         '--workdir="C:\\Users\\alice\\dir" positional-secret'
     )
     assert "alice" not in cmd
@@ -156,9 +155,7 @@ def test_build_snapshot_zip_contains_redacted_scene(tmp_path, monkeypatch) -> No
             "note": "C:\\Users\\alice\\history.txt",
         }
     )
-    config.settle_store.put(
-        SettleResult(1_700_000_000.0, 321.5, 500.0, 220.0, 280.0, 41.5)
-    )
+    config.settle_store.put(SettleResult(1_700_000_000.0, 321.5, 500.0, 220.0, 280.0, 41.5))
 
     saved = build_snapshot(
         config,
@@ -347,4 +344,6 @@ def test_target_directory_and_bad_target(tmp_path, monkeypatch) -> None:
     except SnapshotError:
         pass
     else:  # pragma: no cover - 期望写盘失败被包装
-        raise AssertionError("expected SnapshotError when target path is a directory with .json suffix")
+        raise AssertionError(
+            "expected SnapshotError when target path is a directory with .json suffix"
+        )

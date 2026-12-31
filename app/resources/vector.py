@@ -214,7 +214,9 @@ def dot_pixmap(color: str, size: int = 8, hollow: bool = False) -> QPixmap:
     return pixmap
 
 
-def brand_pixmap(size: int = 40, bg: str = "#111823", fg: str = "#22D3EE", stroke: str = "#1B2632") -> QPixmap:
+def brand_pixmap(
+    size: int = 40, bg: str = "#111823", fg: str = "#22D3EE", stroke: str = "#1B2632"
+) -> QPixmap:
     """品牌标识：圆角方块 + 闪电，用于标题栏与关于页。"""
     dpr = _dpr()
     key = ("__brand__", f"{bg}|{fg}|{stroke}", int(size), round(dpr, 2))
@@ -246,4 +248,3 @@ def brand_pixmap(size: int = 40, bg: str = "#111823", fg: str = "#22D3EE", strok
 
 def clear_cache() -> None:
     _pixmap_cache.clear()
-

@@ -66,7 +66,9 @@ class RuleTesterDialog(QDialog):
         self.edt_parent.setToolTip("用于验证「父进程名」通道：输入启动它的进程名")
         self.edt_publisher = QLineEdit()
         self.edt_publisher.setPlaceholderText("可选，发布者，如 Microsoft Corporation")
-        self.edt_publisher.setToolTip("用于验证「发布者」通道；填了可执行路径后失焦会自动尝试读取 CompanyName")
+        self.edt_publisher.setToolTip(
+            "用于验证「发布者」通道；填了可执行路径后失焦会自动尝试读取 CompanyName"
+        )
 
         form.addRow("进程名", self.edt_name)
         form.addRow("命令行", self.edt_cmd)
@@ -88,7 +90,11 @@ class RuleTesterDialog(QDialog):
         outer.addWidget(buttons)
 
         for editor in (
-            self.edt_name, self.edt_cmd, self.edt_exe, self.edt_parent, self.edt_publisher
+            self.edt_name,
+            self.edt_cmd,
+            self.edt_exe,
+            self.edt_parent,
+            self.edt_publisher,
         ):
             editor.textChanged.connect(self._render)
         self.edt_exe.editingFinished.connect(self._fill_publisher)
@@ -108,13 +114,11 @@ class RuleTesterDialog(QDialog):
         exe = self.edt_exe.text()
         parent = self.edt_parent.text()
         publisher = self.edt_publisher.text()
-        if not any(
-            (name.strip(), cmdline.strip(), exe.strip(), parent.strip(), publisher.strip())
-        ):
+        if not any((name.strip(), cmdline.strip(), exe.strip(), parent.strip(), publisher.strip())):
             self.lbl_result.setStyleSheet(f"color: {token.text_dim};")
-            self.lbl_result.setText(i18n.tr(
-                "输入进程名、命令行、路径、父进程名或发布者后，这里会实时给出命中结果。"
-            ))
+            self.lbl_result.setText(
+                i18n.tr("输入进程名、命令行、路径、父进程名或发布者后，这里会实时给出命中结果。")
+            )
             return
 
         result = check_process(self.rules, name, cmdline, exe, parent, publisher)
@@ -124,10 +128,12 @@ class RuleTesterDialog(QDialog):
                 i18n.tr("依据：{reason}", reason=i18n.translate_text(str(result.reason))),
             ]
             if result.keep_hint:
-                lines.append(i18n.tr(
-                    "但该进程默认标记为「保留」：{hint}，不会进入一键优化。",
-                    hint=i18n.translate_text(str(result.keep_hint)),
-                ))
+                lines.append(
+                    i18n.tr(
+                        "但该进程默认标记为「保留」：{hint}，不会进入一键优化。",
+                        hint=i18n.translate_text(str(result.keep_hint)),
+                    )
+                )
                 self.lbl_result.setStyleSheet(f"color: {token.warning};")
             else:
                 lines.append(i18n.tr("清理时它会被计入可回收工作集。"))
@@ -137,14 +143,18 @@ class RuleTesterDialog(QDialog):
 
         if result.disabled_rule_name:
             self.lbl_result.setStyleSheet(f"color: {token.warning};")
-            self.lbl_result.setText(i18n.tr(
-                "不会归到任何 Agent：只命中了已禁用规则「{rule}」\n依据：{reason}\n在规则表勾选「启用」后再试一次。",
-                rule=result.disabled_rule_name,
-                reason=i18n.translate_text(str(result.disabled_reason)),
-            ))
+            self.lbl_result.setText(
+                i18n.tr(
+                    "不会归到任何 Agent：只命中了已禁用规则「{rule}」\n依据：{reason}\n在规则表勾选「启用」后再试一次。",
+                    rule=result.disabled_rule_name,
+                    reason=i18n.translate_text(str(result.disabled_reason)),
+                )
+            )
             return
 
         self.lbl_result.setStyleSheet(f"color: {token.text_dim};")
-        self.lbl_result.setText(i18n.tr(
-            "不会命中任何 Agent。\n检查进程名是否带 .exe；命令行关键字是否被更长的单词包住（如 trae 不会命中 traefik）；通配符是否整条命令行匹配；父进程名 / 发布者是否填写；或该 Agent 已被规则里的排除关键字挡掉。"
-        ))
+        self.lbl_result.setText(
+            i18n.tr(
+                "不会命中任何 Agent。\n检查进程名是否带 .exe；命令行关键字是否被更长的单词包住（如 trae 不会命中 traefik）；通配符是否整条命令行匹配；父进程名 / 发布者是否填写；或该 Agent 已被规则里的排除关键字挡掉。"
+            )
+        )

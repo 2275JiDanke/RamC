@@ -31,7 +31,7 @@ class RuleConflict:
     rule_name: str
     kind: str
     detail: str
-    position: int = 0    # 现有规则在列表里的序号（1 起），0 表示未提供
+    position: int = 0  # 现有规则在列表里的序号（1 起），0 表示未提供
 
     @property
     def text(self) -> str:
@@ -106,15 +106,20 @@ def find_conflicts(
         shared_parents = set(parents) & set(_terms(rule, "parent_names"))
         if shared_parents:
             conflicts.append(
-                RuleConflict(rule_id, rule_name, KIND_PARENT, "、".join(sorted(shared_parents)), index)
+                RuleConflict(
+                    rule_id, rule_name, KIND_PARENT, "、".join(sorted(shared_parents)), index
+                )
             )
 
         shared_publishers = set(publishers) & set(_terms(rule, "publishers"))
         if shared_publishers:
             conflicts.append(
                 RuleConflict(
-                    rule_id, rule_name, KIND_PUBLISHER,
-                    "、".join(sorted(shared_publishers)), index,
+                    rule_id,
+                    rule_name,
+                    KIND_PUBLISHER,
+                    "、".join(sorted(shared_publishers)),
+                    index,
                 )
             )
 
@@ -122,8 +127,11 @@ def find_conflicts(
         if shared_patterns:
             conflicts.append(
                 RuleConflict(
-                    rule_id, rule_name, KIND_PATTERN,
-                    "、".join(sorted(shared_patterns)[:3]), index,
+                    rule_id,
+                    rule_name,
+                    KIND_PATTERN,
+                    "、".join(sorted(shared_patterns)[:3]),
+                    index,
                 )
             )
 
@@ -138,15 +146,13 @@ def format_conflicts(conflicts: Sequence[RuleConflict], limit: int = 5) -> str:
     """把冲突列表变成对话框正文；过多时只列前几条并说明总数。"""
     if not conflicts:
         return ""
-    lines = [
-        f"新规则可能与以下 {len(conflicts)} 处重叠；列表顺序就是匹配优先级，"
-        "谁在前谁生效："
-    ]
+    lines = [f"新规则可能与以下 {len(conflicts)} 处重叠；列表顺序就是匹配优先级，谁在前谁生效："]
     for item in conflicts[:limit]:
         lines.append(f"· {item.text}")
     if len(conflicts) > limit:
         lines.append(f"……另有 {len(conflicts) - limit} 处")
     lines.append("")
-    lines.append("仍要保存吗？新规则默认排在最后；保存后可在规则表用「上移」提前，"
-                 "或用「规则试算」验证归属。")
+    lines.append(
+        "仍要保存吗？新规则默认排在最后；保存后可在规则表用「上移」提前，或用「规则试算」验证归属。"
+    )
     return "\n".join(lines)

@@ -10,5 +10,10 @@ ROWS: Tuple[Tuple[str, str, str, str], ...] = (
     ("\u3000显示 {n} 条", "\u3000顯示 {n} 條", "\u3000Showing {n} rows", "\u3000{n} 件を表示"),
     ("失败", "失敗", "Failed", "失敗"),
     ("保存失败", "儲存失敗", "Save failed", "保存に失敗しました"),
-    (" · 本轮淘汰 {n} 条", " · 本輪淘汰 {n} 條", " · {n} pruned this round", " · 今回の除外 {n} 件"),
+    (
+        " · 本轮淘汰 {n} 条",
+        " · 本輪淘汰 {n} 條",
+        " · {n} pruned this round",
+        " · 今回の除外 {n} 件",
+    ),
 )

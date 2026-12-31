@@ -207,14 +207,14 @@ def _appearance() -> None:
     page._apply_accent("#F97316")
     assert str(cfg.get("ui.accent")).upper() == "#F97316"
     page.sld_scale.setValue(130)
-    page._commit_scale()      # 松手才提交（拖动中途只动标签）
+    page._commit_scale()  # 松手才提交（拖动中途只动标签）
     assert cfg.get("ui.font_scale") == 130
     page.seg_density.setCurrentIndex(0)
     page._switch_section(0)
     page.seg_density.changed.emit(0)
     assert cfg.get("ui.density") == "compact"
     page.seg_motion.setCurrentIndex(2, animate=False)
-    page.seg_motion.changed.emit(2)       # 用户点击路径：分段控件发出 changed
+    page.seg_motion.changed.emit(2)  # 用户点击路径：分段控件发出 changed
     pump(400)
     assert cfg.get("ui.motion_level") == "off", cfg.get("ui.motion_level")
     assert cfg.get("ui.show_animations") is False, cfg.get("ui.show_animations")
@@ -230,6 +230,7 @@ def _appearance() -> None:
 
 
 step("外观即时生效（主色/字号/密度/动效）", _appearance)
+
 
 def _reset_appearance() -> None:
     cfg.set("ui.accent", "#F97316")
@@ -299,7 +300,10 @@ def _adaptive_defaults() -> None:
     assert cfg.get("monitor.alert_threshold_mb") == rec.values["monitor.alert_threshold_mb"]
     assert cfg.get("monitor.agent_limit_mb") == rec.values["monitor.agent_limit_mb"]
     assert cfg.get("cleanup.schedule_times") == rec.values["cleanup.schedule_times"]
-    assert page._bound_widgets["monitor.agent_limit_mb"].value() == rec.values["monitor.agent_limit_mb"]
+    assert (
+        page._bound_widgets["monitor.agent_limit_mb"].value()
+        == rec.values["monitor.agent_limit_mb"]
+    )
     assert "推荐默认值" in page.lbl_adaptive_status.text(), page.lbl_adaptive_status.text()
     page.btn_adaptive_restore.click()
     pump(500)
@@ -334,7 +338,8 @@ def _scene_policy() -> None:
     # 仍走真实按钮 → 信号 → 主窗口 → 配置保存 / 恢复全链路。
     runs: list[str] = []
 
-    def _stub_run(pids, scope="", respect=True):
+    def _stub_run(pids, scope="", respect=True, respect_skip=False):
+        _ = respect_skip
         runs.append(scope)
         return True
 
@@ -472,9 +477,7 @@ def _smart_skip() -> None:
         hist.combo_source.setCurrentIndex(0)
         hist.refresh()
         pump(250)
-        assert "跳过建议采纳" in hist.lbl_advice_quality.text(), (
-            hist.lbl_advice_quality.text()
-        )
+        assert "跳过建议采纳" in hist.lbl_advice_quality.text(), hist.lbl_advice_quality.text()
         hist._confirm_temporary_skip(target, 7)
         pump(220)
         assert cfg.is_cleanup_skipped(target.rule_id), "限时跳过未生效"
@@ -489,27 +492,20 @@ def _smart_skip() -> None:
         assert "限时跳过" in page.lbl_cleanup_skip.text(), page.lbl_cleanup_skip.text()
         dialog = CleanupSkipDialog(cfg, page)
         try:
-            labels = [
-                dialog.list_items.item(i).text()
-                for i in range(dialog.list_items.count())
-            ]
+            labels = [dialog.list_items.item(i).text() for i in range(dialog.list_items.count())]
             assert any("限时" in text and "自动恢复" in text for text in labels), labels
             cfg.set("cleanup.skip_until", {target.rule_id: 1.0}, autosave=False)
             dialog._reload()
             pump(120)
             assert not cfg.is_cleanup_skipped(target.rule_id), "到期项未移出名单"
-            assert "已按时间自动恢复" in dialog.lbl_status.text(), (
-                dialog.lbl_status.text()
-            )
+            assert "已按时间自动恢复" in dialog.lbl_status.text(), dialog.lbl_status.text()
         finally:
             dialog.deleteLater()
 
         # 主窗口扫描时的到期恢复：配置已到期项后调用 _expire_timed_skips
         target_list = list(dict.fromkeys([*base_list, target.rule_id]))
         cfg.set("cleanup.skip_rule_ids", target_list, autosave=False)
-        cfg.set(
-            "cleanup.skip_until", {**base_until, target.rule_id: 1.0}, autosave=False
-        )
+        cfg.set("cleanup.skip_until", {**base_until, target.rule_id: 1.0}, autosave=False)
         assert window._expire_timed_skips() is True, "主窗口未接受到期恢复"
         pump(180)
         assert not cfg.is_cleanup_skipped(target.rule_id), "主窗口到期恢复后仍在名单"
@@ -553,7 +549,7 @@ def _startup_impact() -> None:
         row = startup.tree.topLevelItem(index)
         assert row is not None
         note = row.text(4)
-        assert ("建议禁用：" in note or "建议保留：" in note), note
+        assert "建议禁用：" in note or "建议保留：" in note, note
     window._switch_page(0)
     pump(120)
 
@@ -618,7 +614,9 @@ def _help() -> None:
     page_body = window.help_page
     sections = getattr(page_body, "_sections", [])
     assert len(sections) >= 8, f"帮助页主题卡片不足：{len(sections)}"
-    assert sections[6].title == "安全与权限" and sections[6].html.strip(), "帮助页缺少安全与权限卡片"
+    assert sections[6].title == "安全与权限" and sections[6].html.strip(), (
+        "帮助页缺少安全与权限卡片"
+    )
     stack = getattr(page_body, "stack", None)
     cards_page = getattr(page_body, "cards_page", None)
     detail_page = getattr(page_body, "detail_page", None)
@@ -661,11 +659,15 @@ def _help() -> None:
     assert len(guide.flow_buttons) == 4 and len(guide.step_cards) == 4, "一步一图流程或步骤数量不对"
     for art_label in guide.step_art_labels:
         pixmap = art_label.pixmap()
-        assert pixmap is not None and not pixmap.isNull() and not pixmap.toImage().isNull(), "步骤插图未渲染"
+        assert pixmap is not None and not pixmap.isNull() and not pixmap.toImage().isNull(), (
+            "步骤插图未渲染"
+        )
     QTest.keyClick(guide.flow_buttons[0], Qt.Key.Key_Right)
     pump(160)
     assert guide.current_flow_index == 1, "帮助流程方向键切换失败"
-    assert len(guide.step_detail_labels) == 4 and all(lbl.text().strip() for lbl in guide.step_detail_labels)
+    assert len(guide.step_detail_labels) == 4 and all(
+        lbl.text().strip() for lbl in guide.step_detail_labels
+    )
     guide.select_flow(0)
     pump(80)
 
@@ -843,7 +845,7 @@ def _report_export() -> None:
         assert "路径与用户名已脱敏" in text
     assert 'data-section="conclusion"' in html_text and 'data-section="evidence"' in html_text
     assert 'data-section="advice"' in html_text and "Content-Security-Policy" in html_text
-    assert "<script" not in html_text.lower() and "class=\"avatar\"" in html_text
+    assert "<script" not in html_text.lower() and 'class="avatar"' in html_text
     assert md_text.index("## 结论") < md_text.index("## 证据") < md_text.index("## 建议")
     assert png_path.is_file() and png_path.stat().st_size > 2000
     assert png_path.read_bytes()[:4] == b"\x89PNG"
@@ -930,7 +932,11 @@ def _keyboard_walkthrough() -> None:
     QTest.keyClick(window, Qt.Key.Key_Tab, Qt.KeyboardModifier.ControlModifier)
     pump(260)
     assert window.stack.currentIndex() == 4, "Ctrl+Tab 未按视觉顺序切到启动项页"
-    QTest.keyClick(window, Qt.Key.Key_Tab, Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+    QTest.keyClick(
+        window,
+        Qt.Key.Key_Tab,
+        Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+    )
     pump(260)
     assert window.stack.currentIndex() == 1, "Ctrl+Shift+Tab 未切回记录页"
 
@@ -1011,6 +1017,7 @@ def _idle_metrics() -> None:
 
 step("状态条读数刷新", _idle_metrics)
 
+
 def _policy_trust_chain() -> None:
     from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -1042,7 +1049,9 @@ def _policy_trust_chain() -> None:
     window._check_policy_change()
     change = cfg.policy_pending_change
     assert change is not None and change.restart_required, change
-    assert "重启" in (window.status_strip._message_source or ""), window.status_strip._message_source
+    assert "重启" in (window.status_strip._message_source or ""), (
+        window.status_strip._message_source
+    )
     page._refresh_policy_state()
     assert "重启 RamC 后生效" in page.lbl_policy_state.text()
     assert "已验签" in page.lbl_policy_state.text() or "版本" in page.lbl_policy_state.text()
@@ -1084,7 +1093,9 @@ def _stability_soak_probe() -> None:
     from app.core import stability
 
     startup_file = tmpdir / "stability_startup.json"
-    assert stability.record_startup(850.0, 550.0, mode="selftest", version="0.67.0", path=startup_file)
+    assert stability.record_startup(
+        850.0, 550.0, mode="selftest", version="0.67.0", path=startup_file
+    )
     latest = stability.latest_startup(startup_file)
     assert latest is not None and latest["total_ms"] == 850.0 and latest["mode"] == "selftest"
 
@@ -1170,7 +1181,9 @@ def _update_release_probe() -> None:
     original_confirm = getattr(page, "_confirm_update_action", None) if page else None
     original_info = getattr(page, "_show_update_info", None) if page else None
     original_warning = getattr(page, "_show_update_warning", None) if page else None
-    original_updates_override = getattr(page, "_update_updates_dir_override", None) if page else None
+    original_updates_override = (
+        getattr(page, "_update_updates_dir_override", None) if page else None
+    )
     try:
         feed = feed_root / "feed"
         feed.mkdir()

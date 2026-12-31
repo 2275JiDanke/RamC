@@ -121,7 +121,9 @@ def load_baseline(path: Path) -> Dict[str, float]:
     return out
 
 
-def save_baseline(path: Path, metrics: Mapping[str, float], *, version: str = "v0.68.0-dev") -> None:
+def save_baseline(
+    path: Path, metrics: Mapping[str, float], *, version: str = "v0.68.0-dev"
+) -> None:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     payload = {
@@ -129,6 +131,4 @@ def save_baseline(path: Path, metrics: Mapping[str, float], *, version: str = "v
         "version": version,
         "metrics_ms": {k: round(float(v), 4) for k, v in sorted(metrics.items())},
     }
-    target.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

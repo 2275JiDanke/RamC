@@ -26,6 +26,9 @@ def test_cleanup_cancel_interrupts_cost_sampling(monkeypatch) -> None:
         def name(self):
             return "fake-agent.exe"
 
+        def create_time(self):
+            return 100.0
+
     monkeypatch.setattr(memory.psutil, "Process", lambda pid: _FakeProc())
     monkeypatch.setattr(memory, "_rss_bytes", lambda proc: 200 * memory.MB)
     monkeypatch.setattr(memory, "process_counters", lambda proc: (0, 0, 0))
@@ -41,7 +44,7 @@ def test_cleanup_cancel_interrupts_cost_sampling(monkeypatch) -> None:
     threading.Thread(target=trigger, daemon=True).start()
     started = time.monotonic()
     result = memory.cleanup(
-        [424242],
+        [(424242, 100.0)],
         {
             "process_working_set": True,
             "min_process_memory_mb": 0,

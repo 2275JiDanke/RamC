@@ -40,9 +40,7 @@ def _offenders(source: str) -> list[str]:
     tree = ast.parse(source)
     bad: list[str] = []
     functions = [
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     ]
     for fn in functions:
         fetched: Set[str] = set()
@@ -71,22 +69,25 @@ def _offenders(source: str) -> list[str]:
 def test_no_reused_item_widget_in_ui() -> None:
     problems = []
     for path in sorted(UI_DIR.rglob("*.py")):
-        problems.extend(f"{path.name}: {item}" for item in _offenders(path.read_text(encoding="utf-8")))
+        problems.extend(
+            f"{path.name}: {item}" for item in _offenders(path.read_text(encoding="utf-8"))
+        )
     assert not problems, "疑似复用被 removeItemWidget 安排删除的控件：\n" + "\n".join(problems)
 
 
-def test_item_widget_call_sites_are_locked_to_dashboard() -> None:
-    """仅控制台与启动项列表按行放按钮；其它页面新增 setItemWidget 前先补生命周期回归测试。"""
+def test_item_widget_call_sites_are_locked_to_startup_page() -> None:
+    """按行放真实控件的只剩启动项列表；控制台已改为 delegate 自绘，不再创建 editor。"""
     sites: list[str] = []
     for path in sorted(UI_DIR.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if _call_name(node) == "setItemWidget":
                 sites.append(f"{path.name}:{node.lineno}")
-    allowed = ("dashboard.py:", "startup_page.py:")
-    assert sites and all(site.startswith(allowed) for site in sites), (
-        f"app/ui 里出现了控制台/启动项以外的 setItemWidget 调用点：{sites}；"
-        "请先确认不会复用旧控件，并在 tests/test_ui_smoke.py 补真实事件循环用例"
+    # settings_search.py 每次搜索都新建结果控件，不复用 itemWidget 旧控件
+    allowed = ("startup_page.py:", "settings_search.py:")
+    assert all(site.startswith(allowed) for site in sites), (
+        f"app/ui 出现了未确认的 setItemWidget 调用点：{sites}；"
+        "请先确认不会复用旧控件，并补真实事件循环用例"
     )
-    # 控制台 2 处（勾选 / 操作）+ 启动项 2 处（状态胶囊 / 操作按钮），均为每次渲染新建
-    assert len(sites) == 4, f"按行放按钮的 setItemWidget 调用点数变了（期望 4 处）：{sites}"
+    # 启动项 2 处（状态胶囊 / 操作按钮）+ 设置搜索结果 1 处，均为每次渲染新建
+    assert len(sites) == 3, f"setItemWidget 调用点数变了（期望 3 处）：{sites}"

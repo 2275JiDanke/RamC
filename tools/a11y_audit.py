@@ -88,7 +88,9 @@ def main(argv: List[str] | None = None) -> int:
         summary = report["summary"]
         state = "OK" if report["passed"] else "FAIL"
         print(f"RamC a11y audit: {state}")
-        print(f"palettes: {summary['palettes']} | checks: {summary['checks']} | failures: {summary['failures']}")
+        print(
+            f"palettes: {summary['palettes']} | checks: {summary['checks']} | failures: {summary['failures']}"
+        )
         for failure in report["failures"][:20]:
             print(
                 f"  - [{failure['mode']}{'/hc' if failure['high_contrast'] else ''}] "

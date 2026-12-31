@@ -1,4 +1,3 @@
-
 """
 settings_backup.py - 设置页「配置备份」与「诊断包」卡
 
@@ -30,7 +29,7 @@ from ..core.backup import BackupError, create_backup, load_backup, restore_backu
 from ..core.config import Config
 from ..core.constants import APP_VERSION, CONFIG_VERSION
 from . import tokens as tk
-from .components import Card, SettingRow
+from .components import Card, SettingRow, make_flow_host
 from .error_guidance import with_next_step
 from .safe_text import escape_qt_text
 
@@ -74,21 +73,19 @@ class SettingsBackupMixin(_PageBase):
         layout.addWidget(self.btn_backup)
         layout.addWidget(self.btn_restore)
         layout.addStretch(1)
-        card.body.addWidget(SettingRow(
-            "备份与恢复",
-            "只含设置与 Agent 规则，不含清理历史；恢复前会把当前文件留成 .bak",
-            row,
-        ))
+        card.body.addWidget(
+            SettingRow(
+                "备份与恢复",
+                "只含设置与受管应用规则，不含清理历史；恢复前会把当前文件留成 .bak",
+                row,
+            )
+        )
 
     def _build_diagnostics(self) -> None:
         card = self._card(
             "诊断包",
             "出问题时把环境、脱敏配置、扫描结果与日志尾部打成一个 zip",
         )
-        row = QWidget()
-        layout = QHBoxLayout(row)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(tk.current().sp(10))
         self.btn_diag = QPushButton("导出诊断包…")
         self.btn_diag.setObjectName("Soft")
         self.btn_diag.setCursor(Qt.PointingHandCursor)
@@ -97,7 +94,6 @@ class SettingsBackupMixin(_PageBase):
             "history.csv 与日志尾部；不含任何密钥"
         )
         self.btn_diag.clicked.connect(self._export_diagnostic)
-        layout.addWidget(self.btn_diag)
         self.btn_snapshot = QPushButton("导出问题现场快照…")
         self.btn_snapshot.setObjectName("Soft")
         self.btn_snapshot.setCursor(Qt.PointingHandCursor)
@@ -106,13 +102,18 @@ class SettingsBackupMixin(_PageBase):
             "关键日志尾部与备注；可保存为 ZIP 或 JSON，路径、用户名与命令行参数值均已脱敏"
         )
         self.btn_snapshot.clicked.connect(self._export_snapshot)
-        layout.addWidget(self.btn_snapshot)
-        layout.addStretch(1)
-        card.body.addWidget(SettingRow(
-            "一键收集",
-            "路径里的家目录与用户名会替换成 <HOME> / <USER>，可直接发给维护者",
-            row,
-        ))
+        row = make_flow_host(
+            [self.btn_diag, self.btn_snapshot],
+            h_spacing=tk.current().sp(10),
+            v_spacing=tk.current().sp(8),
+        )
+        card.body.addWidget(
+            SettingRow(
+                "一键收集",
+                "路径里的家目录与用户名会替换成 <HOME> / <USER>，可直接发给维护者",
+                row,
+            )
+        )
 
     def _export_snapshot(self) -> None:
         from ..core.scene_snapshot import (
@@ -147,28 +148,50 @@ class SettingsBackupMixin(_PageBase):
             saved = build_snapshot(self.config, target, scan=True, note=note)
             members = snapshot_members(saved)
         except SnapshotError as exc:
-            QMessageBox.warning(self, i18n.tr("导出失败"), escape_qt_text(with_next_step(str(exc), "export_failed")))
+            QMessageBox.warning(
+                self, i18n.tr("导出失败"), escape_qt_text(with_next_step(str(exc), "export_failed"))
+            )
             return
         except Exception as exc:  # noqa: BLE001 - 兜底：任何意外都要给用户可读提示
-            QMessageBox.warning(self, i18n.tr("导出失败"), escape_qt_text(with_next_step(i18n.tr("未预期的错误：{exc}", exc=exc), "export_failed")))
+            QMessageBox.warning(
+                self,
+                i18n.tr("导出失败"),
+                escape_qt_text(
+                    with_next_step(i18n.tr("未预期的错误：{exc}", exc=exc), "export_failed")
+                ),
+            )
             return
         finally:
             self.btn_snapshot.setEnabled(True)
         QMessageBox.information(
             self,
             i18n.tr("问题现场快照已生成"),
-            escape_qt_text(i18n.tr(
-                "已写入：\n{path}\n包含 {n} 个文件：\n{members}\n\n"
-                "路径、用户名、凭据与命令行参数值均已脱敏。",
-                path=str(saved),
-                n=len(members),
-                members="、".join(members),
-            )),
+            escape_qt_text(
+                i18n.tr(
+                    "已写入：\n{path}\n包含 {n} 个文件：\n{members}\n\n"
+                    "路径、用户名、凭据与命令行参数值均已脱敏。",
+                    path=str(saved),
+                    n=len(members),
+                    members=i18n.join_list(members),
+                )
+            ),
         )
 
     def _export_diagnostic(self) -> None:
-        from ..core.diagnostic import DiagnosticError, build_pack, pack_members
+        from ..core.diagnostic import (
+            DiagnosticError,
+            build_pack,
+            pack_members,
+            preview_items,
+        )
+        from .settings_dialogs import DiagnosticPreviewDialog
 
+        dialog = DiagnosticPreviewDialog(preview_items(self.config), self)
+        if dialog.exec() != DiagnosticPreviewDialog.Accepted:
+            return
+        selected = dialog.selected_names()
+        if not selected:
+            return
         default = str(Path.home() / "Documents" / time.strftime("RamC-diag-%Y%m%d-%H%M.zip"))
         path, _filter = QFileDialog.getSaveFileName(
             self, i18n.tr("导出诊断包"), default, i18n.tr("Zip 诊断包 (*.zip)")
@@ -177,18 +200,23 @@ class SettingsBackupMixin(_PageBase):
             return
         self.btn_diag.setEnabled(False)
         try:
-            saved = build_pack(self.config, Path(path))
+            saved = build_pack(self.config, Path(path), include=selected)
             members = pack_members(saved)
         except DiagnosticError as exc:
-            QMessageBox.warning(self, i18n.tr("导出失败"), escape_qt_text(with_next_step(str(exc), "export_failed")))
+            QMessageBox.warning(
+                self, i18n.tr("导出失败"), escape_qt_text(with_next_step(str(exc), "export_failed"))
+            )
             return
         finally:
             self.btn_diag.setEnabled(True)
         QMessageBox.information(
             self,
             i18n.tr("诊断包已生成"),
-            escape_qt_text(i18n.tr("已写入：\n{path}\n包含 {n} 个文件：", path=saved, n=len(members))
-            + "\n" + "、".join(members)),
+            escape_qt_text(
+                i18n.tr("已写入：\n{path}\n包含 {n} 个文件：", path=saved, n=len(members))
+                + "\n"
+                + i18n.join_list(members)
+            ),
         )
 
     def _export_backup(self) -> None:
@@ -207,20 +235,35 @@ class SettingsBackupMixin(_PageBase):
                 CONFIG_VERSION,
             )
         except BackupError as exc:
-            QMessageBox.warning(self, i18n.tr("备份失败"), escape_qt_text(with_next_step(str(exc), "backup_failed")))
+            QMessageBox.warning(
+                self, i18n.tr("备份失败"), escape_qt_text(with_next_step(str(exc), "backup_failed"))
+            )
             return
         except Exception as exc:  # noqa: BLE001 - 兜底：任何意外都要给用户可读提示
-            QMessageBox.warning(self, i18n.tr("备份失败"), escape_qt_text(with_next_step(i18n.tr("未预期的错误：{exc}", exc=exc), "backup_failed")))
+            QMessageBox.warning(
+                self,
+                i18n.tr("备份失败"),
+                escape_qt_text(
+                    with_next_step(i18n.tr("未预期的错误：{exc}", exc=exc), "backup_failed")
+                ),
+            )
             return
         QMessageBox.information(
             self,
             i18n.tr("备份完成"),
-            escape_qt_text(i18n.tr("已备份 {rules} 条规则（含设置）到：\n{path}", rules=info.rules_count, path=path)),
+            escape_qt_text(
+                i18n.tr(
+                    "已备份 {rules} 条规则（含设置）到：\n{path}", rules=info.rules_count, path=path
+                )
+            ),
         )
 
     def _restore_backup(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
-            self, i18n.tr("选择配置备份"), str(Path.home() / "Documents"), i18n.tr("Zip 备份 (*.zip)")
+            self,
+            i18n.tr("选择配置备份"),
+            str(Path.home() / "Documents"),
+            i18n.tr("Zip 备份 (*.zip)"),
         )
         if not path:
             return
@@ -228,21 +271,33 @@ class SettingsBackupMixin(_PageBase):
             snapshot = load_backup(Path(path))
             info = snapshot.info
         except BackupError as exc:
-            QMessageBox.warning(self, i18n.tr("无法恢复"), escape_qt_text(with_next_step(str(exc), "restore_failed")))
+            QMessageBox.warning(
+                self,
+                i18n.tr("无法恢复"),
+                escape_qt_text(with_next_step(str(exc), "restore_failed")),
+            )
             return
         except Exception as exc:  # noqa: BLE001 - 兜底
-            QMessageBox.warning(self, i18n.tr("无法恢复"), escape_qt_text(with_next_step(i18n.tr("未预期的错误：{exc}", exc=exc), "restore_failed")))
+            QMessageBox.warning(
+                self,
+                i18n.tr("无法恢复"),
+                escape_qt_text(
+                    with_next_step(i18n.tr("未预期的错误：{exc}", exc=exc), "restore_failed")
+                ),
+            )
             return
         answer = QMessageBox.question(
             self,
             i18n.tr("从备份恢复"),
-            escape_qt_text(i18n.tr(
-                "备份来自 RamC {version}（{created}），含 {rules} 条规则。\n"
-                "恢复会覆盖当前设置与规则，并把当前文件备份为 .bak，然后自动重启程序。是否继续？",
-                version=info.app_version,
-                created=info.created_text(),
-                rules=info.rules_count,
-            )),
+            escape_qt_text(
+                i18n.tr(
+                    "备份来自 RamC {version}（{created}），含 {rules} 条规则。\n"
+                    "恢复会覆盖当前设置与规则，并把当前文件备份为 .bak，然后自动重启程序。是否继续？",
+                    version=info.app_version,
+                    created=info.created_text(),
+                    rules=info.rules_count,
+                )
+            ),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -253,10 +308,20 @@ class SettingsBackupMixin(_PageBase):
                 snapshot, Path(self.config.path), Path(self.config.rules_path)
             )
         except BackupError as exc:
-            QMessageBox.warning(self, i18n.tr("恢复失败"), escape_qt_text(with_next_step(str(exc), "restore_failed")))
+            QMessageBox.warning(
+                self,
+                i18n.tr("恢复失败"),
+                escape_qt_text(with_next_step(str(exc), "restore_failed")),
+            )
             return
         except Exception as exc:  # noqa: BLE001 - 兜底
-            QMessageBox.warning(self, i18n.tr("恢复失败"), escape_qt_text(with_next_step(i18n.tr("未预期的错误：{exc}", exc=exc), "restore_failed")))
+            QMessageBox.warning(
+                self,
+                i18n.tr("恢复失败"),
+                escape_qt_text(
+                    with_next_step(i18n.tr("未预期的错误：{exc}", exc=exc), "restore_failed")
+                ),
+            )
             return
         # 恢复已落盘，旧内存配置不能再写回：立即锁定保存并停掉待触发合并写盘，
         # 再接下去弹模态提示（嵌套事件循环里可能触发 _on_cleanup_finished 等保存）。
@@ -267,9 +332,11 @@ class SettingsBackupMixin(_PageBase):
         QMessageBox.information(
             self,
             i18n.tr("恢复完成"),
-            escape_qt_text(i18n.tr(
-                "配置与规则已恢复，原文件留在：\n{path}\n程序将重新启动。",
-                path=backup_dir,
-            )),
+            escape_qt_text(
+                i18n.tr(
+                    "配置与规则已恢复，原文件留在：\n{path}\n程序将重新启动。",
+                    path=backup_dir,
+                )
+            ),
         )
         self.backupRestored.emit()

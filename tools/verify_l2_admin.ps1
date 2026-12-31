@@ -49,7 +49,9 @@ if (-not (Test-Admin)) {
             '-Python', ('"{0}"' -f $Python),
             '-SampleMs', $SampleMs
         )
-        Start-Process -FilePath 'powershell.exe' -Verb RunAs -WorkingDirectory $root -ArgumentList $argList
+        $systemRoot = [Environment]::GetFolderPath([Environment+SpecialFolder]::Windows)
+        $trustedPowerShell = Join-Path $systemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        Start-Process -FilePath $trustedPowerShell -Verb RunAs -WorkingDirectory $root -ArgumentList $argList
         exit 0
     }
     Stop-WithMessage "当前不是管理员。请用 tools\verify_l2_admin.cmd 启动，或在 UAC 里允许提权。" 2

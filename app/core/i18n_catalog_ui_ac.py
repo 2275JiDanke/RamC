@@ -74,7 +74,12 @@ ROWS: Tuple[Tuple[str, str, str, str], ...] = (
         "ファイル中の {count} 件の除外ルールはすべてこの PC に存在しないパスのためスキップしました。\n別の PC で作成された項目の可能性があります。この PC のパスを追加し直してください。",
     ),
     ("没有新增", "沒有新增", "Nothing added", "追加はありません"),
-    ("没有可导入的条目", "沒有可匯入的條目", "No importable entries", "インポートできる項目がありません"),
+    (
+        "没有可导入的条目",
+        "沒有可匯入的條目",
+        "No importable entries",
+        "インポートできる項目がありません",
+    ),
     (
         "已写入：\n{saved}\n\n上次会话标记已放在 last_crash.json。",
         "已寫入：\n{saved}\n\n上次工作階段標記已放在 last_crash.json。",
@@ -94,7 +99,12 @@ ROWS: Tuple[Tuple[str, str, str, str], ...] = (
         "Settings and rules were restored to disk, but the automatic restart failed: {message}",
         "設定とルールはディスクに復元されましたが、自動再起動に失敗しました：{message}",
     ),
-    ("确认数据目录可信", "確認資料目錄可信", "Confirm trusted data directory", "データ ディレクトリを信頼するか確認"),
+    (
+        "确认数据目录可信",
+        "確認資料目錄可信",
+        "Confirm trusted data directory",
+        "データ ディレクトリを信頼するか確認",
+    ),
     (
         "当前数据目录不在你的用户目录下：\n{custom_dir}\n\n提权后的管理员实例会从该目录读取配置和规则。\n只有在你信任这个目录（例如自己的 U 盘 / 专用目录）时才继续。",
         "目前資料目錄不在你的使用者目錄下：\n{custom_dir}\n\n提權後的管理員執行個體會從該目錄讀取設定與規則。\n只有在您信任這個目錄（例如自己的 USB 隨身碟 / 專用目錄）時才繼續。",
@@ -116,7 +126,12 @@ ROWS: Tuple[Tuple[str, str, str, str], ...] = (
         "{target} already exists.\nContinuing overwrites the current file (which may contain manual per-field overrides); a backup is saved as {target_name}.bak first.\nContinue?",
         "{target} はすでに存在します。\n続行すると現在のファイル（手動で追加したフィールド単位の上書きを含む場合があります）を上書きします。上書き前に {target_name}.bak としてバックアップします。\n続行しますか？",
     ),
-    ("没有可导出的规则", "沒有可匯出的規則", "No rules to export", "エクスポートできるルールがありません"),
+    (
+        "没有可导出的规则",
+        "沒有可匯出的規則",
+        "No rules to export",
+        "エクスポートできるルールがありません",
+    ),
     (
         "请先在表里选中一条规则，或先添加自定义规则。",
         "請先在表裡選取一條規則，或先新增自訂規則。",

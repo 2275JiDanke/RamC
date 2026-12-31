@@ -76,13 +76,13 @@ def test_exact_time_runs() -> None:
 
 
 def test_within_grace_window_runs() -> None:
-    decision = _eval(_dt(10, 30))       # 迟到 90 分钟，仍在 120 分钟内
+    decision = _eval(_dt(10, 30))  # 迟到 90 分钟，仍在 120 分钟内
     assert decision.should_run
     assert decision.trigger == "time"
 
 
 def test_past_grace_window_waits_for_tomorrow() -> None:
-    decision = _eval(_dt(12, 0))        # 迟到 180 分钟
+    decision = _eval(_dt(12, 0))  # 迟到 180 分钟
     assert not decision.should_run
     assert "宽限" in decision.reason
 
@@ -96,9 +96,7 @@ def test_already_ran_this_slot() -> None:
 def test_cooldown_only_guards_idle_trigger() -> None:
     """冷却只约束空闲触发：空闲已达标但刚清过 → 不跑。"""
     now = _dt(9, 30)
-    decision = _eval(
-        now, idle_min=10, idle_sec=15 * 60, last_ts=now.timestamp() - 600
-    )
+    decision = _eval(now, idle_min=10, idle_sec=15 * 60, last_ts=now.timestamp() - 600)
     assert not decision.should_run
     assert "不足" in decision.reason
 
@@ -133,15 +131,9 @@ def test_bad_time_text_does_not_crash() -> None:
 
 
 def test_low_activity_threshold() -> None:
-    assert is_low_activity(
-        cpu_percent=1.0, idle_sec=600, idle_cpu_max=5.0, min_idle_sec=300
-    )
-    assert not is_low_activity(
-        cpu_percent=40.0, idle_sec=600, idle_cpu_max=5.0, min_idle_sec=300
-    )
-    assert not is_low_activity(
-        cpu_percent=1.0, idle_sec=60, idle_cpu_max=5.0, min_idle_sec=300
-    )
+    assert is_low_activity(cpu_percent=1.0, idle_sec=600, idle_cpu_max=5.0, min_idle_sec=300)
+    assert not is_low_activity(cpu_percent=40.0, idle_sec=600, idle_cpu_max=5.0, min_idle_sec=300)
+    assert not is_low_activity(cpu_percent=1.0, idle_sec=60, idle_cpu_max=5.0, min_idle_sec=300)
 
 
 def test_system_idle_seconds_is_sane() -> None:
@@ -202,9 +194,7 @@ def test_controller_emits_once_then_respects_mark(config: Config) -> None:
     config.set("cleanup.schedule_enabled", True)
     config.set("cleanup.schedule_times", ["09:00"])
     clock = {"ts": _dt(9, 5).timestamp()}
-    controller = ScheduleController(
-        config, clock=lambda: clock["ts"], idle_provider=lambda: 0.0
-    )
+    controller = ScheduleController(config, clock=lambda: clock["ts"], idle_provider=lambda: 0.0)
     seen: list = []
     controller.due.connect(seen.append)
 
@@ -226,9 +216,7 @@ def test_controller_idle_mark_does_not_claim_time_slot(config: Config) -> None:
     """空闲触发只写时间戳：不能把后面的按时段触发吃掉。"""
     config.set("cleanup.schedule_enabled", True)
     clock = {"ts": _dt(3, 0).timestamp()}
-    controller = ScheduleController(
-        config, clock=lambda: clock["ts"], idle_provider=lambda: 0.0
-    )
+    controller = ScheduleController(config, clock=lambda: clock["ts"], idle_provider=lambda: 0.0)
     controller.mark_run(trigger="idle")
     assert config.get("meta.schedule_last_ts") == clock["ts"]
     assert config.get("meta.schedule_last_slot") == ""
@@ -373,7 +361,7 @@ def test_next_run_hint_covers_every_branch() -> None:
     assert "冷却" not in hint(_dt(9, 30), last_ts=_dt(9, 10).timestamp())
     cooled = hint(_dt(9, 30), last_ts=_dt(9, 10).timestamp(), idle_min=10)
     assert "空闲触发冷却中" in cooled
-    assert "今天 09:00" not in cooled     # 这个时段已经处理过，只能说下一次
+    assert "今天 09:00" not in cooled  # 这个时段已经处理过，只能说下一次
     # 周六 + 只工作日 → 跳到周一
     weekend = hint(_dt(10, 0, day=19), weekdays_only=True)
     assert "周一" in weekend and "09:00" in weekend
@@ -406,16 +394,19 @@ def test_controller_reads_battery_and_matches_hint() -> None:
     assert "电池" in decision.reason
     assert "电池" in controller.hint()
     # 与纯函数口径一致：同一份快照喂给 evaluate 结果相同
-    assert evaluate(
-        _dt(9, 30),
-        enabled=True,
-        times=("09:00",),
-        idle_min=0,
-        idle_sec=0.0,
-        last_ts=0.0,
-        last_slot="",
-        on_battery=True,
-    ).should_run == decision.should_run
+    assert (
+        evaluate(
+            _dt(9, 30),
+            enabled=True,
+            times=("09:00",),
+            idle_min=0,
+            idle_sec=0.0,
+            last_ts=0.0,
+            last_slot="",
+            on_battery=True,
+        ).should_run
+        == decision.should_run
+    )
 
 
 # ----------------------------------------------------------------------
@@ -501,7 +492,7 @@ def test_slot_started_already_handled_is_not_retried() -> None:
     decision = _eval(
         _dt(9, 20),
         times=("09:00", "22:00"),
-        last_ts=_dt(9, 5).timestamp(),   # 09:05 已按 skip 记过账
+        last_ts=_dt(9, 5).timestamp(),  # 09:05 已按 skip 记过账
     )
     assert not decision.should_run
     assert "还没到 22:00" in decision.reason
@@ -560,12 +551,14 @@ def test_config_v10_defaults_and_migration(tmp_path) -> None:
 
     from app.core.constants import CONFIG_VERSION
 
-    assert CONFIG_VERSION == 11
+    assert CONFIG_VERSION == 14
     path = tmp_path / "config.json"
-    path.write_text(json.dumps({"version": 9, "meta": {"schedule_last_slot": ""}}), encoding="utf-8")
+    path.write_text(
+        json.dumps({"version": 9, "meta": {"schedule_last_slot": ""}}), encoding="utf-8"
+    )
     cfg = Config(str(path))
     assert cfg.get("meta.schedule_skip_date") == ""
-    assert cfg.get("version") == 11
+    assert cfg.get("version") == 14
 
 
 def test_config_v9_defaults_and_migration(tmp_path) -> None:
@@ -587,7 +580,7 @@ def test_config_v9_defaults_and_migration(tmp_path) -> None:
     assert cfg.get("cleanup.schedule_times") == ["22:30"]
     assert cfg.get("cleanup.schedule_enabled") is True
     assert cfg.get("meta.schedule_last_slot") == ""
-    assert cfg.get("version") > 9      # 迁移会一路升到当前版本
+    assert cfg.get("version") > 9  # 迁移会一路升到当前版本
     # 旧键必须真的从文件里消失，否则下次读又会被当来源
     cfg.save()
     saved = json.loads(path.read_text(encoding="utf-8"))

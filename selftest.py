@@ -54,7 +54,9 @@ def main() -> int:
         running = [s for s in statuses if s.running]
         print(f"[OK] Agent 扫描：规则 {len(statuses)}，运行中 {len(running)}")
         for status in running[:5]:
-            print(f"       - {status.name}: {status.process_count} 进程 / {status.total_memory_mb:.0f} MB")
+            print(
+                f"       - {status.name}: {status.process_count} 进程 / {status.total_memory_mb:.0f} MB"
+            )
     except Exception as exc:
         print("[FAIL] Agent 扫描:", exc)
         return 1
@@ -134,10 +136,14 @@ def main() -> int:
         assert not keyword_hit("c:/tools/traefik.exe", "trae")
         assert keyword_hit("c:/app/trae-cn.exe", "trae")
         assert keyword_hit(r"c:\users\me\.cursor\extensions\x.js", "cursor")
-        assert match_reason(
-            {"cmdline_keywords": ["workbuddy"], "exclude_keywords": ["python.exe"]},
-            "python.exe", "python.exe D:/x/.workbuddy/app.py",
-        ) is None
+        assert (
+            match_reason(
+                {"cmdline_keywords": ["workbuddy"], "exclude_keywords": ["python.exe"]},
+                "python.exe",
+                "python.exe D:/x/.workbuddy/app.py",
+            )
+            is None
+        )
         assert ScanService is not None and CleanupService is not None
         print("[OK] 分层：core.matcher 纯函数与 services 层可独立导入")
     except Exception as exc:
@@ -149,14 +155,18 @@ def main() -> int:
 
         def _running(cpu: float, idle: float) -> AgentStatus:
             return AgentStatus(
-                rule_id="x", name="X", running=True, total_memory_mb=900,
-                cpu_percent=cpu, idle_sec=idle,
+                rule_id="x",
+                name="X",
+                running=True,
+                total_memory_mb=900,
+                cpu_percent=cpu,
+                idle_sec=idle,
             )
 
         assert _running(0.5, 120).is_redundant(800, 5.0, 60)
-        assert not _running(0.5, 10).is_redundant(800, 5.0, 60)      # 空闲不够久
-        assert not _running(120.0, 600).is_redundant(800, 5.0, 60)   # CPU 合计不空闲
-        assert not _running(0.5, 600).is_redundant(2000, 5.0, 60)    # 内存未达阈值
+        assert not _running(0.5, 10).is_redundant(800, 5.0, 60)  # 空闲不够久
+        assert not _running(120.0, 600).is_redundant(800, 5.0, 60)  # CPU 合计不空闲
+        assert not _running(0.5, 600).is_redundant(2000, 5.0, 60)  # 内存未达阈值
         print("[OK] 冗余判定：CPU 合计 + 持续空闲 + 内存阈值三个条件")
     except Exception as exc:
         print("[FAIL] 冗余判定:", exc)
@@ -171,12 +181,16 @@ def main() -> int:
         sheet = build_stylesheet(tokens)
         assert "__SURFACE__" not in sheet and "__F13__" not in sheet, "QSS 占位符未替换干净"
         print(f"[OK] 设计令牌与样式表：{len(sheet) // 1024} KB，占位符已全部替换")
-        print(f"     深色={tokens.is_dark} 主色={tokens.accent} {tokens.font_ui} / {tokens.font_mono}")
+        print(
+            f"     深色={tokens.is_dark} 主色={tokens.accent} {tokens.font_ui} / {tokens.font_mono}"
+        )
 
         light_cfg = Config(path=os.path.join(sandbox, "light.json"))
         light_cfg.data["ui"]["theme_mode"] = "light"
         light = tk.Tokens(light_cfg)
-        print(f"     浅色令牌：bg={light.bg} surface={light.surface} 主色文字={tk.readable_on(light.accent)}")
+        print(
+            f"     浅色令牌：bg={light.bg} surface={light.surface} 主色文字={tk.readable_on(light.accent)}"
+        )
     except Exception as exc:
         print("[FAIL] 令牌 / 样式表:", exc)
         return 1
@@ -184,8 +198,11 @@ def main() -> int:
     try:
         from app.resources import vector
 
-        missing = [name for name in ("bolt", "gauge", "history", "sliders", "help", "memory")
-                   if vector.icon_pixmap(name, "#FFFFFF", 16).isNull()]
+        missing = [
+            name
+            for name in ("bolt", "gauge", "history", "sliders", "help", "memory")
+            if vector.icon_pixmap(name, "#FFFFFF", 16).isNull()
+        ]
         assert not missing, f"缺失图标: {missing}"
         print("[OK] 矢量图标渲染")
     except Exception as exc:
@@ -197,9 +214,9 @@ def main() -> int:
         from app.ui.tray_controller import TrayController
 
         tray = TrayController(config)
-        tray._build_menu(tk.current())          # 离屏下系统托盘不可用，单独验证菜单构建
+        tray._build_menu(tk.current())  # 离屏下系统托盘不可用，单独验证菜单构建
         assert tray.act_auto is not None and tray.act_auto.isCheckable()
-        tray.retheme()                          # 未 setup 时应安全返回
+        tray.retheme()  # 未 setup 时应安全返回
         AlertManager(config).retheme()
         print("[OK] 托盘控制器 / 告警控制器可独立构建")
     except Exception as exc:

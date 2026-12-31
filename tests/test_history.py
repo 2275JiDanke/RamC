@@ -14,14 +14,22 @@ from app.core.history_store import HistoryStore
 
 def test_legacy_history_moves_out_of_config(tmp_path):
     cfg_path = tmp_path / "config.json"
-    cfg_path.write_text(json.dumps({
-        "version": 4,
-        "meta": {"last_cleanup_ts": 1.0, "history": [
-            {"ts": 300, "scope": "新"},
-            {"ts": 200, "scope": "中"},
-            {"ts": 100, "scope": "旧"},
-        ]},
-    }), encoding="utf-8")
+    cfg_path.write_text(
+        json.dumps(
+            {
+                "version": 4,
+                "meta": {
+                    "last_cleanup_ts": 1.0,
+                    "history": [
+                        {"ts": 300, "scope": "新"},
+                        {"ts": 200, "scope": "中"},
+                        {"ts": 100, "scope": "旧"},
+                    ],
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
 
     cfg = Config(str(cfg_path))
 
@@ -32,7 +40,9 @@ def test_legacy_history_moves_out_of_config(tmp_path):
 
 def test_saving_config_drops_history_key(tmp_path):
     cfg_path = tmp_path / "config.json"
-    cfg_path.write_text(json.dumps({"version": 5, "meta": {"history": [{"ts": 1}]}}), encoding="utf-8")
+    cfg_path.write_text(
+        json.dumps({"version": 5, "meta": {"history": [{"ts": 1}]}}), encoding="utf-8"
+    )
 
     cfg = Config(str(cfg_path))
     cfg.save()
@@ -163,10 +173,14 @@ def test_history_page_shows_cleanup_advice(config):
     from app.ui.history import HistoryPage
 
     for ts in (1, 2):
-        config.add_history({
-            "ts": ts, "scope": "一键优化", "freed": 400,
-            "agents": [{"id": "doubao", "name": "豆包", "mb": 400, "procs": 1}],
-        })
+        config.add_history(
+            {
+                "ts": ts,
+                "scope": "一键优化",
+                "freed": 400,
+                "agents": [{"id": "doubao", "name": "豆包", "mb": 400, "procs": 1}],
+            }
+        )
         config.settle_store.put(
             measure(float(ts), {"doubao": 900.0}, {"doubao": 800.0}, {"doubao": "豆包"}, 400.0)
         )
@@ -189,8 +203,14 @@ def test_history_page_hides_advice_without_samples(config):
 
     from app.ui.history import HistoryPage
 
-    config.add_history({"ts": 1, "scope": "一键优化", "freed": 400,
-                        "agents": [{"id": "doubao", "name": "豆包", "mb": 400}]})
+    config.add_history(
+        {
+            "ts": 1,
+            "scope": "一键优化",
+            "freed": 400,
+            "agents": [{"id": "doubao", "name": "豆包", "mb": 400}],
+        }
+    )
     page = HistoryPage(config)
     QApplication.processEvents()
     assert not page.advice_card.isVisibleTo(page)
@@ -201,9 +221,21 @@ def test_history_csv_is_chronological_with_header():
     from app.core.history_store import history_csv
 
     newest_first = [
-        {"ts": 1_700_000_200, "scope": "选中清理", "pids": 3, "cleaned": 2, "skipped": 1,
-         "freed": 123.456, "reclaimed": 120, "cache": 3, "refaults": 700, "io_read": 1.5,
-         "io_write": 0.25, "level": "L1", "system": ""},
+        {
+            "ts": 1_700_000_200,
+            "scope": "选中清理",
+            "pids": 3,
+            "cleaned": 2,
+            "skipped": 1,
+            "freed": 123.456,
+            "reclaimed": 120,
+            "cache": 3,
+            "refaults": 700,
+            "io_read": 1.5,
+            "io_write": 0.25,
+            "level": "L1",
+            "system": "",
+        },
         {"ts": 1_700_000_100, "scope": "一键优化", "freed": 10},
     ]
     lines = history_csv(newest_first).splitlines()
@@ -231,7 +263,7 @@ def test_agent_totals_groups_and_sorts():
             ],
         },
         {"ts": 2, "agents": [{"id": "doubao", "name": "豆包", "mb": 400.0, "procs": 1}]},
-        {"ts": 1, "freed": 900.0},      # 旧记录：没有 agents 字段
+        {"ts": 1, "freed": 900.0},  # 旧记录：没有 agents 字段
     ]
 
     totals = agent_totals(records)
@@ -248,14 +280,18 @@ def test_history_page_agent_view_shows_share_and_hint(config):
 
     from app.ui.history import HistoryPage
 
-    config.add_history({
-        "ts": 2, "scope": "一键优化", "freed": 800,
-        "agents": [
-            {"id": "doubao", "name": "豆包", "mb": 600.0, "procs": 2},
-            {"id": "cursor", "name": "Cursor", "mb": 200.0, "procs": 1},
-        ],
-    })
-    config.add_history({"ts": 1, "scope": "选中清理", "freed": 100})   # 无明细
+    config.add_history(
+        {
+            "ts": 2,
+            "scope": "一键优化",
+            "freed": 800,
+            "agents": [
+                {"id": "doubao", "name": "豆包", "mb": 600.0, "procs": 2},
+                {"id": "cursor", "name": "Cursor", "mb": 200.0, "procs": 1},
+            ],
+        }
+    )
+    config.add_history({"ts": 1, "scope": "选中清理", "freed": 100})  # 无明细
     page = HistoryPage(config)
     QApplication.processEvents()
 
@@ -265,18 +301,25 @@ def test_history_page_agent_view_shows_share_and_hint(config):
     assert top.text(2).endswith("MB")
     assert top.text(4) == "75%", "600 / 800"
     assert "旧记录" in page.agent_hint.text()
-    assert page.agent_hint.isVisible() or not page.isVisible()   # 离屏下父页未显示
+    assert page.agent_hint.isVisible() or not page.isVisible()  # 离屏下父页未显示
 
 
 def test_history_csv_includes_agent_breakdown():
     """CSV 末尾要带逐 Agent 明细，Excel 里能直接看「谁最费」。"""
     from app.core.history_store import history_csv
 
-    text = history_csv([
-        {"ts": 1_700_000_000, "freed": 800,
-         "agents": [{"id": "doubao", "name": "豆包", "mb": 600.0},
-                    {"id": "cursor", "name": "Cursor", "mb": 200.0}]},
-    ])
+    text = history_csv(
+        [
+            {
+                "ts": 1_700_000_000,
+                "freed": 800,
+                "agents": [
+                    {"id": "doubao", "name": "豆包", "mb": 600.0},
+                    {"id": "cursor", "name": "Cursor", "mb": 200.0},
+                ],
+            },
+        ]
+    )
     lines = text.splitlines()
     assert lines[0].endswith("各 Agent 释放")
     assert "豆包 600MB / Cursor 200MB" in lines[1]
@@ -288,15 +331,25 @@ def test_agent_drilldown_filters_time_view(config):
 
     from app.ui.history import HistoryPage
 
-    config.add_history({
-        "ts": 2, "scope": "一键优化", "freed": 800,
-        "agents": [{"id": "doubao", "name": "豆包", "mb": 600.0, "procs": 2},
-                   {"id": "cursor", "name": "Cursor", "mb": 200.0, "procs": 1}],
-    })
-    config.add_history({
-        "ts": 1, "scope": "选中清理", "freed": 300,
-        "agents": [{"id": "cursor", "name": "Cursor", "mb": 300.0, "procs": 1}],
-    })
+    config.add_history(
+        {
+            "ts": 2,
+            "scope": "一键优化",
+            "freed": 800,
+            "agents": [
+                {"id": "doubao", "name": "豆包", "mb": 600.0, "procs": 2},
+                {"id": "cursor", "name": "Cursor", "mb": 200.0, "procs": 1},
+            ],
+        }
+    )
+    config.add_history(
+        {
+            "ts": 1,
+            "scope": "选中清理",
+            "freed": 300,
+            "agents": [{"id": "cursor", "name": "Cursor", "mb": 300.0, "procs": 1}],
+        }
+    )
     page = HistoryPage(config)
     QApplication.processEvents()
     assert page.tree.topLevelItemCount() == 2
@@ -319,10 +372,13 @@ def test_agent_row_double_click_opens_filter(config):
 
     from app.ui.history import HistoryPage
 
-    config.add_history({
-        "ts": 1, "freed": 500,
-        "agents": [{"id": "doubao", "name": "豆包", "mb": 500.0, "procs": 1}],
-    })
+    config.add_history(
+        {
+            "ts": 1,
+            "freed": 500,
+            "agents": [{"id": "doubao", "name": "豆包", "mb": 500.0, "procs": 1}],
+        }
+    )
     config.add_history({"ts": 0, "freed": 100})
     page = HistoryPage(config)
     QApplication.processEvents()
@@ -368,14 +424,28 @@ def test_weekly_totals_groups_iso_weeks_across_year():
         return datetime(*args).timestamp()
 
     records = [
-        {"ts": stamp(2026, 12, 10, 9), "freed": 200, "refaults": 30, "io_read": 2, "io_write": 1,
-         "agents": [{"name": "豆包", "mb": 200, "procs": 1}]},
-        {"ts": stamp(2026, 12, 9, 9), "freed": 300, "refaults": 10, "io_read": 1,
-         "agents": [{"name": "豆包", "mb": 100, "procs": 1}, {"name": "Cursor", "mb": 200, "procs": 1}]},
+        {
+            "ts": stamp(2026, 12, 10, 9),
+            "freed": 200,
+            "refaults": 30,
+            "io_read": 2,
+            "io_write": 1,
+            "agents": [{"name": "豆包", "mb": 200, "procs": 1}],
+        },
+        {
+            "ts": stamp(2026, 12, 9, 9),
+            "freed": 300,
+            "refaults": 10,
+            "io_read": 1,
+            "agents": [
+                {"name": "豆包", "mb": 100, "procs": 1},
+                {"name": "Cursor", "mb": 200, "procs": 1},
+            ],
+        },
         {"ts": stamp(2026, 12, 2, 9), "freed": 100},
         {"ts": stamp(2025, 12, 31, 9), "freed": 50},
-        {"ts": 0, "freed": 999},          # 无效时间：不参与
-        {"freed": 888},                   # 没有时间：不参与
+        {"ts": 0, "freed": 999},  # 无效时间：不参与
+        {"freed": 888},  # 没有时间：不参与
     ]
 
     weeks = weekly_totals(records, now=stamp(2026, 12, 13, 12))
@@ -484,12 +554,20 @@ def test_history_source_filter_applies_to_agent_view(config):
     from app.ui.history import HistoryPage
 
     config.add_history(
-        {"ts": 2, "scope": "定时清理", "freed": 300,
-         "agents": [{"id": "doubao", "name": "豆包", "mb": 300}]}
+        {
+            "ts": 2,
+            "scope": "定时清理",
+            "freed": 300,
+            "agents": [{"id": "doubao", "name": "豆包", "mb": 300}],
+        }
     )
     config.add_history(
-        {"ts": 1, "scope": "一键优化", "freed": 200,
-         "agents": [{"id": "cursor", "name": "Cursor", "mb": 200}]}
+        {
+            "ts": 1,
+            "scope": "一键优化",
+            "freed": 200,
+            "agents": [{"id": "cursor", "name": "Cursor", "mb": 200}],
+        }
     )
     page = HistoryPage(config)
     QApplication.processEvents()
@@ -526,8 +604,7 @@ def test_weekly_export_rows_are_chronological():
 
     weeks = weekly_totals(
         [
-            {"ts": stamp(2026, 12, 9, 9), "freed": 300,
-             "agents": [{"name": "233", "mb": 300}]},
+            {"ts": stamp(2026, 12, 9, 9), "freed": 300, "agents": [{"name": "233", "mb": 300}]},
             {"ts": stamp(2026, 12, 2, 9), "freed": 100},
         ],
         now=stamp(2026, 12, 13, 12),

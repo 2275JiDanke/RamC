@@ -244,9 +244,7 @@ class TrendStore:
             uri = absolute.as_uri() + "?mode=ro&immutable=1"
             conn = sqlite3.connect(uri, uri=True, timeout=2.0)
             conn.execute("PRAGMA query_only = ON")
-            rows = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            ).fetchall()
+            rows = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
             present = {str(row[0]) for row in rows if row}
             if not _REQUIRED_TABLES.issubset(present):
                 raise sqlite3.DatabaseError("趋势库结构不完整")
@@ -254,9 +252,7 @@ class TrendStore:
             if conn is not None:
                 with contextlib.suppress(sqlite3.Error):
                     conn.close()
-            self._read_error = (
-                "趋势库不可读：文件损坏、不是有效 SQLite 数据库或结构不完整"
-            )
+            self._read_error = "趋势库不可读：文件损坏、不是有效 SQLite 数据库或结构不完整"
             logger.warning("以只读方式打开内存趋势库失败：%s", exc)
             return None
         self._conn = conn
@@ -560,14 +556,16 @@ class TrendStore:
                 value = round(float(event.value or 0.0), 2)
             except (TypeError, ValueError):
                 continue
-            rows.append((
-                stamp,
-                event_kind,
-                self._clip(event.rule_id, 120),
-                self._clip(event.label, 160),
-                self._clip(event.detail, 240),
-                value,
-            ))
+            rows.append(
+                (
+                    stamp,
+                    event_kind,
+                    self._clip(event.rule_id, 120),
+                    self._clip(event.label, 160),
+                    self._clip(event.detail, 240),
+                    value,
+                )
+            )
         if not rows:
             return 0
         conn = self._open()
@@ -599,7 +597,7 @@ class TrendStore:
         if rule_id is not None:
             clauses.append("rule_id = ?")
             args.append(str(rule_id))
-        clauses.append(bounds[len("WHERE "):])
+        clauses.append(bounds[len("WHERE ") :])
         args.extend(bounds_args)
         where = " AND ".join(f"({item})" for item in clauses)
         sql = (
@@ -634,7 +632,7 @@ class TrendStore:
         args.extend(bounds_args)
         sql = (
             "SELECT ts, kind, rule_id, label, detail, value FROM event_sample "
-            f"WHERE (rule_id = ? OR rule_id = '') AND {clause[len('WHERE '):]} "
+            f"WHERE (rule_id = ? OR rule_id = '') AND {clause[len('WHERE ') :]} "
             "ORDER BY ts DESC, id DESC LIMIT ?"
         )
         args.append(max(1, int(limit)))
@@ -674,9 +672,7 @@ class TrendStore:
             args.append(int(until))
         return args, clause
 
-    def system_series(
-        self, since: float, until: Optional[float] = None
-    ) -> List[SystemPoint]:
+    def system_series(self, since: float, until: Optional[float] = None) -> List[SystemPoint]:
         args, clause = self._bounds(since, until)
         rows = self._query(
             f"SELECT ts, used_mb, avail_mb, percent FROM system_sample {clause} ORDER BY ts",
@@ -735,18 +731,20 @@ class TrendStore:
             step = int(bucket_sec)
             rows = self._query(
                 f"SELECT ts - ts % {step} AS b, MAX(name), AVG(ws_mb), AVG(private_mb) "
-                f"FROM agent_sample WHERE rule_id = ? AND {clause[len('WHERE '):]} "
+                f"FROM agent_sample WHERE rule_id = ? AND {clause[len('WHERE ') :]} "
                 "GROUP BY b ORDER BY b",
                 params,
             )
         else:
             rows = self._query(
                 "SELECT ts, name, ws_mb, private_mb FROM agent_sample "
-                f"WHERE rule_id = ? AND {clause[len('WHERE '):]} ORDER BY ts",
+                f"WHERE rule_id = ? AND {clause[len('WHERE ') :]} ORDER BY ts",
                 params,
             )
         return [
-            AgentPoint(int(ts), str(rule_id), str(name or rule_id), float(ws or 0.0), float(priv or 0.0))
+            AgentPoint(
+                int(ts), str(rule_id), str(name or rule_id), float(ws or 0.0), float(priv or 0.0)
+            )
             for ts, name, ws, priv in rows
         ]
 
@@ -756,8 +754,7 @@ class TrendStore:
         """返回窗口内全部 Agent 原始分钟采样 (ts, rule_id, name, ws_mb)，供时段基线学习。"""
         args, clause = self._bounds(since, until)
         rows = self._query(
-            "SELECT ts, rule_id, name, ws_mb FROM agent_sample "
-            f"{clause} ORDER BY ts, rule_id",
+            f"SELECT ts, rule_id, name, ws_mb FROM agent_sample {clause} ORDER BY ts, rule_id",
             args,
         )
         return [
@@ -775,7 +772,9 @@ class TrendStore:
         if not rows:
             return None
         ts, name, ws, priv = rows[0]
-        return AgentPoint(int(ts), str(rule_id), str(name or rule_id), float(ws or 0.0), float(priv or 0.0))
+        return AgentPoint(
+            int(ts), str(rule_id), str(name or rule_id), float(ws or 0.0), float(priv or 0.0)
+        )
 
     def llm_series(
         self,
@@ -804,14 +803,11 @@ class TrendStore:
             for ts, prov, count, mem, vram in rows
         ]
 
-    def gpu_series(
-        self, since: float, until: Optional[float] = None
-    ) -> List[GpuPoint]:
+    def gpu_series(self, since: float, until: Optional[float] = None) -> List[GpuPoint]:
         """返回显卡显存采样（按时间升序）。"""
         args, clause = self._bounds(since, until)
         rows = self._query(
-            "SELECT ts, used_mb, total_mb, name FROM gpu_sample "
-            f"{clause} ORDER BY ts",
+            f"SELECT ts, used_mb, total_mb, name FROM gpu_sample {clause} ORDER BY ts",
             args,
         )
         return [

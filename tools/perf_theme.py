@@ -75,6 +75,8 @@ log("")
 
 bench("build_stylesheet()（纯字符串）", lambda: build_stylesheet(tk.current()))
 bench("_apply_theme()（QSS 未变，应跳过重设）", window._apply_theme, rounds=3)
+
+
 def accent_roundtrip() -> None:
     window.settings_page._apply_accent("#F97316")
     window._flush_theme()

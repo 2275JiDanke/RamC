@@ -73,9 +73,7 @@ def test_no_bare_powershell_or_known_tool_in_subprocess_calls():
                     literal = head.value.strip().strip('"').lower()
             elif isinstance(first, ast.Constant) and isinstance(first.value, str):
                 literal = first.value.strip().lower()
-            if literal in banned or (
-                literal.startswith(("powershell ", "cmd ", "nvidia-smi "))
-            ):
+            if literal in banned or (literal.startswith(("powershell ", "cmd ", "nvidia-smi "))):
                 bad.append(f"{path.relative_to(ROOT)}:{node.lineno}")
     assert not bad, "发现裸工具名调用：" + ", ".join(bad)
 
@@ -111,15 +109,11 @@ def test_dynamic_ui_labels_declare_plain_text():
                         and target.value.id == "self"
                     ):
                         continue
-                    if (
-                        isinstance(node.value, ast.Call)
-                        and _call_name(node.value) == "QLabel"
-                    ):
+                    if isinstance(node.value, ast.Call) and _call_name(node.value) == "QLabel":
                         labels.add(target.attr)
                         args = node.value.args
                         if args and not (
-                            isinstance(args[0], ast.Constant)
-                            and isinstance(args[0].value, str)
+                            isinstance(args[0], ast.Constant) and isinstance(args[0].value, str)
                         ):
                             dynamic_ctors.add(target.attr)
             if (
@@ -142,14 +136,11 @@ def test_dynamic_ui_labels_declare_plain_text():
                 and node.func.value.value.id == "self"
                 and node.args
                 and not (
-                    isinstance(node.args[0], ast.Constant)
-                    and isinstance(node.args[0].value, str)
+                    isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)
                 )
             ):
                 dynamic_sets.add(node.func.value.attr)
-        missing = sorted(
-            (dynamic_sets | dynamic_ctors) & labels - plain
-        )
+        missing = sorted((dynamic_sets | dynamic_ctors) & labels - plain)
         if missing:
             bad.append(f"{path.relative_to(ROOT)}: {', '.join(missing)}")
     assert not bad, "动态 QLabel 未设置 PlainText：\n" + "\n".join(bad)
@@ -173,8 +164,7 @@ def test_production_json_file_reads_are_bounded():
                 continue
             segment = ast.get_source_segment(source, node) or ""
             if func.attr == "load" or any(
-                token in segment
-                for token in (".read_text(", ".read_bytes(", "open(")
+                token in segment for token in (".read_text(", ".read_bytes(", "open(")
             ):
                 bad.append(f"{path.relative_to(ROOT)}:{node.lineno}: {segment[:60]}")
     assert not bad, "存在未走 safe_json 的直接文件 JSON 读取：\n" + "\n".join(bad)
@@ -235,9 +225,7 @@ def test_startup_logon_json_rejects_oversized_and_deep_payloads():
     deep = "[" * 20_000 + "]" * 20_000
     assert parse_logon_tasks_json(deep) == []
     rows = parse_logon_tasks_json('[{"name": "One", "path": "\\\\", "state": "Ready"}]')
-    assert rows == [
-        {"name": "One", "path": "\\", "state": "Ready", "actions": ""}
-    ]
+    assert rows == [{"name": "One", "path": "\\", "state": "Ready", "actions": ""}]
 
 
 def test_history_store_skips_overlong_and_deep_lines(tmp_path):
@@ -247,9 +235,7 @@ def test_history_store_skips_overlong_and_deep_lines(tmp_path):
     valid = {"ts": "2026-12-20 10:00:00", "freed_mb": 12.5}
     deep = "[" * 20_000 + "]" * 20_000
     overlong = "x" * (64 * 1024 + 100)
-    path.write_text(
-        "\n".join([overlong, deep, json.dumps(valid)]) + "\n", encoding="utf-8"
-    )
+    path.write_text("\n".join([overlong, deep, json.dumps(valid)]) + "\n", encoding="utf-8")
     store = HistoryStore(str(path))
     records = store.records()
     assert len(records) == 1 and records[0]["freed_mb"] == 12.5

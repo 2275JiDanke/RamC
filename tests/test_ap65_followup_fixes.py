@@ -109,9 +109,7 @@ def test_emit_signal_if_alive_handles_deleted_and_alive_signal(qapp):
     assert emit_signal_if_alive(dead_signal, {"ok": True}) is False
 
 
-def test_main_window_llm_workers_do_not_capture_window(
-    main_window, monkeypatch, qtbot
-):
+def test_main_window_llm_workers_do_not_capture_window(main_window, monkeypatch, qtbot):
     from app.core import llm as llm_core
 
     calls = []

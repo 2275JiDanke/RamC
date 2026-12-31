@@ -37,9 +37,7 @@ def format_checks(checks: List[doctor.Check]) -> str:
     normal = [check for check in checks if check.level == doctor.LEVEL_OK]
     for check in attention:
         lines.append("")
-        lines.append(
-            i18n.tr("【{level}】{title}", level=check.level_label, title=check.title)
-        )
+        lines.append(i18n.tr("【{level}】{title}", level=check.level_label, title=check.title))
         lines.append(f"  {check.why}")
         lines.append(i18n.tr("下一步：") + check.next_step)
     if normal:
@@ -75,11 +73,13 @@ class SettingsDoctorMixin(_PageBase):
         self.btn_doctor.clicked.connect(self._run_doctor)
         layout.addWidget(self.btn_doctor)
         layout.addStretch(1)
-        card.body.addWidget(SettingRow(
-            "运行检查",
-            "只读：不改配置、不动进程；结果也会写进诊断包的 doctor.json",
-            row,
-        ))
+        card.body.addWidget(
+            SettingRow(
+                "运行检查",
+                "只读：不改配置、不动进程；结果也会写进诊断包的 doctor.json",
+                row,
+            )
+        )
 
         self.lbl_doctor = QLabel("点「开始自检」查看结论。")
         self.lbl_doctor.setTextFormat(Qt.PlainText)
@@ -114,9 +114,7 @@ class SettingsDoctorMixin(_PageBase):
                 scan_ms = scanner.last_scan_ms
             except Exception:  # noqa: BLE001 - 扫描失败也要出结论（doctor 会标红）
                 scan_ok = False
-            inputs = doctor.collect_inputs(
-                self.config, statuses, scan_ok=scan_ok, scan_ms=scan_ms
-            )
+            inputs = doctor.collect_inputs(self.config, statuses, scan_ok=scan_ok, scan_ms=scan_ms)
             self._last_doctor_inputs = inputs
             checks = doctor.diagnose(inputs)
             self._last_doctor_checks = checks

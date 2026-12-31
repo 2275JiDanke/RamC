@@ -28,12 +28,40 @@ from .rules import DEFAULT_RULES
 
 _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
+# 列表字段的加载/写入上限：防止手改或损坏的 config.json 用超长数组拖慢启动、
+# 清理判定与保存。与 rules_store.MAX_RULE_ENTRIES / report.SCHEDULE_LOG_MAX 对齐。
+MAX_SKIP_RULE_IDS = 512
+MAX_SKIP_ID_CHARS = 128
+MAX_PROTECTED_NAMES = 256
+MAX_PROTECTED_NAME_CHARS = 128
+MAX_SKIP_UNTIL_ENTRIES = 512
+MAX_SCHEDULE_LOG_ROWS = 200
+
+
+def _clean_name_list(items: List[Any], *, limit: int, max_chars: int, lowercase: bool) -> List[str]:
+    """去空、限制单项长度 / 条数并保序去重；只扫描有限前缀，坏配置不再放大成本。"""
+    cleaned: List[str] = []
+    seen: set[str] = set()
+    for item in items[: limit * 2]:
+        if item is None or isinstance(item, (dict, list, tuple, set)):
+            continue
+        text = str(item).strip()
+        if lowercase:
+            text = text.lower()
+        text = text[:max_chars]
+        if text and text not in seen:
+            seen.add(text)
+            cleaned.append(text)
+            if len(cleaned) >= limit:
+                break
+    return cleaned
+
 
 @dataclass
 class GeneralSettings:
-    minimize_to_tray_on_close: bool = True   # 关闭窗口时驻留托盘
-    start_minimized: bool = False            # 开机自启时隐藏窗口（手动启动始终显示）
-    run_at_startup: bool = False             # 写注册表 Run 项
+    minimize_to_tray_on_close: bool = True  # 关闭窗口时驻留托盘
+    start_minimized: bool = False  # 开机自启时隐藏窗口（手动启动始终显示）
+    run_at_startup: bool = False  # 写注册表 Run 项
     show_tray_icon: bool = True
 
 
@@ -80,6 +108,13 @@ class MonitorSettings:
     # 默认开启，可随时关闭；冷却单独放宽，避免持续偏离反复弹卡。
     baseline_alert_enabled: bool = True
     baseline_cooldown_sec: int = field(default=1800, metadata={"min": 60, "max": 86400})
+    # beta0.0.9（AP156）：低配 / 省电模式。开启后降低扫描频率、关闭趋势可视化刷新、
+    # 减少后台动画与高成本采样，核心守护与手动清理保持可用。
+    low_spec_mode: bool = False
+    # 自身占用预算（用于设置页 / 诊断展示，超出时降级非核心刷新）。
+    own_cpu_budget_pct: float = field(default=3.0, metadata={"min": 0.2, "max": 50.0})
+    own_memory_budget_mb: int = field(default=120, metadata={"min": 30, "max": 2048})
+    scan_time_budget_ms: int = field(default=1500, metadata={"min": 100, "max": 10000})
 
 
 @dataclass
@@ -136,11 +171,24 @@ class CleanupSettings:
     # 默认关闭，开启后按间隔提醒，上次清理/上次提醒会重置计时。
     disk_reminder_enabled: bool = False
     disk_reminder_days: int = field(default=30, metadata={"min": 1, "max": 365})
+    # beta0.0.9（AP155）：工作 / 游戏时段自动整理避让；支持跨午夜，手动清理不受影响。
+    work_hours_enabled: bool = False
+    work_hours_start: str = "09:00"
+    work_hours_end: str = "18:00"
+    work_hours_weekdays_only: bool = True
+    game_hours_enabled: bool = False
+    game_hours_start: str = "20:00"
+    game_hours_end: str = "23:00"
+    game_hours_weekdays_only: bool = False
+    # beta0.0.9（AP154）：电池供电时是否暂停自动整理（默认关闭，保持旧行为）。
+    pause_on_battery: bool = False
 
 
 @dataclass
 class UISettings:
     theme_mode: str = field(default="light", metadata={"choices": ("dark", "light", "system")})
+    # beta0.0.20：界面视觉风格。minimal 为默认扁平原生风，classic 保留微渐变玻璃风。
+    theme_style: str = field(default="minimal", metadata={"choices": ("minimal", "classic")})
     # 界面语言：system 跟随 Windows 用户界面语言；其余四种为固定语言。
     # v0.64.0 起在设置页点「应用」即可就地切换，不再要求重启程序。
     language: str = field(
@@ -148,10 +196,27 @@ class UISettings:
         metadata={"choices": ("system", "zh-CN", "zh-TW", "en", "ja")},
     )
     # 控制台内存占比的仪表样式（v0.64.0）：ring 环形指针 / tide 潮汐液面
-    memory_gauge: str = field(
-        default="ring", metadata={"choices": ("ring", "tide")}
-    )
+    memory_gauge: str = field(default="ring", metadata={"choices": ("ring", "tide")})
+    # beta0.0.22：恢复默认黑白主色墨白（与 ui.tokens.DEFAULT_ACCENT 保持一致）
     accent: str = "#18181B"
+    # beta0.0.23：精选配色主题（ui.tokens.THEME_PALETTES）。ink 为默认墨白；
+    # 其它 id 会同时带出主色、高亮点与极轻表面染色；auto/未知值按自定义 accent 处理。
+    theme_palette: str = field(
+        default="ink",
+        metadata={
+            "choices": (
+                "ink",
+                "violet",
+                "rose",
+                "coral",
+                "amber",
+                "lime",
+                "emerald",
+                "aurora",
+                "auto",
+            )
+        },
+    )
     font_family: str = ""
     mono_family: str = ""
     font_scale: int = field(default=100, metadata={"min": 80, "max": 160})
@@ -160,13 +225,12 @@ class UISettings:
     )
     show_animations: bool = True
     # 动效档位（v0.62.1）：full 完整 / low 低动效 / off 关闭；与旧布尔键双向同步
-    motion_level: str = field(
-        default="full", metadata={"choices": ("full", "low", "off")}
-    )
+    motion_level: str = field(default="full", metadata={"choices": ("full", "low", "off")})
     # 高对比模式（v0.68.0 AP92）：auto 跟随 Windows 高对比设置 / on 强制 / off 忽略
-    high_contrast: str = field(
-        default="auto", metadata={"choices": ("auto", "on", "off")}
-    )
+    high_contrast: str = field(default="auto", metadata={"choices": ("auto", "on", "off")})
+    # beta0.0.7（AP145）：simple 只展示守护核心动作，advanced 展示全部规则/策略/诊断。
+    # 只控制显隐，不改任何清理与守护值；首次安装默认 simple，可随时在设置切换。
+    experience_mode: str = field(default="simple", metadata={"choices": ("simple", "advanced")})
     expand_by_default: bool = False
     # 控制台 Agent 列表排序：默认/可回收/私有/峰值/名称
     sort_key: str = field(
@@ -237,6 +301,34 @@ class SceneSettings:
 
 
 @dataclass
+class GuardSettings:
+    """性能守护模式（beta0.0.3）：保护任意受管应用，并限制/压制其他进程内存。"""
+
+    enabled: bool = False
+    # guard = 守护目标运行时自动启用；global = 用户手动开启后持续压制，直到停止
+    mode: str = field(default="guard", metadata={"choices": ("guard", "global")})
+    target_rule_ids: List[str] = field(default_factory=list)
+    include_target_children: bool = True
+    per_app_cap_enabled: bool = True
+    per_app_cap_mb: int = field(default=800, metadata={"min": 100, "max": 32768})
+    global_cap_enabled: bool = False
+    global_cap_mb: int = field(default=4096, metadata={"min": 512, "max": 262144})
+    foreground_grace_sec: int = field(default=10, metadata={"min": 0, "max": 300})
+    foreground_protect_forever: bool = False
+    cooldown_sec: int = field(default=30, metadata={"min": 5, "max": 600})
+    idle_only: bool = False
+    idle_cpu_max: float = field(default=5.0, metadata={"min": 0.0, "max": 100.0})
+    idle_sustain_sec: int = field(default=30, metadata={"min": 0, "max": 3600})
+    pause_on_meeting: bool = True
+    link_gaming_scene: bool = True
+    # beta0.0.9（AP154）：负载感知；CPU/IO 高负载、活跃编译/渲染/调试/游戏、
+    # 音频占用时暂停自动回收，信号缺失 fail-closed。
+    workload_aware: bool = True
+    pause_on_audio: bool = True
+    pause_on_battery: bool = False
+
+
+@dataclass
 class UpdateSettings:
     """软件更新通道与自动检查（v0.68.0 AP95）。
 
@@ -252,14 +344,33 @@ class UpdateSettings:
 
 
 @dataclass
+class IntegrationsSettings:
+    """外部 Agent 集成（beta0.0.15 AP-180）：本地 stdio MCP Server。
+
+    - mcp_enabled：本地 MCP Server 总开关，默认关闭；关闭时 ``--mcp`` 拒绝服务。
+    - mcp_allow_control：写工具（工作集整理 / 设置守护目标）二次授权，默认关闭。
+      只读工具不受此开关影响；写工具始终受清理跳过名单、前台/场景避让与
+      清理层保护，并记录本地审计日志。
+    """
+
+    mcp_enabled: bool = False
+    mcp_allow_control: bool = False
+
+
+@dataclass
 class MetaSettings:
     last_cleanup_ts: float = 0.0
     last_cleanup_freed_mb: float = 0.0
-    onboarded: bool = False          # 控制台「三步上手」是否已被收起
+    onboarded: bool = False  # 控制台「三步上手」是否已被收起
+    # beta0.0.14（AP-178）：首启向导 2.0 完成版本；旧配置为 0
+    onboarding_version: int = field(default=0, metadata={"min": 0, "max": 99})
     # v0.0.1：首次启动欢迎弹窗是否已选择「以后不再弹出」
     welcome_notice_dismissed: bool = False
     # v0.68.0（AP81）：首启「按这台电脑推荐默认值」是否已处理（采用或先用默认）
     adaptive_prompt_done: bool = False
+    # beta0.0.7（AP146）：首启三步最后选的场景与动作（protect / cleanup / done）
+    onboarding_scene: str = ""
+    onboarding_action: str = ""
     # v0.68.0（AP82）：场景策略准备状态：进入游戏 / 会议前整理一次并切换预设，
     # 检测到场景结束后恢复原设置。snapshot 保存 before/applied 两份字典，
     # 仅当当前值仍等于 applied 时才回滚，避免覆盖用户在场景期间的主动修改。
@@ -292,8 +403,10 @@ SECTIONS: Dict[str, type] = {
     "eco": EcoSettings,
     "llm": LlmSettings,
     "scene": SceneSettings,
+    "guard": GuardSettings,
     "ui": UISettings,
     "update": UpdateSettings,
+    "integrations": IntegrationsSettings,
     "meta": MetaSettings,
 }
 
@@ -374,9 +487,11 @@ def coerce_value(key: str, value: Any, default: Any = None) -> Any:
         # 手改配置写坏值 / 负时间戳时丢弃坏条目，不因为一条脏数据失去整份限时记录。
         if not isinstance(value, dict):
             return {}
-        cleaned: Dict[str, float] = {}
+        cleaned_until: Dict[str, float] = {}
         for raw_id, raw_until in value.items():
-            rule_id = str(raw_id or "").strip()
+            if len(cleaned_until) >= MAX_SKIP_UNTIL_ENTRIES:
+                break
+            rule_id = str(raw_id or "").strip()[:MAX_SKIP_ID_CHARS]
             if not rule_id:
                 continue
             try:
@@ -384,10 +499,33 @@ def coerce_value(key: str, value: Any, default: Any = None) -> Any:
             except (TypeError, ValueError, OverflowError):
                 continue
             if math.isfinite(until) and until > 0:
-                cleaned[rule_id] = until
-        return cleaned
+                cleaned_until[rule_id] = until
+        return cleaned_until
     if origin is list:
         items = value if isinstance(value, list) else list(default or [])
+        if key == "cleanup.skip_rule_ids":
+            return _clean_name_list(
+                items, limit=MAX_SKIP_RULE_IDS, max_chars=MAX_SKIP_ID_CHARS, lowercase=False
+            )
+        if key == "cleanup.protected_process_names":
+            return _clean_name_list(
+                items,
+                limit=MAX_PROTECTED_NAMES,
+                max_chars=MAX_PROTECTED_NAME_CHARS,
+                lowercase=True,
+            )
+        if key == "meta.schedule_log":
+            rows = items[-MAX_SCHEDULE_LOG_ROWS:]
+            return [row for row in rows if isinstance(row, dict)]
+        if key == "guard.target_rule_ids":
+            cleaned_ids: List[str] = []
+            for item in items[:64]:
+                if isinstance(item, (dict, list, tuple, set)):
+                    continue
+                rule_id = str(item).strip()[:128]
+                if rule_id and rule_id not in cleaned_ids:
+                    cleaned_ids.append(rule_id)
+            return cleaned_ids
         if key == "monitor.unmatched_ignore":
             return normalize_entries(items)
         if key == "cleanup.schedule_times":
@@ -407,7 +545,9 @@ def normalize(data: Dict[str, Any]) -> bool:
     """就地修正所有已知键（越界夹取、类型与枚举兜底），返回是否改动。
 
     手改配置文件写错类型/越界时，这里会自动拉回合法区间，
-    而不是让 UI 拿到一个字符串当数字用。
+    而不是让 UI 拿到一个字符串当数字用。AP137：agents.rules 复用
+    rules_store._normalize_rule 洗字段并限制条数 / 单项长度，防止恶意超大
+    config.json 拖慢启动或让 UI 拿到非法值。
     """
     changed = False
     for key, (_tp, _meta) in SPECS.items():
@@ -420,4 +560,35 @@ def normalize(data: Dict[str, Any]) -> bool:
         if fixed != current:
             node[name] = fixed
             changed = True
+    agents = data.get("agents")
+    if isinstance(agents, dict) and "rules" in agents:
+        from . import rules_store
+
+        raw_rules = agents.get("rules")
+        if not isinstance(raw_rules, list):
+            agents["rules"] = copy.deepcopy(DEFAULT_RULES)
+            changed = True
+        else:
+            cleaned: List[Dict[str, Any]] = []
+            seen_ids: set[str] = set()
+            for item in raw_rules[: rules_store.MAX_RULE_ENTRIES]:
+                if not isinstance(item, dict):
+                    changed = True
+                    continue
+                norm = rules_store._normalize_rule(item)
+                if norm is None:
+                    changed = True
+                    continue
+                norm["builtin"] = bool(item.get("builtin", False))
+                rule_id = str(norm.get("id", ""))
+                if rule_id in seen_ids:
+                    changed = True
+                    continue
+                seen_ids.add(rule_id)
+                if norm != item:
+                    changed = True
+                cleaned.append(norm)
+            if len(raw_rules) > rules_store.MAX_RULE_ENTRIES:
+                changed = True
+            agents["rules"] = cleaned
     return changed

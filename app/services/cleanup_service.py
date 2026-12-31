@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 import threading
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QObject, QThread, Signal
 
@@ -33,7 +33,7 @@ class _CleanupWorker(QThread):
 
     def __init__(
         self,
-        pids: List[int],
+        pids: List[Any],
         options: Dict,
         respect_min_size: bool = True,
         cancel: Optional[Any] = None,
@@ -47,17 +47,15 @@ class _CleanupWorker(QThread):
 
     def run(self) -> None:
         try:
-            result = cleanup(
-                self.pids, self._options, self._respect_min_size, cancel=self._cancel
-            )
+            result = cleanup(self.pids, self._options, self._respect_min_size, cancel=self._cancel)
         except Exception as exc:  # noqa: BLE001 - 任何异常都要变成一条可读错误
             result = CleanupResult(success=False, errors=[str(exc)])
         self.finishedSignal.emit(result)
 
 
 class CleanupService(QObject):
-    started = Signal(int, str)                 # 进程数, 范围
-    finished = Signal(object, object, str)     # CleanupResult, pids, scope
+    started = Signal(int, str)  # 进程数, 范围
+    finished = Signal(object, object, str)  # CleanupResult, pids, scope
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
@@ -80,19 +78,24 @@ class CleanupService(QObject):
         options: Dict,
         scope: str = "清理",
         respect_min_size: bool = True,
+        *,
+        targets: Optional[Sequence[Tuple[int, float]]] = None,
     ) -> bool:
         """启动一次清理。已有任务在跑时返回 False，由调用方提示用户。
 
         respect_min_size：一键优化传 True，用户手动指定的清理传 False。
+        targets：扫描阶段捕获的 (pid, create_time)；缺省时退回 pids（裸 PID 会被
+        memory.cleanup 按身份缺失 fail-closed 跳过）。
         """
         if self._busy:
             return False
         self._busy = True
         self._cancel.clear()
         self._pids = list(pids)
+        raw_targets: List[Any] = list(targets) if targets is not None else list(pids)
         self._scope = scope
         worker = _CleanupWorker(
-            self._pids, options, respect_min_size, cancel=self._cancel, parent=self
+            raw_targets, options, respect_min_size, cancel=self._cancel, parent=self
         )
         # 绑定方法 → Qt 队列到 GUI 线程；不要改成 lambda
         worker.finishedSignal.connect(self._on_result)
@@ -138,9 +141,7 @@ class CleanupService(QObject):
             )
             return False
         try:
-            logger.error(
-                "清理线程已取消但仍在运行，强制终止（PID 数 %d）", len(self._pids)
-            )
+            logger.error("清理线程已取消但仍在运行，强制终止（PID 数 %d）", len(self._pids))
             worker.terminate()
             stopped = worker.wait(max(0, int(wait_ms)))
         finally:

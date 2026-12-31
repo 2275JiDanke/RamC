@@ -57,9 +57,7 @@ def test_dynamic_label_and_button_are_not_rolled_back(qapp):
     assert button.text() == "清理选中项（2）"
 
 
-def test_disk_page_retranslate_dynamic_keeps_selection_and_updates_text(
-    tmp_path: Path, qtbot
-):
+def test_disk_page_retranslate_dynamic_keeps_selection_and_updates_text(tmp_path: Path, qtbot):
     root = tmp_path / "user_temp"
     root.mkdir()
     file = root / "old.tmp"
@@ -132,7 +130,7 @@ def test_settings_page_retranslate_dynamic_refreshes_state_labels(qtbot, tmp_pat
     translate_widget_tree(page)
     page.refresh_language_labels()
     page.retranslate_dynamic()
-    assert page.lbl_section_hint.text() == i18n.tr("主题、语言、字体与动效实时生效")
+    assert page.lbl_section_hint.text() == i18n.tr("主题、字体与动效先暂存后应用，语言切换即时生效")
     assert page.lbl_eco_status.text() == i18n.tr("尚未作用于任何进程")
     assert page.lbl_policy_state.text() == i18n.tr(
         "· 未配置企业策略：当前完全按本机 config.json 运行"
@@ -148,11 +146,7 @@ def test_tray_controller_builds_fully_translated_menu_in_english(
     i18n.set_language("en")
     controller = TrayController(config)
     assert controller._menu is not None
-    texts = [
-        action.text()
-        for action in controller._menu.actions()
-        if not action.isSeparator()
-    ]
+    texts = [action.text() for action in controller._menu.actions() if not action.isSeparator()]
     assert texts
     assert not any(re.search(r"[\u4e00-\u9fff]", text) for text in texts), texts
     assert controller.act_pause is not None
@@ -179,7 +173,7 @@ def test_tray_controller_retranslate_refreshes_static_and_dynamic_actions(
     )
     assert controller.act_summary.text().startswith(
         i18n.tr(
-            "{running} 个 Agent · 占用 {memory}",
+            "{running} 个受管应用 · 占用 {memory}",
             running=2,
             memory=fmt_mb(2048.0),
         )
@@ -195,9 +189,7 @@ def test_alert_popup_renders_rule_name_as_plain_text(qtbot):
     popup = AlertPopup("r1", "<b>Evil</b>", 2048.0, reason="idle")
     qtbot.addWidget(popup)
     matched: List[QLabel] = [
-        label
-        for label in popup.findChildren(QLabel)
-        if "<b>Evil</b>" in label.text()
+        label for label in popup.findChildren(QLabel) if "<b>Evil</b>" in label.text()
     ]
     assert matched
     assert all(label.textFormat() == Qt.PlainText for label in matched)
@@ -307,9 +299,7 @@ def test_disk_page_background_scan_finishes_without_error_after_destroy(qapp):
             t.name == "res-disk-scan" and t.is_alive() for t in threading.enumerate()
         ):
             time.sleep(0.02)
-        assert not any(
-            t.name == "res-disk-scan" and t.is_alive() for t in threading.enumerate()
-        )
+        assert not any(t.name == "res-disk-scan" and t.is_alive() for t in threading.enumerate())
         assert errors == []
     finally:
         threading.excepthook = old_hook
@@ -342,9 +332,7 @@ def test_startup_page_background_scan_finishes_without_error_after_destroy(qapp)
             t.name == "res-startup-scan" and t.is_alive() for t in threading.enumerate()
         ):
             time.sleep(0.02)
-        assert not any(
-            t.name == "res-startup-scan" and t.is_alive() for t in threading.enumerate()
-        )
+        assert not any(t.name == "res-startup-scan" and t.is_alive() for t in threading.enumerate())
         assert errors == []
     finally:
         threading.excepthook = old_hook

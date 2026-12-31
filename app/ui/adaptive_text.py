@@ -16,9 +16,7 @@ def device_text(profile: adaptive.HardwareProfile) -> str:
         disk = i18n.tr("磁盘类型未识别")
     if profile.is_laptop:
         device = (
-            i18n.tr("笔记本（电池供电）")
-            if profile.on_battery
-            else i18n.tr("笔记本（接电源）")
+            i18n.tr("笔记本（电池供电）") if profile.on_battery else i18n.tr("笔记本（接电源）")
         )
     else:
         device = i18n.tr("台式机")
@@ -33,8 +31,8 @@ def device_text(profile: adaptive.HardwareProfile) -> str:
 def summary_text(rec: adaptive.Recommendation) -> str:
     values = rec.values
     return i18n.tr(
-        "推荐：告警阈值 {alert} MB · 单 Agent 限值 {limit} MB · 告警冷却 {acd} 秒 · "
-        "单 Agent 冷却 {lcd} 秒 · 扫描每 {scan} 秒 · 小进程阈值 {minp} MB · "
+        "推荐：告警阈值 {alert} MB · 单个应用限值 {limit} MB · 告警冷却 {acd} 秒 · "
+        "单个应用冷却 {lcd} 秒 · 扫描每 {scan} 秒 · 小进程阈值 {minp} MB · "
         "定时冷却 {scd} 分钟 · 定时频率每天 {freq} 次",
         alert=values["monitor.alert_threshold_mb"],
         limit=values["monitor.agent_limit_mb"],

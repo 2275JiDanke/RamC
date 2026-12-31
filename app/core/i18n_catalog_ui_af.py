@@ -75,7 +75,12 @@ ROWS: Tuple[Tuple[str, str, str, str], ...] = (
         "ステージングは更新フォルダーへの書き込みのみで、自動的にインストールや現在のプログラムの置換は行いません。適用時は現在のプログラムを終了してください。",
     ),
     ("确认暂存更新", "確認暫存更新", "Confirm staging update", "更新のステージングを確認"),
-    ("未知公钥指纹", "未知公鑰指紋", "Unknown public key fingerprint", "不明な公開鍵フィンガープリント"),
+    (
+        "未知公钥指纹",
+        "未知公鑰指紋",
+        "Unknown public key fingerprint",
+        "不明な公開鍵フィンガープリント",
+    ),
     (
         "暂存更新失败：{error}",
         "暫存更新失敗：{error}",
@@ -89,7 +94,12 @@ ROWS: Tuple[Tuple[str, str, str, str], ...] = (
         "Staged update v{version} to {stage_dir}; the running program has not been replaced. Click Apply staged update… and then exit the program to finish.",
         "更新 v{version} を {stage_dir} にステージングしました。現在のプログラムはまだ置換されていません。「ステージング済み更新を適用…」をクリックしてからプログラムを終了し、置換を完了してください。",
     ),
-    ("无法应用暂存更新", "無法套用暫存更新", "Cannot apply staged update", "ステージング済み更新を適用できません"),
+    (
+        "无法应用暂存更新",
+        "無法套用暫存更新",
+        "Cannot apply staged update",
+        "ステージング済み更新を適用できません",
+    ),
     (
         "没有找到可用的暂存更新，请先执行「暂存更新…」",
         "找不到可用的暫存更新，請先執行「暫存更新…」",
@@ -115,14 +125,24 @@ ROWS: Tuple[Tuple[str, str, str, str], ...] = (
         "Confirming starts the update helper script; exit the current program within 60 seconds to complete the replacement. Failure restores the backup automatically; no silent restart or automatic installation occurs.",
         "確認すると更新スクリプトを起動します。60 秒以内に現在のプログラムを終了して置換を完了してください。失敗時は自動で復元され、サイレント再起動や自動インストールは行いません。",
     ),
-    ("确认应用暂存更新", "確認套用暫存更新", "Confirm applying staged update", "ステージング済み更新の適用を確認"),
+    (
+        "确认应用暂存更新",
+        "確認套用暫存更新",
+        "Confirm applying staged update",
+        "ステージング済み更新の適用を確認",
+    ),
     (
         "应用暂存更新失败：{error}",
         "套用暫存更新失敗：{error}",
         "Failed to apply staged update: {error}",
         "ステージング済み更新の適用に失敗しました：{error}",
     ),
-    ("应用暂存更新失败", "套用暫存更新失敗", "Applying staged update failed", "ステージング済み更新の適用に失敗"),
+    (
+        "应用暂存更新失败",
+        "套用暫存更新失敗",
+        "Applying staged update failed",
+        "ステージング済み更新の適用に失敗",
+    ),
     (
         "已启动更新脚本（PID {pid}）；请在 60 秒内退出当前程序以完成替换，失败会自动还原。",
         "已啟動更新指令碼（PID {pid}）；請在 60 秒內結束目前程式以完成替換，失敗會自動還原。",
@@ -148,7 +168,12 @@ ROWS: Tuple[Tuple[str, str, str, str], ...] = (
         "Rollback never uses the network and does not delete other backups; this action requires explicit confirmation.",
         "ロールバックはネットワークを使用せず、他のバックアップも削除しません。この操作には明示的な確認が必要です。",
     ),
-    ("确认回滚上次备份", "確認回溯上次備份", "Confirm rolling back last backup", "前回のバックアップへのロールバックを確認"),
+    (
+        "确认回滚上次备份",
+        "確認回溯上次備份",
+        "Confirm rolling back last backup",
+        "前回のバックアップへのロールバックを確認",
+    ),
     (
         "回滚失败：{error}",
         "回溯失敗：{error}",

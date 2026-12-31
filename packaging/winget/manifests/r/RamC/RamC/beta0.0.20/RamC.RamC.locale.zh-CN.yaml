@@ -1,0 +1,18 @@
+PackageIdentifier: RamC.RamC
+PackageVersion: beta0.0.20
+PackageLocale: zh-CN
+Publisher: RamC
+PublisherUrl: https://github.com/2275JiDanke/RamC
+PackageName: RamC
+PackageUrl: https://github.com/2275JiDanke/RamC
+License: Apache-2.0
+LicenseUrl: https://github.com/2275JiDanke/RamC/blob/main/LICENSE
+ShortDescription: Windows 上受管应用内存清理与性能守护工具
+Description: Windows 上受管应用运行时内存清理与性能守护工具：支持 AI Agent 与常见大内存软件、性能守护 / 全局压制、按应用清理规则、场景避让、启动项管理与规则包签名校验。
+Tags:
+  - memory
+  - cleaner
+  - ai-agent
+  - system-tools
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

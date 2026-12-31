@@ -17,7 +17,9 @@ def _base_policy(settings: Dict[str, Any] | None = None) -> Dict[str, Any]:
         "description": "AP90 管理视图",
         "updated_at": "2026-12-20T09:30:00+08:00",
         "revision": 2,
-        "settings": settings if settings is not None else {
+        "settings": settings
+        if settings is not None
+        else {
             "monitor.scan_interval_sec": 30,
             "general.minimize_to_tray_on_close": True,
         },
@@ -66,13 +68,9 @@ def test_admin_view_is_read_only(tmp_path) -> None:
     policy_path = _write_policy(tmp_path)
     data_dir = tmp_path / "data"
     cfg = Config(path=str(data_dir / "config.json"), policy_path=policy_path)
-    before = {
-        str(p): p.stat().st_mtime_ns for p in data_dir.rglob("*") if p.is_file()
-    }
+    before = {str(p): p.stat().st_mtime_ns for p in data_dir.rglob("*") if p.is_file()}
     admin_view.build_admin_view(cfg)
-    after = {
-        str(p): p.stat().st_mtime_ns for p in data_dir.rglob("*") if p.is_file()
-    }
+    after = {str(p): p.stat().st_mtime_ns for p in data_dir.rglob("*") if p.is_file()}
     assert before == after
 
 
@@ -147,8 +145,18 @@ def test_admin_view_team_summary_audit_and_trust(tmp_path, monkeypatch) -> None:
                 "schema": rule_pack.AUDIT_SCHEMA,
                 "version": rule_pack.AUDIT_VERSION,
                 "entries": [
-                    {"timestamp": "2026-12-20T10:00:00+08:00", "action": "import", "ok": True, "pack_id": "p1"},
-                    {"timestamp": "2026-12-20T11:00:00+08:00", "action": "import_preview", "ok": True, "pack_id": "p2"},
+                    {
+                        "timestamp": "2026-12-20T10:00:00+08:00",
+                        "action": "import",
+                        "ok": True,
+                        "pack_id": "p1",
+                    },
+                    {
+                        "timestamp": "2026-12-20T11:00:00+08:00",
+                        "action": "import_preview",
+                        "ok": True,
+                        "pack_id": "p2",
+                    },
                 ],
             },
             "",
@@ -168,31 +176,54 @@ def test_cli_admin_view_json_matches_policy_status_and_text(tmp_path, capsys) ->
     parsed = cli.parse_args(["prog", "--admin-view", "--json"])
     assert parsed["command"] == "admin_view" and "json" in parsed["flags"]
 
-    code = cli.handle([
-        "prog", "--policy-file", str(policy_path), "--data-dir", str(tmp_path / "d1"),
-        "--admin-view", "--json",
-    ])
+    code = cli.handle(
+        [
+            "prog",
+            "--policy-file",
+            str(policy_path),
+            "--data-dir",
+            str(tmp_path / "d1"),
+            "--admin-view",
+            "--json",
+        ]
+    )
     view = json.loads(capsys.readouterr().out)
     assert code == 0 and view["command"] == "admin_view" and view["ok"] is True
     assert view["policy"]["managed_count"] == 2
     assert view["policy"]["revision"] == 2
 
-    code = cli.handle([
-        "prog", "--policy-file", str(policy_path), "--data-dir", str(tmp_path / "d1"),
-        "--policy-status", "--json",
-    ])
+    code = cli.handle(
+        [
+            "prog",
+            "--policy-file",
+            str(policy_path),
+            "--data-dir",
+            str(tmp_path / "d1"),
+            "--policy-status",
+            "--json",
+        ]
+    )
     status = json.loads(capsys.readouterr().out)
     assert code == 0 and status["ok"] is True
     management = status["management"]
     assert management["schema"] == view["schema"]
     assert management["policy"] == view["policy"]
-    assert management["team"]["organization_rule_pack_trust"] == view["team"]["organization_rule_pack_trust"]
+    assert (
+        management["team"]["organization_rule_pack_trust"]
+        == view["team"]["organization_rule_pack_trust"]
+    )
     assert management["schedule"]["status"] == view["schedule"]["status"]
 
-    code = cli.handle([
-        "prog", "--policy-file", str(policy_path), "--data-dir", str(tmp_path / "d1"),
-        "--admin-view",
-    ])
+    code = cli.handle(
+        [
+            "prog",
+            "--policy-file",
+            str(policy_path),
+            "--data-dir",
+            str(tmp_path / "d1"),
+            "--admin-view",
+        ]
+    )
     text = capsys.readouterr().out
     assert code == 0
     assert "管理视图（只读，不上传）" in text

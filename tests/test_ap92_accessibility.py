@@ -81,17 +81,13 @@ def test_high_contrast_tokens_and_reduced_motion():
         assert off.high_contrast is False
 
     with a11y_prefs.override_preferences(high_contrast=False, reduce_motion=True):
-        reduced = tk.Tokens(
-            _FakeConfig(**{"ui.theme_mode": "light", "ui.motion_level": "full"})
-        )
+        reduced = tk.Tokens(_FakeConfig(**{"ui.theme_mode": "light", "ui.motion_level": "full"}))
         assert reduced.high_contrast is False
         assert reduced.motion_level == "off"
         assert reduced.animations is False
         assert reduced.motion_reduced_by_system is True
         # 用户本就选 off 时不误报「被系统关闭」
-        already_off = tk.Tokens(
-            _FakeConfig(**{"ui.theme_mode": "light", "ui.motion_level": "off"})
-        )
+        already_off = tk.Tokens(_FakeConfig(**{"ui.theme_mode": "light", "ui.motion_level": "off"}))
         assert already_off.motion_reduced_by_system is False
 
 
@@ -123,9 +119,7 @@ def test_theme_contrast_audit_all_palettes():
                     # 旧实现橙色主按钮白字只有 2.8:1
                     assert tk.contrast_ratio(token.on_accent, accent) >= 4.5
 
-        hc = tk.Tokens(
-            _FakeConfig(**{"ui.theme_mode": "light", "ui.high_contrast": "on"})
-        )
+        hc = tk.Tokens(_FakeConfig(**{"ui.theme_mode": "light", "ui.high_contrast": "on"}))
         hc_result = audit_tokens(hc)
         assert hc_result["passed"], hc_result["failures"]
         palettes.append(hc_result)
@@ -150,7 +144,8 @@ def test_theme_contrast_audit_all_palettes():
     assert proc.returncode == 0, proc.stderr
     payload = json.loads(proc.stdout)
     assert payload["passed"] is True
-    assert payload["summary"]["palettes"] >= 17
+    # 2 种明暗模式 × 7 个主色预设 + 1 套高对比 = 15；beta0.0.22 已移除电光蓝预设
+    assert payload["summary"]["palettes"] >= 15
     assert payload["summary"]["failures"] == 0
 
 
@@ -218,6 +213,7 @@ def test_settings_high_contrast_control_and_status(qtbot, config, main_window):
 
     with a11y_prefs.override_preferences(high_contrast=False, reduce_motion=False):
         page._on_high_contrast_changed(1)
+        assert page._apply_appearance_draft() is True
         assert config.get("ui.high_contrast") == "on"
         qtbot.wait(120)
         from app.ui import tokens as tk
@@ -229,12 +225,14 @@ def test_settings_high_contrast_control_and_status(qtbot, config, main_window):
         assert "高对比模式" in page.lbl_a11y_state.text()
 
         page._on_high_contrast_changed(2)
+        assert page._apply_appearance_draft() is True
         qtbot.wait(120)
         assert config.get("ui.high_contrast") == "off"
         page._refresh_appearance_preview()
         assert page.lbl_a11y_state.text().strip()
 
         page._on_high_contrast_changed(0)
+        assert page._apply_appearance_draft() is True
         qtbot.wait(120)
         assert config.get("ui.high_contrast") == "auto"
 
@@ -257,9 +255,7 @@ def test_dashboard_tree_items_expose_accessible_text(main_window):
                 running=True,
                 total_memory_mb=120.0,
                 processes=[
-                    ProcessMatch(
-                        pid=1234, name="doubao.exe", memory_mb=100.0, private_mb=80.0
-                    )
+                    ProcessMatch(pid=1234, name="doubao.exe", memory_mb=100.0, private_mb=80.0)
                 ],
             )
         ]
@@ -270,11 +266,13 @@ def test_dashboard_tree_items_expose_accessible_text(main_window):
     assert item.data(0, Qt.AccessibleTextRole) == "豆包"
     action_name = str(item.data(7, Qt.AccessibleTextRole) or "")
     assert "豆包" in action_name and "清理" in action_name
-    # 行内清理按钮本身也要有包含 Agent 名称的无障碍名称，而不是通用「清理」
-    widget = dash.tree.itemWidget(item, 7)
-    assert widget is not None
-    assert widget.accessibleName() == action_name
-    assert widget.accessibleDescription().strip()
+    # AP115：行内清理按钮改为 delegate 自绘，不再为每行创建真实按钮控件；
+    # 操作列的单元格名称与说明仍必须包含 Agent 名称，供读屏器朗读。
+    assert dash.tree.itemWidget(item, 7) is None
+    assert item.toolTip(7).strip()
+    assert "豆包" in item.toolTip(7)
+    description = str(item.data(7, Qt.AccessibleDescriptionRole) or "")
+    assert "豆包" in description and description.strip()
     child = item.child(0)
     assert child is not None
     assert child.data(0, Qt.AccessibleTextRole) == "doubao.exe (PID 1234)"

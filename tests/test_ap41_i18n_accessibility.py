@@ -328,8 +328,8 @@ def test_theme_stylesheet_has_visible_focus_rules(config):
     assert "QPushButton#Primary:focus" in qss
     assert "QTreeView:focus" in qss
     assert "QSlider:focus::groove:horizontal" in qss
-    # 输入控件焦点使用 2px 主色描边，而不是只改颜色
-    assert f"border: 2px solid {token.accent};" in qss
+    # 输入控件焦点使用 2px 高亮描边（默认简约主题为紫色 spot），而不是只改颜色
+    assert f"border: 2px solid {token.focus};" in qss
 
 
 # ---------------------------------------------------------------------------

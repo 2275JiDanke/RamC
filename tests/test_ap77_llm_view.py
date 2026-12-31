@@ -334,7 +334,10 @@ def test_llm_card_renders_unified_view_sections(qtbot, tmp_path):
         "ollama", ["qwen3:8b"], snap, _snapshot([_models()[1]], gpu_used=2048)
     )
     card.set_comparison(comp)
-    assert "卸载前后对比" in card.lbl_comparison.text() and "结果：已验证" in card.lbl_comparison.text()
+    assert (
+        "卸载前后对比" in card.lbl_comparison.text()
+        and "结果：已验证" in card.lbl_comparison.text()
+    )
     assert card.lbl_comparison.textFormat() == Qt.TextFormat.PlainText
     card.set_comparison(None)
     assert not card.lbl_comparison.isVisibleTo(card)
@@ -354,9 +357,7 @@ def test_main_window_scan_done_records_trend_and_compares_unload(main_window, qt
         before,
         UnloadResult("ollama", requested=1, ok=1, failed=0),
     )
-    w.trend_store.add_event(
-        time.time(), EVENT_LLM_LOAD, "llm:ollama", "qwen3:8b", "Ollama", 6144
-    )
+    w.trend_store.add_event(time.time(), EVENT_LLM_LOAD, "llm:ollama", "qwen3:8b", "Ollama", 6144)
     after = _snapshot([_models()[1]], gpu_used=2048)
     w._on_llm_scan_done((7, after))
     assert w.dashboard.llm_card.lbl_comparison.isVisibleTo(w.dashboard.llm_card)

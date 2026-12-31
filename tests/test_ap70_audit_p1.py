@@ -40,9 +40,7 @@ def test_trusted_powershell_path_never_falls_back_to_path(monkeypatch) -> None:
     monkeypatch.setattr("app.core.winpath.system_directory", lambda: None)
     with pytest.raises(OSError):
         trusted_powershell_path()
-    monkeypatch.setattr(
-        "app.core.winpath.system_directory", lambda: Path(r"Z:\no-such-system-dir")
-    )
+    monkeypatch.setattr("app.core.winpath.system_directory", lambda: Path(r"Z:\no-such-system-dir"))
     with pytest.raises(OSError):
         trusted_powershell_path()
 
@@ -62,18 +60,14 @@ def test_startup_scan_uses_trusted_powershell_and_reports_failure(monkeypatch) -
         captured["args"] = list(args)
         return SimpleNamespace(stdout=b"[]", returncode=0)
 
-    monkeypatch.setattr(
-        startup_items, "trusted_powershell_path", lambda: Path(TRUSTED_PS)
-    )
+    monkeypatch.setattr(startup_items, "trusted_powershell_path", lambda: Path(TRUSTED_PS))
     monkeypatch.setattr(startup_items.subprocess, "run", _fake_run)
     tasks, warning = startup_items.scan_logon_tasks()
     assert tasks == [] and not warning
     assert captured["args"][0] == TRUSTED_PS
 
 
-def test_update_launch_apply_uses_absolute_powershell(
-    monkeypatch, tmp_path: Path
-) -> None:
+def test_update_launch_apply_uses_absolute_powershell(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(upd, "trusted_powershell_path", lambda: Path(TRUSTED_PS))
     captured: Dict[str, Any] = {}
 
@@ -132,9 +126,7 @@ def test_update_launch_apply_fails_closed_when_powershell_missing(monkeypatch) -
     assert "无法启动更新脚本" in error and "找不到系统 PowerShell" in error
 
 
-def test_update_stage_update_writes_absolute_powershell_cmd(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_update_stage_update_writes_absolute_powershell_cmd(tmp_path: Path, monkeypatch) -> None:
     asset = tmp_path / "RamC-9.9.9.exe"
     asset.write_bytes(b"MZ-data")
     target = tmp_path / "RamC.exe"
@@ -153,13 +145,9 @@ def test_update_stage_update_writes_absolute_powershell_cmd(
         asset_by_name=_fake_preview,
     )
     monkeypatch.setattr(upd, "trusted_powershell_path", lambda: Path(TRUSTED_PS))
-    monkeypatch.setattr(
-        upd, "_copy_asset_verified", lambda source, dest, asset_info: (True, "")
-    )
+    monkeypatch.setattr(upd, "_copy_asset_verified", lambda source, dest, asset_info: (True, ""))
     monkeypatch.setattr(upd, "write_manifest", lambda raw, path: path.write_text("{}"))
-    staged, error = upd.stage_update(
-        preview, asset, target, updates_dir=tmp_path / "updates"
-    )
+    staged, error = upd.stage_update(preview, asset, target, updates_dir=tmp_path / "updates")
     assert error == "" and staged is not None
     cmd_bytes = Path(staged.cmd_path).read_bytes()
     encoding = "mbcs" if os.name == "nt" else "utf-8"
@@ -294,9 +282,9 @@ def test_file_version_rejects_unc_before_cache(monkeypatch) -> None:
 def _proc(exe: Any, cmdline: Any) -> Any:
     return SimpleNamespace(
         exe=lambda: exe if not isinstance(exe, Exception) else (_ for _ in ()).throw(exe),
-        cmdline=lambda: cmdline
-        if not isinstance(cmdline, Exception)
-        else (_ for _ in ()).throw(cmdline),
+        cmdline=lambda: (
+            cmdline if not isinstance(cmdline, Exception) else (_ for _ in ()).throw(cmdline)
+        ),
     )
 
 
@@ -316,9 +304,7 @@ def test_scanner_prefers_proc_exe_and_rejects_unc_argv0(tmp_path: Path) -> None:
     assert hint == ""
     assert "attacker" in cmd
 
-    cmd, hint = scanner._read_cmdline(
-        _proc(psutil.AccessDenied(), [r"C:\Tools\Worker.exe", "--x"])
-    )
+    cmd, hint = scanner._read_cmdline(_proc(psutil.AccessDenied(), [r"C:\Tools\Worker.exe", "--x"]))
     assert hint == r"c:\tools\worker.exe"
 
 
@@ -346,21 +332,20 @@ def test_scanner_publisher_lookup_never_sees_unc() -> None:
 # ---------------------------------------------------------------------------
 def test_rule_pack_rsa_key_bounds() -> None:
     n_8192 = (1 << 8191) | 1
-    key = rule_pack.normalize_public_key(
-        {"n": format(n_8192, "x"), "e": "10001"}
-    )
+    key = rule_pack.normalize_public_key({"n": format(n_8192, "x"), "e": "10001"})
     assert key["bits"] == 8192
     with pytest.raises(rule_pack.RulePackError):
-        rule_pack.normalize_public_key(
-            {"n": format((1 << 8192) | 1, "x"), "e": "10001"}
-        )
+        rule_pack.normalize_public_key({"n": format((1 << 8192) | 1, "x"), "e": "10001"})
     # 超长字符串在 int() 前就被拒绝
     with pytest.raises(rule_pack.RulePackError):
         rule_pack.normalize_public_key({"n": "f" * 100000, "e": "3"})
     small_n = (1 << 2047) | 1
     with pytest.raises(rule_pack.RulePackError):
         rule_pack.normalize_public_key({"n": format(small_n, "x"), "e": "1" + "0" * 40})
-    assert rule_pack.verify_rsa_signature(b"msg", b"\x00" * 1024, {"n": "f" * 100000, "e": "3"}) is False
+    assert (
+        rule_pack.verify_rsa_signature(b"msg", b"\x00" * 1024, {"n": "f" * 100000, "e": "3"})
+        is False
+    )
 
 
 def test_bounded_json_and_rule_templates(tmp_path: Path) -> None:
@@ -400,9 +385,7 @@ def test_rules_store_bounded_and_deep_json_do_not_crash_config(tmp_path: Path) -
     assert rules == [] and "超过" in error and "KB" in error
 
     good = tmp_path / "good.json"
-    good.write_text(
-        '{"rules": [{"id": "r1", "name": "n", "enabled": true}]}', encoding="utf-8"
-    )
+    good.write_text('{"rules": [{"id": "r1", "name": "n", "enabled": true}]}', encoding="utf-8")
     rules, error = rules_store.load(good)
     assert error == "" and rules and rules[0]["id"] == "r1"
 

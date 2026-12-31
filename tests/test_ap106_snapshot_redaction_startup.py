@@ -195,7 +195,9 @@ def test_snapshot_log_read_is_bounded_no_follow(
     logs = tmp_path / "logs"
     logs.mkdir()
     log = logs / "ramc.log"
-    log.write_text("OLD-MARKER\n" + "x" * 120 + "\nWARN tail C:\\Users\\alice\\x\n", encoding="utf-8")
+    log.write_text(
+        "OLD-MARKER\n" + "x" * 120 + "\nWARN tail C:\\Users\\alice\\x\n", encoding="utf-8"
+    )
     monkeypatch.setattr(datadir, "log_dir", lambda: logs)
     monkeypatch.setattr(scene_snapshot, "MAX_LOG_READ_BYTES", 64)
 

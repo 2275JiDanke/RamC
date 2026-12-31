@@ -49,8 +49,15 @@ _MCP_MARKERS: Tuple[str, ...] = (
 
 # 始终跳过的系统进程名（不会出现在任何 Agent 的子进程列表里）
 IGNORED_PROCESS_NAMES: Set[str] = {
-    "system", "registry", "smss.exe", "csrss.exe", "wininit.exe",
-    "services.exe", "lsass.exe", "winlogon.exe", "svchost.exe",
+    "system",
+    "registry",
+    "smss.exe",
+    "csrss.exe",
+    "wininit.exe",
+    "services.exe",
+    "lsass.exe",
+    "winlogon.exe",
+    "svchost.exe",
 }
 
 # 即使属于某 Agent，也不建议清理的进程（清理收益低或可能影响界面/系统）
@@ -131,6 +138,18 @@ def match_reason(
     匹配顺序：进程名 → 父进程名 → 发布者 → 安装路径 → 命令行（排除词 → MCP →
     关键字 → 通配符）。exe_hint / parent_name_lower / publisher 均由扫描器低成本提供。
     """
+    publisher_lower = (publisher or "").strip().lower()
+    # 档案 v1 的签名主体约束：声明后必须命中发布者，无法读取发布者时 fail-closed。
+    sig_publishers = rule.get("signature_publishers", []) or []
+    if sig_publishers:
+        if not publisher_lower:
+            return None
+        if not any(
+            str(candidate).strip().lower() and str(candidate).strip().lower() in publisher_lower
+            for candidate in sig_publishers
+        ):
+            return None
+
     for candidate in rule.get("process_names", []) or []:
         if str(candidate).lower() == process_name_lower:
             return i18n.tr("进程名 {name}", name=candidate)
@@ -139,7 +158,6 @@ def match_reason(
         if _parent_matches(str(candidate), parent_name_lower):
             return i18n.tr("父进程 {name}", name=candidate)
 
-    publisher_lower = (publisher or "").strip().lower()
     if publisher_lower:
         for candidate in rule.get("publishers", []) or []:
             text = str(candidate).strip().lower()
@@ -188,11 +206,28 @@ def rule_matches(
     publisher: str = "",
 ) -> bool:
     return (
-        match_reason(
-            rule, process_name_lower, cmdline, exe_hint, parent_name_lower, publisher
-        )
+        match_reason(rule, process_name_lower, cmdline, exe_hint, parent_name_lower, publisher)
         is not None
     )
+
+
+def _rule_priority(rule: Dict[str, Any]) -> int:
+    value = rule.get("priority", 0)
+    if isinstance(value, bool):
+        return 0
+    try:
+        return max(-100, min(100, int(value)))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+def ordered_rules(rules: Iterable[Dict[str, Any]]) -> Tuple[Dict[str, Any], ...]:
+    """按 priority 降序稳定排序；同优先级保持配置里的原有顺序。
+
+    通用 IDE 档案（如 VS Code）与扩展宿主规则（Cline/Roo）可能同时命中同一个
+    code.exe：具体规则通过更高 priority 先匹配，避免被应用档案吞并。
+    """
+    return tuple(sorted(rules, key=lambda rule: -_rule_priority(rule)))
 
 
 def first_match(
@@ -203,8 +238,8 @@ def first_match(
     parent_name_lower: str = "",
     publisher: str = "",
 ) -> Tuple[Optional[Dict[str, Any]], str]:
-    """按顺序返回第一条命中的规则与其原因（同一进程只归属一条规则）。"""
-    for rule in rules:
+    """按 priority 顺序返回第一条命中的规则与其原因（同一进程只归属一条规则）。"""
+    for rule in ordered_rules(rules):
         reason = match_reason(
             rule, process_name_lower, cmdline, exe_hint, parent_name_lower, publisher
         )

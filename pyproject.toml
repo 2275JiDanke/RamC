@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ramc"
-version = "0.0.1"
-description = "Windows 上 AI Agent 运行时内存清理与监控工具"
+version = "0.1.0"
+description = "Windows 上受管应用与高内存软件的运行时内存清理与监控工具"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

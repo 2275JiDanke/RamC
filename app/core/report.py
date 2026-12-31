@@ -113,11 +113,11 @@ def _short_text(value: Any, limit: int = MAX_REPORT_STRING_CHARS) -> str:
 @dataclass(frozen=True)
 class Period:
     kind: str
-    start: float          # 含
-    end: float            # 含（= 生成时刻）
-    start_date: str       # 2026-12-14
-    end_date: str         # 2026-12-18
-    label: str            # 2026-12-14（周一）– 2026-12-18（周五）
+    start: float  # 含
+    end: float  # 含（= 生成时刻）
+    start_date: str  # 2026-12-14
+    end_date: str  # 2026-12-18
+    label: str  # 2026-12-14（周一）– 2026-12-18（周五）
     days: Tuple[str, ...]  # 周期内每一天的 YYYY-MM-DD（含今天）
 
     def localized_label(self) -> str:
@@ -149,8 +149,7 @@ def period_for(kind: str, now: Optional[float] = None) -> Period:
         first = today - timedelta(days=today.weekday())
     start = datetime.combine(first, dtime.min).timestamp()
     days = tuple(
-        (first + timedelta(days=offset)).isoformat()
-        for offset in range((today - first).days + 1)
+        (first + timedelta(days=offset)).isoformat() for offset in range((today - first).days + 1)
     )
     label = i18n.tr(
         "{start}（{weekday_start}）– {end}（{weekday_end}）",
@@ -194,7 +193,7 @@ class TopAgent:
     cleanups: int
     cleaned_mb: float
     dropped_mb: float
-    drop_pct: Optional[float]     # None = 本期没有该 Agent 的带回读记录
+    drop_pct: Optional[float]  # None = 本期没有该 Agent 的带回读记录
 
     @property
     def drop_text(self) -> str:
@@ -496,9 +495,7 @@ def _saved_mb_min(
     return round(total_saved, 1)
 
 
-def _build_daily(
-    period: Period, records: Sequence[Dict[str, Any]]
-) -> List[DailyRow]:
+def _build_daily(period: Period, records: Sequence[Dict[str, Any]]) -> List[DailyRow]:
     buckets: Dict[str, Dict[str, float]] = {
         day: {"cleanups": 0, "freed_mb": 0.0, "dropped_mb": 0.0} for day in period.days
     }
@@ -535,9 +532,7 @@ def _build_daily(
     return rows
 
 
-def _build_top_agents(
-    records: Sequence[Dict[str, Any]], top_n: int
-) -> List[TopAgent]:
+def _build_top_agents(records: Sequence[Dict[str, Any]], top_n: int) -> List[TopAgent]:
     totals: Dict[str, Dict[str, Any]] = {}
     for record in records:
         pair = _settle_pair(record)
@@ -588,9 +583,7 @@ def _build_top_agents(
     return out[: max(1, int(top_n))]
 
 
-def _schedule_summary(
-    schedule_log: Sequence[Dict[str, Any]], period: Period
-) -> ScheduleSummary:
+def _schedule_summary(schedule_log: Sequence[Dict[str, Any]], period: Period) -> ScheduleSummary:
     ok = 0
     fail = 0
     for entry in schedule_log[-SCHEDULE_LOG_MAX:]:
@@ -668,9 +661,7 @@ def build_report(
         verdict = VERDICT_REBOUND
 
     skip_set = {
-        _short_text(item)
-        for item in list(skip_ids)[:MAX_REPORT_SKIP_IDS]
-        if _short_text(item)
+        _short_text(item) for item in list(skip_ids)[:MAX_REPORT_SKIP_IDS] if _short_text(item)
     }
     advice_rows: List[AdviceRow] = []
     for item in build_advice(items):
@@ -741,6 +732,26 @@ def conclusion_text(report: Report) -> str:
     )
 
 
+def value_explanation(report: Report) -> str:
+    """AP157：用回弹率 / 代价 / 有效率解释本期清理价值。"""
+    if report.empty:
+        return ""
+    if report.effective_pct is None:
+        return i18n.tr(
+            "价值解释：本期有 {n} 次清理，代价 {cost}；尚无 60 秒回读，暂不知道有效回落率与回弹率。",
+            n=report.cleanups,
+            cost=_cost_text(report),
+        )
+    rebound_pct = max(0.0, min(100.0, 100.0 - report.effective_pct))
+    return i18n.tr(
+        "价值解释：有效回落率 {eff}%，回弹率约 {rebound}%，代价 {cost}。"
+        "有效率越高、回弹与缺页代价越低，本周清理越值。",
+        eff=f"{report.effective_pct:.0f}",
+        rebound=f"{rebound_pct:.0f}",
+        cost=_cost_text(report),
+    )
+
+
 def advice_line(row: AdviceRow) -> str:
     shape = "清了也容易白清" if row.level == LEVEL_HOT else "回弹明显"
     if row.adopted:
@@ -787,9 +798,7 @@ def redact_report(report: Report) -> Report:
     """导出前脱敏：Agent / 规则名里若混入路径、邮箱、用户名等，统一替换为占位符。"""
     return replace(
         report,
-        top_agents=[
-            replace(row, name=redact_export_text(row.name)) for row in report.top_agents
-        ],
+        top_agents=[replace(row, name=redact_export_text(row.name)) for row in report.top_agents],
         advice=[replace(row, name=redact_export_text(row.name)) for row in report.advice],
     )
 
@@ -817,9 +826,7 @@ def evidence_lines(report: Report) -> List[str]:
     if report.memory is not None:
         lines.append(i18n.tr("系统已用内存：{used}", used=report.memory.text))
     else:
-        lines.append(
-            i18n.tr("系统已用内存：{used}", used=i18n.tr("—（本期没有趋势采样）"))
-        )
+        lines.append(i18n.tr("系统已用内存：{used}", used=i18n.tr("—（本期没有趋势采样）")))
     return lines
 
 
@@ -896,9 +903,9 @@ def render_markdown(report: Report) -> str:
     lines: List[str] = []
     lines.append(f"# RamC {_md_escape(i18n.tr(report.title))}")
     lines.append("")
-    lines.append("> **◈ RamC** · " + _md_escape(
-        i18n.tr("RamC · 本地离线生成 · 路径与用户名已脱敏")
-    ))
+    lines.append(
+        "> **◈ RamC** · " + _md_escape(i18n.tr("RamC · 本地离线生成 · 路径与用户名已脱敏"))
+    )
     lines.append(">")
     lines.append(
         "> "
@@ -914,6 +921,10 @@ def render_markdown(report: Report) -> str:
     lines.append(f"## {_md_escape(i18n.tr('结论'))}")
     lines.append("")
     lines.append(_md_escape(conclusion_text(report)))
+    value_text = value_explanation(report)
+    if value_text:
+        lines.append("")
+        lines.append(_md_escape(value_text))
     lines.append("")
     lines.append(f"## {_md_escape(i18n.tr('证据'))}")
     lines.append("")
@@ -937,13 +948,9 @@ def render_markdown(report: Report) -> str:
         f"| {_md_escape(i18n.tr('有效回落率'))} | {eff}（{_md_cell(report.verdict_label)}） |"
     )
     lines.append(f"| {_md_escape(i18n.tr('代价'))} | {_md_cell(_cost_text(report))} |")
-    lines.append(
-        f"| {_md_escape(i18n.tr('内存·时长（估算）'))} | {_md_cell(report.saved_text)} |"
-    )
+    lines.append(f"| {_md_escape(i18n.tr('内存·时长（估算）'))} | {_md_cell(report.saved_text)} |")
     if report.memory is not None:
-        lines.append(
-            f"| {_md_escape(i18n.tr('系统已用内存'))} | {_md_cell(report.memory.text)} |"
-        )
+        lines.append(f"| {_md_escape(i18n.tr('系统已用内存'))} | {_md_cell(report.memory.text)} |")
     else:
         lines.append(
             f"| {_md_escape(i18n.tr('系统已用内存'))} | {_md_cell(i18n.tr('—（本期没有趋势采样）'))} |"
@@ -992,10 +999,7 @@ def render_markdown(report: Report) -> str:
     lines.append("")
     lines.append(_md_escape(i18n.tr("由 RamC 在本地生成，未联网、未上传任何数据。")))
     lines.append("")
-    lines.append(
-        "> ◈ "
-        + _md_escape(i18n.tr("RamC · 本地离线生成 · 路径与用户名已脱敏"))
-    )
+    lines.append("> ◈ " + _md_escape(i18n.tr("RamC · 本地离线生成 · 路径与用户名已脱敏")))
     lines.append("")
     return "\n".join(lines)
 
@@ -1151,26 +1155,26 @@ def render_html(report: Report) -> str:
     )
     if report.top_agents:
         top_rows = "".join(
-            f"<tr><td>{_esc(agent_row.name)}</td><td class=\"num\">{agent_row.cleanups}</td>"
+            f'<tr><td>{_esc(agent_row.name)}</td><td class="num">{agent_row.cleanups}</td>'
             f'<td class="num">{_esc(fmt_mb(agent_row.cleaned_mb))}</td>'
             f'<td class="num">{_esc(fmt_mb(agent_row.dropped_mb))}</td>'
             f'<td class="num">{_esc(agent_row.drop_text)}</td></tr>'
             for agent_row in report.top_agents
         )
         top_html = (
-            f'<table><thead><tr><th>{_esc(i18n.tr("Agent"))}</th>'
+            f"<table><thead><tr><th>{_esc(i18n.tr('Agent'))}</th>"
             f'<th class="num">{_esc(i18n.tr("清理次数"))}</th>'
             f'<th class="num">{_esc(i18n.tr("报告清理"))}</th>'
             f'<th class="num">{_esc(i18n.tr("60 秒实测"))}</th>'
             f'<th class="num">{_esc(i18n.tr("有效率"))}</th></tr></thead>'
-            f'<tbody>{top_rows}</tbody></table>'
+            f"<tbody>{top_rows}</tbody></table>"
         )
     else:
-        top_html = f'<p class="meta">{_esc(i18n.tr("本期没有可归到具体 Agent 的清理释放记录。"))}</p>'
+        top_html = (
+            f'<p class="meta">{_esc(i18n.tr("本期没有可归到具体 Agent 的清理释放记录。"))}</p>'
+        )
 
-    evidence_html = "".join(
-        f"<li>{_esc(item)}</li>" for item in evidence_lines(report)
-    )
+    evidence_html = "".join(f"<li>{_esc(item)}</li>" for item in evidence_lines(report))
     advice_items: List[str] = [
         f"<li>{_esc(i18n.tr('当前一键优化跳过名单：{n} 个 Agent。', n=report.skip_total))}</li>"
     ]
@@ -1223,6 +1227,7 @@ def render_html(report: Report) -> str:
 <section class="card" data-section="conclusion">
 <h2>{_esc(i18n.tr("结论"))}</h2>
 <p class="conclusion">{_esc(conclusion_text(report))}</p>
+<p class="hint">{_esc(value_explanation(report))}</p>
 </section>
 
 <section class="card" data-section="evidence">

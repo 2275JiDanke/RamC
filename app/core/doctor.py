@@ -142,102 +142,140 @@ def diagnose(data: Inputs) -> List[Check]:
 
     # 1. 权限：最常被误判成「清理没效果」的原因
     if data.is_admin:
-        checks.append(Check(
-            "admin", LEVEL_OK,
-            i18n.tr("管理员权限正常"),
-            i18n.tr("深度清理（L2 系统缓存 / 待机列表）可以执行。"),
-            ok_noop,
-        ))
+        checks.append(
+            Check(
+                "admin",
+                LEVEL_OK,
+                i18n.tr("管理员权限正常"),
+                i18n.tr("深度清理（L2 系统缓存 / 待机列表）可以执行。"),
+                ok_noop,
+            )
+        )
     else:
-        checks.append(Check(
-            "admin", LEVEL_WARN,
-            i18n.tr("当前是普通权限，深度清理会整体跳过"),
-            i18n.tr(
-                "进程工作集（L1）照常清理；系统缓存、待机列表、Modified 列表这些"
-                "需要管理员权限的动作会被跳过，所以「释放量」看起来偏小。"
-            ),
-            i18n.tr("右键程序 → 以管理员身份运行，或在「设置 → 常规」点「以管理员身份重启」。"),
-        ))
+        checks.append(
+            Check(
+                "admin",
+                LEVEL_WARN,
+                i18n.tr("当前是普通权限，深度清理会整体跳过"),
+                i18n.tr(
+                    "进程工作集（L1）照常清理；系统缓存、待机列表、Modified 列表这些"
+                    "需要管理员权限的动作会被跳过，所以「释放量」看起来偏小。"
+                ),
+                i18n.tr("右键程序 → 以管理员身份运行，或在「设置 → 常规」点「以管理员身份重启」。"),
+            )
+        )
 
     # 2. 扫描：扫不到就没有后续一切
     if not data.scan_ok:
-        checks.append(Check(
-            "scan", LEVEL_BAD,
-            i18n.tr("本轮扫描失败"),
-            i18n.tr("进程列表没拿到，清理与告警都无从判断。"),
-            i18n.tr("诊断包里的 logs 尾部通常有原因；先点一次手动刷新重试，仍失败就导出诊断包。"),
-        ))
+        checks.append(
+            Check(
+                "scan",
+                LEVEL_BAD,
+                i18n.tr("本轮扫描失败"),
+                i18n.tr("进程列表没拿到，清理与告警都无从判断。"),
+                i18n.tr(
+                    "诊断包里的 logs 尾部通常有原因；先点一次手动刷新重试，仍失败就导出诊断包。"
+                ),
+            )
+        )
     elif data.agent_count == 0:
-        checks.append(Check(
-            "scan", LEVEL_WARN,
-            i18n.tr("没有识别到任何 Agent"),
-            i18n.tr(
-                "本轮扫到 0 个运行中的 Agent（耗时 {ms:.0f} ms）。"
-                "可能是确实没开，也可能是进程名 / 命令行没命中规则。",
-                ms=data.scan_ms,
-            ),
-            i18n.tr("打开一个 Agent 再刷新；仍为 0 就到「设置 → 规则」补一条进程名或命令行关键字。"),
-        ))
+        checks.append(
+            Check(
+                "scan",
+                LEVEL_WARN,
+                i18n.tr("没有识别到任何 Agent"),
+                i18n.tr(
+                    "本轮扫到 0 个运行中的 Agent（耗时 {ms:.0f} ms）。"
+                    "可能是确实没开，也可能是进程名 / 命令行没命中规则。",
+                    ms=data.scan_ms,
+                ),
+                i18n.tr(
+                    "打开一个 Agent 再刷新；仍为 0 就到「设置 → 规则」补一条进程名或命令行关键字。"
+                ),
+            )
+        )
     else:
-        checks.append(Check(
-            "scan", LEVEL_OK,
-            i18n.tr("识别到 {count} 个 Agent", count=data.agent_count),
-            i18n.tr("最近一轮扫描耗时 {ms:.0f} ms。", ms=data.scan_ms),
-            ok_noop,
-        ))
+        checks.append(
+            Check(
+                "scan",
+                LEVEL_OK,
+                i18n.tr("识别到 {count} 个 Agent", count=data.agent_count),
+                i18n.tr("最近一轮扫描耗时 {ms:.0f} ms。", ms=data.scan_ms),
+                ok_noop,
+            )
+        )
 
     # 3. 可回收量：先回答「到底有没有东西可清」
     if data.reclaimable_mb < CLEAN_ENOUGH_MB:
-        checks.append(Check(
-            "reclaimable", LEVEL_OK,
-            i18n.tr("当前可回收量很少，已经比较干净"),
-            i18n.tr(
-                "按一键优化口径只算出 {mb} 可回收工作集。"
-                "工作集被压到很小之后，再清也挤不出多少。",
-                mb=fmt_mb(data.reclaimable_mb),
-            ),
-            i18n.tr("不用反复点优化；等 Agent 重新干活、内存涨起来再说。"),
-        ))
+        checks.append(
+            Check(
+                "reclaimable",
+                LEVEL_OK,
+                i18n.tr("当前可回收量很少，已经比较干净"),
+                i18n.tr(
+                    "按一键优化口径只算出 {mb} 可回收工作集。"
+                    "工作集被压到很小之后，再清也挤不出多少。",
+                    mb=fmt_mb(data.reclaimable_mb),
+                ),
+                i18n.tr("不用反复点优化；等 Agent 重新干活、内存涨起来再说。"),
+            )
+        )
     else:
-        checks.append(Check(
-            "reclaimable", LEVEL_OK,
-            i18n.tr("可回收约 {mb}", mb=fmt_mb(data.reclaimable_mb)),
-            i18n.tr("这是按「跳过名单 + 最小进程阈值 + 只算可清理进程」的真实口径估算的。"),
-            i18n.tr("需要时点一键优化，或在控制台只清某几个 Agent。"),
-        ))
+        checks.append(
+            Check(
+                "reclaimable",
+                LEVEL_OK,
+                i18n.tr("可回收约 {mb}", mb=fmt_mb(data.reclaimable_mb)),
+                i18n.tr("这是按「跳过名单 + 最小进程阈值 + 只算可清理进程」的真实口径估算的。"),
+                i18n.tr("需要时点一键优化，或在控制台只清某几个 Agent。"),
+            )
+        )
 
     # 4. 内存压力：高位时才需要提醒，正常时不必制造焦虑
     if data.memory_percent >= MEMORY_BAD_PCT:
-        checks.append(Check(
-            "pressure", LEVEL_BAD,
-            i18n.tr("系统内存已用到 {pct:.0f}%", pct=data.memory_percent),
-            i18n.tr(
-                "总 {total}、可用 {avail}；"
-                "这个水位下应用会开始频繁换页，卡顿多半来自这里。",
-                total=fmt_mb(data.total_mb), avail=fmt_mb(data.available_mb),
-            ),
-            i18n.tr("先关掉不用的应用；再点一键优化回收 Agent 工作集，必要时重启占用最高的那个。"),
-        ))
+        checks.append(
+            Check(
+                "pressure",
+                LEVEL_BAD,
+                i18n.tr("系统内存已用到 {pct:.0f}%", pct=data.memory_percent),
+                i18n.tr(
+                    "总 {total}、可用 {avail}；这个水位下应用会开始频繁换页，卡顿多半来自这里。",
+                    total=fmt_mb(data.total_mb),
+                    avail=fmt_mb(data.available_mb),
+                ),
+                i18n.tr(
+                    "先关掉不用的应用；再点一键优化回收 Agent 工作集，必要时重启占用最高的那个。"
+                ),
+            )
+        )
     elif data.memory_percent >= MEMORY_WARN_PCT:
-        checks.append(Check(
-            "pressure", LEVEL_WARN,
-            i18n.tr("系统内存用到 {pct:.0f}%，偏高", pct=data.memory_percent),
-            i18n.tr(
-                "总 {total}、可用 {avail}。",
-                total=fmt_mb(data.total_mb), avail=fmt_mb(data.available_mb),
-            ),
-            i18n.tr("点一次一键优化；如果长期停在这个水位，考虑给常驻 Agent 设单 Agent 限值。"),
-        ))
+        checks.append(
+            Check(
+                "pressure",
+                LEVEL_WARN,
+                i18n.tr("系统内存用到 {pct:.0f}%，偏高", pct=data.memory_percent),
+                i18n.tr(
+                    "总 {total}、可用 {avail}。",
+                    total=fmt_mb(data.total_mb),
+                    avail=fmt_mb(data.available_mb),
+                ),
+                i18n.tr("点一次一键优化；如果长期停在这个水位，考虑给常驻 Agent 设单 Agent 限值。"),
+            )
+        )
     else:
-        checks.append(Check(
-            "pressure", LEVEL_OK,
-            i18n.tr("系统内存用到 {pct:.0f}%，水位正常", pct=data.memory_percent),
-            i18n.tr(
-                "总 {total}、可用 {avail}。",
-                total=fmt_mb(data.total_mb), avail=fmt_mb(data.available_mb),
-            ),
-            ok_noop,
-        ))
+        checks.append(
+            Check(
+                "pressure",
+                LEVEL_OK,
+                i18n.tr("系统内存用到 {pct:.0f}%，水位正常", pct=data.memory_percent),
+                i18n.tr(
+                    "总 {total}、可用 {avail}。",
+                    total=fmt_mb(data.total_mb),
+                    avail=fmt_mb(data.available_mb),
+                ),
+                ok_noop,
+            )
+        )
 
     # 5. 工作集 vs 私有提交：解释「为什么任务管理器数字没怎么降」
     if data.working_total_mb > 0 and data.private_total_mb > 0:
@@ -249,147 +287,210 @@ def diagnose(data: Inputs) -> List[Check]:
             ratio=ratio,
         )
         if ratio >= 1.5:
-            checks.append(Check(
-                "commit", LEVEL_WARN,
-                i18n.tr("私有提交远大于工作集，大部分页面已不在内存里"),
-                numbers + i18n.tr(
-                    "私有提交是进程申请到的总量，工作集只是其中「当前驻留」的部分；"
-                    "差值那部分已经在待机列表或页面文件里，随时可以再读回来——"
-                    "这也是为什么清完工作集，任务管理器的「提交大小」几乎不动。"
-                ),
-                i18n.tr("看「内存」列判断真实占用；想让提交真正降下来，只能让 Agent 自己释放缓存或重启它。"),
-            ))
+            checks.append(
+                Check(
+                    "commit",
+                    LEVEL_WARN,
+                    i18n.tr("私有提交远大于工作集，大部分页面已不在内存里"),
+                    numbers
+                    + i18n.tr(
+                        "私有提交是进程申请到的总量，工作集只是其中「当前驻留」的部分；"
+                        "差值那部分已经在待机列表或页面文件里，随时可以再读回来——"
+                        "这也是为什么清完工作集，任务管理器的「提交大小」几乎不动。"
+                    ),
+                    i18n.tr(
+                        "看「内存」列判断真实占用；想让提交真正降下来，只能让 Agent 自己释放缓存或重启它。"
+                    ),
+                )
+            )
         elif ratio >= 0.85:
-            checks.append(Check(
-                "commit", LEVEL_WARN,
-                i18n.tr("Agent 的内存大部分是私有提交"),
-                numbers + i18n.tr(
-                    "工作集只是页表里「当前驻留」的部分，私有提交是进程真正申请的量；"
-                    "回收工作集不会让提交变小，任务管理器的「提交大小」看起来就几乎不动。"
-                ),
-                i18n.tr("看「内存」列而不是「提交大小」；真正想降提交，只能让 Agent 自己释放缓存或重启。"),
-            ))
+            checks.append(
+                Check(
+                    "commit",
+                    LEVEL_WARN,
+                    i18n.tr("Agent 的内存大部分是私有提交"),
+                    numbers
+                    + i18n.tr(
+                        "工作集只是页表里「当前驻留」的部分，私有提交是进程真正申请的量；"
+                        "回收工作集不会让提交变小，任务管理器的「提交大小」看起来就几乎不动。"
+                    ),
+                    i18n.tr(
+                        "看「内存」列而不是「提交大小」；真正想降提交，只能让 Agent 自己释放缓存或重启。"
+                    ),
+                )
+            )
         else:
-            checks.append(Check(
-                "commit", LEVEL_OK,
-                i18n.tr("工作集与私有提交比例正常"),
-                numbers,
-                ok_noop,
-            ))
+            checks.append(
+                Check(
+                    "commit",
+                    LEVEL_OK,
+                    i18n.tr("工作集与私有提交比例正常"),
+                    numbers,
+                    ok_noop,
+                )
+            )
 
     # 6. 规则与名单：解释了「为什么某个 Agent 从来没被清过」
     if data.rules_enabled == 0:
-        checks.append(Check(
-            "rules", LEVEL_BAD,
-            i18n.tr("没有任何启用的规则"),
-            i18n.tr(
-                "内置与自定义规则共 {total} 条，启用 0 条，扫描必然为空。",
-                total=data.rules_total,
-            ),
-            i18n.tr("到「设置 → 规则」把要用的规则打开，或点模板库恢复默认规则。"),
-        ))
+        checks.append(
+            Check(
+                "rules",
+                LEVEL_BAD,
+                i18n.tr("没有任何启用的规则"),
+                i18n.tr(
+                    "内置与自定义规则共 {total} 条，启用 0 条，扫描必然为空。",
+                    total=data.rules_total,
+                ),
+                i18n.tr("到「设置 → 规则」把要用的规则打开，或点模板库恢复默认规则。"),
+            )
+        )
     elif data.skip_count > 0:
-        checks.append(Check(
-            "rules", LEVEL_WARN,
-            i18n.tr("{n} 个 Agent 在「一键优化」跳过名单里", n=data.skip_count),
-            i18n.tr(
-                "跳过名单只约束一键优化与自动清理，手动勾选清理仍然生效；"
-                "但如果你忘了自己加过，就会觉得「它怎么一直不清」。"
-            ),
-            i18n.tr("到「设置 → 清理策略 → 一键优化跳过名单」核对一遍，不需要的点「全部恢复」。"),
-        ))
+        checks.append(
+            Check(
+                "rules",
+                LEVEL_WARN,
+                i18n.tr("{n} 个 Agent 在「一键优化」跳过名单里", n=data.skip_count),
+                i18n.tr(
+                    "跳过名单只约束一键优化与自动清理，手动勾选清理仍然生效；"
+                    "但如果你忘了自己加过，就会觉得「它怎么一直不清」。"
+                ),
+                i18n.tr(
+                    "到「设置 → 清理策略 → 一键优化跳过名单」核对一遍，不需要的点「全部恢复」。"
+                ),
+            )
+        )
     else:
-        checks.append(Check(
-            "rules", LEVEL_OK,
-            i18n.tr("规则启用 {enabled} / {total} 条", enabled=data.rules_enabled, total=data.rules_total),
-            i18n.tr("没有 Agent 落在跳过名单里。"),
-            ok_noop,
-        ))
+        checks.append(
+            Check(
+                "rules",
+                LEVEL_OK,
+                i18n.tr(
+                    "规则启用 {enabled} / {total} 条",
+                    enabled=data.rules_enabled,
+                    total=data.rules_total,
+                ),
+                i18n.tr("没有 Agent 落在跳过名单里。"),
+                ok_noop,
+            )
+        )
 
     # 7. 保护名单：说明它是「故意不清」，不是坏了
     if data.protected_extra > 0:
-        checks.append(Check(
-            "protected", LEVEL_OK,
-            i18n.tr("保护名单里有 {n} 个自定义进程", n=data.protected_extra),
-            i18n.tr("这些进程在任何清理路径下都会被跳过（系统关键进程另有硬保护，不可移除）。"),
-            i18n.tr("确认它们确实不该清；不需要就到「清理策略 → 保护名单」移除。"),
-        ))
+        checks.append(
+            Check(
+                "protected",
+                LEVEL_OK,
+                i18n.tr("保护名单里有 {n} 个自定义进程", n=data.protected_extra),
+                i18n.tr("这些进程在任何清理路径下都会被跳过（系统关键进程另有硬保护，不可移除）。"),
+                i18n.tr("确认它们确实不该清；不需要就到「清理策略 → 保护名单」移除。"),
+            )
+        )
 
     # 8. 定时清理：只看「开关开了但兜底没生效」这种真问题
     if data.schedule_task_backup and not data.schedule_task_ready:
-        checks.append(Check(
-            "schedule", LEVEL_WARN,
-            i18n.tr("计划任务兜底没生效"),
-            i18n.tr("「用系统计划任务兜底」已打开，但系统里还没登记任务（或参数与当前设置不一致）。"),
-            i18n.tr("回到「定时清理」看状态行；确认定时清理本身已开启，再重新切一次开关触发同步。"),
-        ))
+        checks.append(
+            Check(
+                "schedule",
+                LEVEL_WARN,
+                i18n.tr("计划任务兜底没生效"),
+                i18n.tr(
+                    "「用系统计划任务兜底」已打开，但系统里还没登记任务（或参数与当前设置不一致）。"
+                ),
+                i18n.tr(
+                    "回到「定时清理」看状态行；确认定时清理本身已开启，再重新切一次开关触发同步。"
+                ),
+            )
+        )
     elif data.schedule_enabled:
         extra = (
             i18n.tr("，并已登记系统计划任务")
             if data.schedule_task_backup
             else i18n.tr("（仅程序运行时生效）")
         )
-        checks.append(Check(
-            "schedule", LEVEL_OK,
-            i18n.tr("定时清理已开启"),
-            i18n.tr(
-                "到点会按你设的时段清理{extra}，全屏 / 演示 / 会议 / 锁屏期间仍会让路。",
-                extra=extra,
-            ),
-            ok_noop,
-        ))
+        checks.append(
+            Check(
+                "schedule",
+                LEVEL_OK,
+                i18n.tr("定时清理已开启"),
+                i18n.tr(
+                    "到点会按你设的时段清理{extra}，全屏 / 演示 / 会议 / 锁屏期间仍会让路。",
+                    extra=extra,
+                ),
+                ok_noop,
+            )
+        )
     else:
-        checks.append(Check(
-            "schedule", LEVEL_OK,
-            i18n.tr("定时清理未开启"),
-            i18n.tr("目前只能手动点优化，或由告警触发自动回收。"),
-            i18n.tr("想让它在后台按时清，到「定时清理」打开开关并设几个时刻。"),
-        ))
+        checks.append(
+            Check(
+                "schedule",
+                LEVEL_OK,
+                i18n.tr("定时清理未开启"),
+                i18n.tr("目前只能手动点优化，或由告警触发自动回收。"),
+                i18n.tr("想让它在后台按时清，到「定时清理」打开开关并设几个时刻。"),
+            )
+        )
 
     # 9. 回读有效率：回答「清了到底有没有用」
     if data.history_count == 0:
-        checks.append(Check(
-            "settle", LEVEL_OK,
-            i18n.tr("还没有清理记录"),
-            i18n.tr("自检需要至少一次清理 + 60 秒回读才能判断实际效果。"),
-            i18n.tr("清一次，等记录页出现「实测」列后再来自检。"),
-        ))
+        checks.append(
+            Check(
+                "settle",
+                LEVEL_OK,
+                i18n.tr("还没有清理记录"),
+                i18n.tr("自检需要至少一次清理 + 60 秒回读才能判断实际效果。"),
+                i18n.tr("清一次，等记录页出现「实测」列后再来自检。"),
+            )
+        )
     elif data.median_drop_pct is None:
-        checks.append(Check(
-            "settle", LEVEL_OK,
-            i18n.tr("有 {n} 条清理记录，但还没有回读样本", n=data.history_count),
-            i18n.tr("60 秒回读可能被关闭、被打断，或清理时没有释放量（没有释放就不排回读）。"),
-            i18n.tr("下一次清理后等 60 秒再看；记录页底部会显示「回读 N 次」。"),
-        ))
+        checks.append(
+            Check(
+                "settle",
+                LEVEL_OK,
+                i18n.tr("有 {n} 条清理记录，但还没有回读样本", n=data.history_count),
+                i18n.tr("60 秒回读可能被关闭、被打断，或清理时没有释放量（没有释放就不排回读）。"),
+                i18n.tr("下一次清理后等 60 秒再看；记录页底部会显示「回读 N 次」。"),
+            )
+        )
     elif data.median_drop_pct < LOW_DROP_PCT:
-        checks.append(Check(
-            "settle", LEVEL_WARN,
-            i18n.tr("回读中位回落只有 {pct:.0f}%", pct=data.median_drop_pct),
-            i18n.tr(
-                "清理把页面推到待机列表，但 Agent 很快又读回来；报告释放看着大，"
-                "实际留下来的是少数。这不代表清理失败，而是这类 Agent 不适合频繁清。"
-            ),
-            i18n.tr("看记录页「清理建议」，把长期回弹高的 Agent 加进一键优化跳过名单，或者降低定时频率。"),
-        ))
+        checks.append(
+            Check(
+                "settle",
+                LEVEL_WARN,
+                i18n.tr("回读中位回落只有 {pct:.0f}%", pct=data.median_drop_pct),
+                i18n.tr(
+                    "清理把页面推到待机列表，但 Agent 很快又读回来；报告释放看着大，"
+                    "实际留下来的是少数。这不代表清理失败，而是这类 Agent 不适合频繁清。"
+                ),
+                i18n.tr(
+                    "看记录页「清理建议」，把长期回弹高的 Agent 加进一键优化跳过名单，或者降低定时频率。"
+                ),
+            )
+        )
     else:
-        checks.append(Check(
-            "settle", LEVEL_OK,
-            i18n.tr("回读中位回落 {pct:.0f}%", pct=data.median_drop_pct),
-            i18n.tr("清理后 60 秒的实测回落与报告值接近，说明这批 Agent 确实能压下去。"),
-            ok_noop,
-        ))
+        checks.append(
+            Check(
+                "settle",
+                LEVEL_OK,
+                i18n.tr("回读中位回落 {pct:.0f}%", pct=data.median_drop_pct),
+                i18n.tr("清理后 60 秒的实测回落与报告值接近，说明这批 Agent 确实能压下去。"),
+                ok_noop,
+            )
+        )
 
     # 10. 最近一次错误：有具体报错就值得看一眼
     if data.recent_error:
-        checks.append(Check(
-            "error", LEVEL_WARN,
-            i18n.tr("最近一次清理有失败项"),
-            i18n.tr("首个错误：{err}", err=data.recent_error),
-            i18n.tr(
-                "权限类错误（拒绝访问）通常是目标进程受保护或位数不同，可以忽略；"
-                "其余错误导出诊断包看 logs。"
-            ),
-        ))
+        checks.append(
+            Check(
+                "error",
+                LEVEL_WARN,
+                i18n.tr("最近一次清理有失败项"),
+                i18n.tr("首个错误：{err}", err=data.recent_error),
+                i18n.tr(
+                    "权限类错误（拒绝访问）通常是目标进程受保护或位数不同，可以忽略；"
+                    "其余错误导出诊断包看 logs。"
+                ),
+            )
+        )
 
     return checks
 
@@ -471,8 +572,12 @@ def collect_inputs(
         total_mb=float(getattr(snap, "total_mb", 0.0) or 0.0),
         available_mb=float(getattr(snap, "available_mb", 0.0) or 0.0),
         cached_mb=float(getattr(snap, "cached_mb", 0.0) or 0.0),
-        working_total_mb=round(sum(float(getattr(s, "total_memory_mb", 0.0) or 0.0) for s in running), 1),
-        private_total_mb=round(sum(float(getattr(s, "total_private_mb", 0.0) or 0.0) for s in running), 1),
+        working_total_mb=round(
+            sum(float(getattr(s, "total_memory_mb", 0.0) or 0.0) for s in running), 1
+        ),
+        private_total_mb=round(
+            sum(float(getattr(s, "total_private_mb", 0.0) or 0.0) for s in running), 1
+        ),
         rules_total=len(rule_objects),
         rules_enabled=len(config.enabled_rules()) if hasattr(config, "enabled_rules") else 0,
         skip_count=len(valid_skip_ids),
@@ -496,7 +601,9 @@ def collect(
     memory: Optional[Any] = None,
 ) -> List[Check]:
     """从配置与扫描结果收集一次快照并跑自检；供界面与诊断包共用。"""
-    return diagnose(collect_inputs(config, statuses, scan_ok=scan_ok, scan_ms=scan_ms, memory=memory))
+    return diagnose(
+        collect_inputs(config, statuses, scan_ok=scan_ok, scan_ms=scan_ms, memory=memory)
+    )
 
 
 def worst_level(checks: List[Check]) -> str:
@@ -514,7 +621,9 @@ def summary_text(checks: List[Check]) -> str:
     if bads:
         return i18n.tr(
             "{n} 项检查：{bad} 项异常、{warn} 项需要注意",
-            n=len(checks), bad=bads, warn=warns,
+            n=len(checks),
+            bad=bads,
+            warn=warns,
         )
     if warns:
         return i18n.tr("{n} 项检查：{warn} 项需要注意", n=len(checks), warn=warns)

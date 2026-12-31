@@ -30,9 +30,7 @@ def _status(
     memory_mb: float = 1500.0,
     cpu: float = 50.0,
 ) -> AgentStatus:
-    proc = ProcessMatch(
-        pid=pid, name=f"{rule_id}.exe", memory_mb=memory_mb, private_mb=memory_mb
-    )
+    proc = ProcessMatch(pid=pid, name=f"{rule_id}.exe", memory_mb=memory_mb, private_mb=memory_mb)
     return AgentStatus(
         rule_id=rule_id,
         name=rule_id,
@@ -126,9 +124,7 @@ def test_prepare_save_failure_rolls_back_all_values_and_meta(config: Config) -> 
 
 
 def test_prepare_skips_managed_keys(config: Config, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        config, "is_managed", lambda key: key == "monitor.alert_cooldown_sec"
-    )
+    monkeypatch.setattr(config, "is_managed", lambda key: key == "monitor.alert_cooldown_sec")
     config.set("monitor.alert_cooldown_sec", 120, autosave=False)
     result = scene_policy.prepare_scene(config, scene_policy.KIND_GAMING)
     assert result.ok is True
@@ -211,9 +207,7 @@ def test_corrupted_snapshot_is_ignored_safely(config: Config) -> None:
     assert scene_policy.armed_state(config) is None
     assert scene_policy.armed_kind(config) == ""
     assert scene_policy.restore_scene(config).ok is False
-    event = scene_policy.advance_presence(
-        config, Presence(scene=SCENE_FULLSCREEN), now=100.0
-    )
+    event = scene_policy.advance_presence(config, Presence(scene=SCENE_FULLSCREEN), now=100.0)
     assert event.event == "none"
 
 
@@ -236,16 +230,12 @@ def test_advance_presence_enters_then_restores_after_scene_end(config: Config) -
     assert state is not None and state["seen_active"] is True
     assert config.get("scene.preset") == "gaming"
 
-    active = scene_policy.advance_presence(
-        config, Presence(scene=SCENE_FULLSCREEN), now=40.0
-    )
+    active = scene_policy.advance_presence(config, Presence(scene=SCENE_FULLSCREEN), now=40.0)
     assert active.event == "active"
     assert config.get("scene.preset") == "gaming"
 
     # 切到另一场景（会议）也算游戏 / 全屏场景结束 → 自动恢复
-    restored = scene_policy.advance_presence(
-        config, Presence(scene=SCENE_MEETING), now=50.0
-    )
+    restored = scene_policy.advance_presence(config, Presence(scene=SCENE_MEETING), now=50.0)
     assert restored.event == "restored"
     assert restored.restore is not None and restored.restore.ok
     assert config.get("scene.preset") == "custom"
@@ -258,23 +248,16 @@ def test_advance_presence_meeting_scene_restores_only_after_seen(config: Config)
     assert scene_policy.prepare_scene(config, scene_policy.KIND_MEETING).ok
     # 尚未看到会议场景：全屏游戏不会触发恢复
     assert (
-        scene_policy.advance_presence(
-            config, Presence(scene=SCENE_FULLSCREEN), now=1.0
-        ).event
+        scene_policy.advance_presence(config, Presence(scene=SCENE_FULLSCREEN), now=1.0).event
         == "armed"
     )
     assert config.get("scene.preset") == "focus"
     assert (
-        scene_policy.advance_presence(
-            config, Presence(scene=SCENE_MEETING), now=2.0
-        ).event
+        scene_policy.advance_presence(config, Presence(scene=SCENE_MEETING), now=2.0).event
         == "entered"
     )
     # 会议结束 → 恢复
-    assert (
-        scene_policy.advance_presence(config, Presence(), now=3.0).event
-        == "restored"
-    )
+    assert scene_policy.advance_presence(config, Presence(), now=3.0).event == "restored"
     assert config.get("scene.preset") == "custom"
 
 
@@ -283,15 +266,11 @@ def test_advance_presence_reports_restore_failure(
 ) -> None:
     assert scene_policy.prepare_scene(config, scene_policy.KIND_GAMING).ok
     assert (
-        scene_policy.advance_presence(
-            config, Presence(scene=SCENE_PRESENTATION), now=1.0
-        ).event
+        scene_policy.advance_presence(config, Presence(scene=SCENE_PRESENTATION), now=1.0).event
         == "armed"
     )
     assert (
-        scene_policy.advance_presence(
-            config, Presence(scene=SCENE_FULLSCREEN), now=2.0
-        ).event
+        scene_policy.advance_presence(config, Presence(scene=SCENE_FULLSCREEN), now=2.0).event
         == "entered"
     )
     original_save = config.save
@@ -307,7 +286,7 @@ def test_advance_presence_reports_restore_failure(
 
 
 # ---------------------------------------------------------------------------
-# 核心：前台 Agent 生成中只标记不清理
+# 核心：前台应用活跃中只标记不清理
 # ---------------------------------------------------------------------------
 def test_generating_rule_ids_requires_foreground_and_cpu_activity() -> None:
     active = _status("doubao", pid=100, cpu=25.0)
@@ -315,34 +294,26 @@ def test_generating_rule_ids_requires_foreground_and_cpu_activity() -> None:
     stopped = _status("kimi", pid=300, cpu=50.0)
     stopped.running = False
     presence = Presence(foreground_pid=100)
-    assert scene_policy.generating_rule_ids([active, idle, stopped], presence, 5.0) == {
-        "doubao"
-    }
+    assert scene_policy.generating_rule_ids([active, idle, stopped], presence, 5.0) == {"doubao"}
     # 前台切到其他进程后，不再标记原 Agent
     assert (
-        scene_policy.generating_rule_ids(
-            [active, idle], Presence(foreground_pid=999), 5.0
-        )
-        == set()
+        scene_policy.generating_rule_ids([active, idle], Presence(foreground_pid=999), 5.0) == set()
     )
     # CPU 不高于阈值视为已空闲，不再标记
-    assert (
-        scene_policy.generating_rule_ids([idle], Presence(foreground_pid=200), 5.0)
-        == set()
-    )
+    assert scene_policy.generating_rule_ids([idle], Presence(foreground_pid=200), 5.0) == set()
     # 无前台 / 异常阈值不崩
     assert scene_policy.generating_rule_ids([active], None, 5.0) == set()
     assert scene_policy.generating_rule_ids([active], Presence(), 5.0) == set()
     assert scene_policy.generating_rule_ids(
-        [active], presence, "bad"  # type: ignore[arg-type]
+        [active],
+        presence,
+        "bad",  # type: ignore[arg-type]
     ) == {"doubao"}
 
 
 def test_apply_generating_marks_sets_and_clears() -> None:
     status = _status("doubao", pid=100, cpu=30.0)
-    marked = scene_policy.apply_generating_marks(
-        [status], Presence(foreground_pid=100), 5.0
-    )
+    marked = scene_policy.apply_generating_marks([status], Presence(foreground_pid=100), 5.0)
     assert marked == {"doubao"}
     assert status.cleanup_mark == scene_policy.MARK_GENERATING
     scene_policy.apply_generating_marks([status], Presence(), 5.0)
@@ -434,8 +405,7 @@ def test_scene_rules_reflect_switches_and_snapshot(config: Config) -> None:
     config.set("cleanup.pause_when_locked", False, autosave=False)
     config.set("cleanup.schedule_skip_on_battery", False, autosave=False)
     off = {
-        row.key: row
-        for row in scene_policy.scene_rules(config, Presence(scene=SCENE_LOCKED), True)
+        row.key: row for row in scene_policy.scene_rules(config, Presence(scene=SCENE_LOCKED), True)
     }
     assert off["lock"].active and not off["lock"].blocked
     assert off["battery"].active and not off["battery"].blocked
@@ -443,13 +413,9 @@ def test_scene_rules_reflect_switches_and_snapshot(config: Config) -> None:
 
 def test_current_scene_is_avoided_helper(config: Config) -> None:
     assert not scene_policy.current_scene_is_avoided(config, Presence())
-    assert scene_policy.current_scene_is_avoided(
-        config, Presence(scene=SCENE_FULLSCREEN)
-    )
+    assert scene_policy.current_scene_is_avoided(config, Presence(scene=SCENE_FULLSCREEN))
     config.set("cleanup.pause_on_fullscreen", False, autosave=False)
-    assert not scene_policy.current_scene_is_avoided(
-        config, Presence(scene=SCENE_FULLSCREEN)
-    )
+    assert not scene_policy.current_scene_is_avoided(config, Presence(scene=SCENE_FULLSCREEN))
 
 
 # ---------------------------------------------------------------------------
@@ -466,7 +432,9 @@ def test_main_window_scene_prepare_auto_path_zero_and_restore(
     monkeypatch.setattr(
         window,
         "_run_cleanup",
-        lambda pids, scope="", respect=True: runs.append((list(pids), scope)) or True,
+        lambda pids, scope="", respect=True, respect_skip_list=False: (
+            runs.append((list(pids), scope)) or True
+        ),
     )
 
     # 场景处于全屏：用户点击「进入游戏前整理一次」→ 手动整理 1 次 + 切换预设
@@ -522,12 +490,15 @@ def test_main_window_manual_alert_clean_works_inside_scene(
     monkeypatch.setattr(
         window,
         "_run_cleanup",
-        lambda pids, scope="", respect=True: runs.append((list(pids), scope)) or True,
+        lambda pids, scope="", respect=True, respect_skip_list=False: (
+            runs.append((list(pids), scope)) or True
+        ),
     )
     submitted = window._on_alert_clean("doubao")
     assert submitted is True
-    assert len(runs) == 1 and runs[0][0] == [100]
+    assert len(runs) == 1 and runs[0][0] == [(100, 0.0)]
     assert "提醒清理" in runs[0][1]
+
 
 def test_main_window_manual_restore_button_works(
     main_window, monkeypatch: pytest.MonkeyPatch
@@ -536,7 +507,9 @@ def test_main_window_manual_restore_button_works(
     monkeypatch.setattr("app.ui.main_window.is_on_battery", lambda: False)
     runs: list[tuple] = []
     monkeypatch.setattr(
-        window, "_run_cleanup", lambda pids, scope="", respect=True: runs.append(scope) or True
+        window,
+        "_run_cleanup",
+        lambda pids, scope="", respect=True, respect_skip_list=False: runs.append(scope) or True,
     )
     window.presence = PresenceMonitor(probe=lambda: Presence())
     window._presence_now = Presence()
@@ -581,7 +554,10 @@ def test_settings_scene_policy_controls_and_rule_visualization(
 
     page.sync_scene_policy_snapshot(Presence(scene=SCENE_PRESENTATION), False)
     pres_text = page._scene_rule_rows["presentation"][1].text()
-    assert "当前：演示模式" in pres_text and "当前：外接电源" in page._scene_rule_rows["battery"][1].text()
+    assert (
+        "当前：演示模式" in pres_text
+        and "当前：外接电源" in page._scene_rule_rows["battery"][1].text()
+    )
 
 
 def test_dashboard_marks_foreground_generating_agent(main_window) -> None:
@@ -600,7 +576,7 @@ def test_dashboard_marks_foreground_generating_agent(main_window) -> None:
     )
     assert item is not None
     assert "仅标记" in item.text(1)
-    assert "前台 Agent 生成中" in item.toolTip(1)
+    assert "前台应用活跃中" in item.toolTip(1)
 
     # 空闲后标记自动清除
     status.cpu_percent = 0.0
@@ -620,7 +596,15 @@ def test_ap82_i18n_has_four_languages() -> None:
     from app.core.i18n_catalog_ui_w import ROW_COUNT, ROWS
 
     assert len(ROWS) == ROW_COUNT == 54
-    kwargs = {"scene": "Gaming", "preset": "Gaming", "count": "2", "title": "Lock", "state": "On", "current": "Now: unlocked", "effect": "x"}
+    kwargs = {
+        "scene": "Gaming",
+        "preset": "Gaming",
+        "count": "2",
+        "title": "Lock",
+        "state": "On",
+        "current": "Now: unlocked",
+        "effect": "x",
+    }
     try:
         for locale, index in (("zh-TW", 1), ("en", 2), ("ja", 3)):
             i18n.set_language(locale)

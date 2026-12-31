@@ -15,13 +15,16 @@ from app.ui.tokens import Tokens, normalize_hex
 
 
 # ---------- 颜色 ----------
-@pytest.mark.parametrize("raw, expected", [
-    ("#8b5cf6", "#8B5CF6"),
-    ("8b5cf6", "#8B5CF6"),
-    ("#abc", "#AABBCC"),
-    ("abc", "#AABBCC"),
-    ("  22D3EE  ", "#22D3EE"),
-])
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("#8b5cf6", "#8B5CF6"),
+        ("8b5cf6", "#8B5CF6"),
+        ("#abc", "#AABBCC"),
+        ("abc", "#AABBCC"),
+        ("  22D3EE  ", "#22D3EE"),
+    ],
+)
 def test_normalize_hex_accepts_common_input(raw, expected):
     assert normalize_hex(raw) == expected
 
@@ -59,9 +62,7 @@ def test_density_scales_spacing(config):
 
 # ---------- 配色分层与对比度 ----------
 def _contrast(first: str, second: str) -> float:
-    la, lb = sorted(
-        (tk.relative_luminance(first), tk.relative_luminance(second)), reverse=True
-    )
+    la, lb = sorted((tk.relative_luminance(first), tk.relative_luminance(second)), reverse=True)
     return (la + 0.05) / (lb + 0.05)
 
 
@@ -79,9 +80,7 @@ def test_palette_layers_go_up_in_brightness(config, mode):
     assert contrast_side >= 1.01
     if mode == "dark":
         assert tk.relative_luminance(token.bg) < tk.relative_luminance(token.surface)
-        assert tk.relative_luminance(token.surface) < tk.relative_luminance(
-            token.surface_hover
-        )
+        assert tk.relative_luminance(token.surface) < tk.relative_luminance(token.surface_hover)
     else:
         assert tk.relative_luminance(token.bg) <= tk.relative_luminance(token.surface)
 
@@ -94,11 +93,15 @@ def test_body_text_keeps_aa_contrast(config, mode):
 
     assert _contrast(token.text, token.surface) >= 7.0, "正文对比度应到 AAA"
     assert _contrast(token.text_dim, token.surface) >= 4.5, "次要文字至少 AA"
-    # 主色既做填充也做文字：文字用的是压暗后的 accent_text
+    # 主色既做填充也做文字：若原始主色在表面 / 软底上不够 AA，则文字用调整后的 accent_text
     assert _contrast(token.accent_text, token.surface) >= 4.5, "主色文字至少 AA"
-    assert token.accent_text == token.accent or mode == "light", (
-        "深色模式不需要压暗主色"
-    )
+    if (
+        _contrast(token.accent, token.surface) >= 4.6
+        and _contrast(token.accent, token.accent_soft) >= 4.6
+    ):
+        assert token.accent_text == token.accent
+    else:
+        assert token.accent_text != token.accent
 
 
 # ---------- 主题重放 ----------

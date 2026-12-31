@@ -11,7 +11,9 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parents[1]
 _CJK = re.compile(r"[\u4e00-\u9fff]")
 _KANA = re.compile(r"[\u3040-\u30ff]")
-_SIMPLIFIED_ONLY = set("简扫选设录权规还这为个时说话实际应务单双云端络错误发现价趋势结论证据议档导读页签删库费击尽优静")
+_SIMPLIFIED_ONLY = set(
+    "简扫选设录权规还这为个时说话实际应务单双云端络错误发现价趋势结论证据议档导读页签删库费击尽优静"
+)
 
 
 def test_audit_repository_is_clean():
@@ -131,7 +133,9 @@ def test_message_box_dynamic_prompts_are_localized():
 
     i18n.set_language("en")
     try:
-        items, kwargs = _translate_message_args((None, "导出完成", "已导出 3 天到：\nC:\\out.csv"), {})
+        items, kwargs = _translate_message_args(
+            (None, "导出完成", "已导出 3 天到：\nC:\\out.csv"), {}
+        )
         assert items[1] == "Export complete"
         assert items[2].startswith("Exported")
         assert "C:\\out.csv" in items[2]

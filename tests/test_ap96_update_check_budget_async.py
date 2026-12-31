@@ -90,9 +90,7 @@ def _single_case(tmp_path: Path) -> dict:
 
 def test_check_feed_reports_budget_usage_and_payload_fields(tmp_path: Path) -> None:
     case = _single_case(tmp_path)
-    result = update_channel.check_feed(
-        case["feed"], "stable", trust_path=case["trust"]
-    )
+    result = update_channel.check_feed(case["feed"], "stable", trust_path=case["trust"])
     assert result.status == "update_available" and result.can_install
     assert result.budget_exceeded is False
     assert result.bytes_verified == case["artifact"].stat().st_size
@@ -144,9 +142,7 @@ def test_check_feed_candidate_budget_prevents_partial_result(tmp_path: Path) -> 
         manifest_name="b-lower.json",
     )
 
-    limited = update_channel.check_feed(
-        feed, "stable", trust_path=trust, max_candidates_verified=1
-    )
+    limited = update_channel.check_feed(feed, "stable", trust_path=trust, max_candidates_verified=1)
     assert limited.status == "budget_exceeded"
     assert limited.budget_exceeded is True
     assert not limited.can_install and limited.preview is None
@@ -154,9 +150,7 @@ def test_check_feed_candidate_budget_prevents_partial_result(tmp_path: Path) -> 
     assert "asset_invalid" in statuses and "budget_exceeded" in statuses
     assert limited.bytes_verified > 0
 
-    allowed = update_channel.check_feed(
-        feed, "stable", trust_path=trust, max_candidates_verified=2
-    )
+    allowed = update_channel.check_feed(feed, "stable", trust_path=trust, max_candidates_verified=2)
     assert allowed.status == "update_available" and allowed.can_install
     assert allowed.preview is not None and allowed.preview.version == "9.9.9"
 

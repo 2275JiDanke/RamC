@@ -52,9 +52,7 @@ def test_machine_target_requires_machine_flag_and_allows_program_files(
 
     monkeypatch.setattr(setup_app, "_required_known_folder", fake_required)
     # 本用例只验证位置规则；ACL/属主校验由 AP107 的独立用例覆盖。
-    monkeypatch.setattr(
-        setup_app, "_validate_machine_install_security", lambda *_a, **_k: None
-    )
+    monkeypatch.setattr(setup_app, "_validate_machine_install_security", lambda *_a, **_k: None)
     machine_target = fake_pf / "RamC"
     with pytest.raises(ValueError, match="系统目录"):
         setup_app.validate_install_target(machine_target)
@@ -102,9 +100,7 @@ def test_machine_install_uses_common_shortcuts_and_hklm(
         return real_required(csidl, label)
 
     monkeypatch.setattr(setup_app, "_required_known_folder", fake_required)
-    monkeypatch.setattr(
-        setup_app, "_validate_machine_install_security", lambda *_a, **_k: None
-    )
+    monkeypatch.setattr(setup_app, "_validate_machine_install_security", lambda *_a, **_k: None)
     monkeypatch.setattr(setup_app, "_apply_admin_security", lambda *_a, **_k: None)
     target = fake_pf / "RamC"
     exe = setup_app.install(
@@ -146,7 +142,7 @@ def test_write_registry_uses_hklm_for_machine_install(
         HKEY_LOCAL_MACHINE=2,
         REG_DWORD=4,
         REG_SZ=1,
-        CreateKey=lambda root, path: (calls.append((root, path)) or FakeKey()),
+        CreateKey=lambda root, path: calls.append((root, path)) or FakeKey(),
         SetValueEx=lambda key, name, _reserved, _kind, value: values.__setitem__(name, value),
     )
     monkeypatch.setitem(sys.modules, "winreg", fake_winreg)
@@ -237,9 +233,7 @@ def test_new_powershell_scripts_parse_without_syntax_errors(monkeypatch) -> None
     ]
     target = ROOT / "build_check" / "_ap88_uninstall_probe" / "RamC"
     target.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(
-        setup_app, "_validate_target_location", lambda p, machine=False: Path(p)
-    )
+    monkeypatch.setattr(setup_app, "_validate_target_location", lambda p, machine=False: Path(p))
     try:
         setup_app.write_uninstaller(target, machine=True)
         paths.append(target / "uninstall.ps1")

@@ -263,7 +263,9 @@ def test_elevated_rejects_user_writable_trust_feed_stage_and_backup(
     user_trust = user_dir / "update_trust.json"
     user_feed = user_dir / "feed"
     user_feed.mkdir()
-    upd.write_manifest(json.loads(case["manifest"].read_text(encoding="utf-8")), user_feed / "manifest.json")
+    upd.write_manifest(
+        json.loads(case["manifest"].read_text(encoding="utf-8")), user_feed / "manifest.json"
+    )
     (user_feed / case["artifact"].name).write_bytes(case["artifact"].read_bytes())
 
     key_id, error = upd.trust_key(case["public"], "user", path=user_trust)
@@ -398,7 +400,9 @@ def test_elevated_settings_disables_user_update_actions(
         assert "提权实例" in page.lbl_update_action.text()
         info: list[tuple[str, str]] = []
         monkeypatch.setattr(page, "_show_update_info", lambda t, b: info.append((t, b)))
-        monkeypatch.setattr(page, "_confirm_update_action", lambda *_a, **_k: pytest.fail("提权实例不应弹确认框"))
+        monkeypatch.setattr(
+            page, "_confirm_update_action", lambda *_a, **_k: pytest.fail("提权实例不应弹确认框")
+        )
         page._on_update_stage_clicked()
         page._on_update_apply_clicked()
         page._on_update_rollback_clicked()
@@ -432,9 +436,7 @@ def test_non_elevated_settings_does_not_confirm_tampered_stage(
     target.write_bytes(b"OLD-EXE")
     preview = upd.load_manifest(manifest_path, trust_path=trust)
     updates_dir = tmp_path / "updates"
-    staged, error = upd.stage_update(
-        preview, artifact, target, updates_dir=updates_dir
-    )
+    staged, error = upd.stage_update(preview, artifact, target, updates_dir=updates_dir)
     assert staged is not None, error
     # 暂存 exe 被替换后，UI 不应再将伪造元数据展示到确认框或启动更新
     Path(staged.new_file).write_bytes(b"MZ-AP103-USER-" + b"y" * 48)
@@ -448,7 +450,9 @@ def test_non_elevated_settings_does_not_confirm_tampered_stage(
     warnings: list[tuple[str, str]] = []
     monkeypatch.setattr(page, "_show_update_info", lambda t, b: info.append((t, b)))
     monkeypatch.setattr(page, "_show_update_warning", lambda t, b: warnings.append((t, b)))
-    monkeypatch.setattr(page, "_confirm_update_action", lambda *_a, **_k: pytest.fail("不应确认篡改暂存"))
+    monkeypatch.setattr(
+        page, "_confirm_update_action", lambda *_a, **_k: pytest.fail("不应确认篡改暂存")
+    )
     page._refresh_update_actions()
     assert page.btn_update_apply.isEnabled() is False
     page._on_update_apply_clicked()

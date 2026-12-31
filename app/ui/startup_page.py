@@ -1,4 +1,3 @@
-
 """startup_page.py - 启动项页（v0.56.0，阶段 C1）。
 
 只读扫描注册表 Run、启动文件夹与登录任务；可切换项支持禁用和恢复。
@@ -107,9 +106,7 @@ class StartupPage(QWidget):
         token = tk.current()
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(
-            token.sp(28), token.sp(18), token.sp(28), token.sp(16)
-        )
+        outer.setContentsMargins(token.sp(28), token.sp(18), token.sp(28), token.sp(16))
         outer.setSpacing(token.sp(14))
 
         self.header = ConsoleHeader(
@@ -120,8 +117,12 @@ class StartupPage(QWidget):
             status_tone="paused",
         )
         self.btn_refresh = icon_button(
-            "refresh", "重新扫描启动项", icon_size=token.sp(16), box=34,
-            level="accent", object_name="ConsoleIcon",
+            "refresh",
+            "重新扫描启动项",
+            icon_size=token.sp(16),
+            box=34,
+            level="accent",
+            object_name="ConsoleIcon",
         )
         self.btn_refresh.clicked.connect(lambda: self.refresh())
         self.header.add_action(self.btn_refresh)
@@ -229,7 +230,9 @@ class StartupPage(QWidget):
         self.tree.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.tree.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         header_view = self.tree.header()
-        header_view.setFixedHeight(max(token.sp(36), QFontMetrics(token.font(11, 600)).height() + token.sp(14)))
+        header_view.setFixedHeight(
+            max(token.sp(36), QFontMetrics(token.font(11, 600)).height() + token.sp(14))
+        )
         header_view.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         header_view.setStretchLastSection(False)
         for column in range(6):
@@ -245,6 +248,15 @@ class StartupPage(QWidget):
         self.view_stack.addWidget(self.empty)
         list_card.body.addWidget(self.view_stack, 1)
         body.addWidget(list_card, 1)
+
+        # 首次进入页面、后台扫描尚未完成时也先按当前语言把表头列宽撑开，
+        # 避免沿用 QTreeWidget 默认 100px 列宽把 Command / Location 裁成半截。
+        init_token = tk.current()
+        fm_head = QFontMetrics(self.tree.header().font())
+        for column, header in enumerate(
+            i18n.tr(text) for text in ("名称", "来源", "状态", "命令 / 位置", "备注", "操作")
+        ):
+            self.tree.setColumnWidth(column, fm_head.horizontalAdvance(header) + init_token.sp(34))
 
         self._update_restore_button()
 
@@ -295,18 +307,21 @@ class StartupPage(QWidget):
         self._scan_running = False
         self._scan_error_message = message
         self.btn_refresh.setEnabled(True)
-        self.summary_hint.setText(with_next_step(i18n.tr("启动项扫描失败：{message}", message=message), "startup_scan_failed"))
+        self.summary_hint.setText(
+            with_next_step(
+                i18n.tr("启动项扫描失败：{message}", message=message), "startup_scan_failed"
+            )
+        )
 
     def apply_theme(self) -> None:
         """主题/字号切换后刷新图标、间距与行样式（图标颜色创建时烘焙）。"""
         token = tk.current()
-        layout_of(self).setContentsMargins(
-            token.sp(28), token.sp(18), token.sp(28), token.sp(16)
-        )
+        layout_of(self).setContentsMargins(token.sp(28), token.sp(18), token.sp(28), token.sp(16))
         layout_of(self).setSpacing(token.sp(14))
         self.header.apply_theme()
         icon_sz = token.sp(16)
-        self.btn_refresh.setIcon(vector.icon("refresh", token.accent, icon_sz))
+        icon_color = token.spot_text if token.flat else token.accent
+        self.btn_refresh.setIcon(vector.icon("refresh", icon_color, icon_sz))
         self.btn_refresh.setIconSize(QSize(icon_sz, icon_sz))
         self.lbl_list_count.setFixedHeight(
             max(token.sp(24), QFontMetrics(token.font(11, 500)).height() + token.sp(6))
@@ -314,15 +329,10 @@ class StartupPage(QWidget):
         self._render()
 
     def retranslate_dynamic(self) -> None:
-        """运行期切换语言后按当前语言重算统计、筛选与警告文案。"""
-        if self._scan_done:
-            self._render()
-        elif self._scan_running:
-            self.summary_hint.setText(i18n.tr("正在扫描启动项（含登录任务）…"))
-            self.lbl_impact_summary.setText(i18n.tr("影响评估：扫描中…"))
-        else:
-            self.summary_hint.setText(i18n.tr("正在准备扫描…"))
-            self.lbl_impact_summary.setText(i18n.tr("影响评估：尚未扫描"))
+        """运行期切换语言后按当前语言重算统计、筛选、表头列宽与警示文案。"""
+        # 表头文案会被 UiSupportFilter 翻译，但列宽必须按新语言重新度量；
+        # 否则扫描尚未结束时（如首次进入页面）会沿用中文表头算出的窄列宽。
+        self._render()
 
     def _on_filter_changed(self, index: int) -> None:
         self._filter_index = index
@@ -357,9 +367,7 @@ class StartupPage(QWidget):
                 )
             )
             self.lbl_impact_summary.setText(
-                impact_summary_text(
-                    [item.id for item in self._scan.items], self._scan.impacts
-                )
+                impact_summary_text([item.id for item in self._scan.items], self._scan.impacts)
             )
         if self._scan.warnings:
             self.lbl_warnings.setText(
@@ -376,19 +384,16 @@ class StartupPage(QWidget):
         fm_title = QFontMetrics(token.font(12, 600))
         fm_body = QFontMetrics(token.font(11, 400))
         fm_mono = QFontMetrics(token.font(11, 400, mono=True))
-        fm_head = QFontMetrics(token.font(11, 600))
-        self.lbl_list_count.setFixedHeight(
-            max(token.sp(24), fm_body.height() + token.sp(6))
-        )
+        # 表头实际按 QHeaderView 当前字体绘制（可能受全局字体 / 缩放 / 样式覆盖影响），
+        # 列宽度量必须使用同一字体，否则外层字体变大时表头会被裁切。
+        fm_head = QFontMetrics(self.tree.header().font())
+        self.lbl_list_count.setFixedHeight(max(token.sp(24), fm_body.height() + token.sp(6)))
         row_h = max(token.sp(42), fm_body.height() + token.sp(18))
-        self.tree.header().setFixedHeight(
-            max(token.sp(36), fm_head.height() + token.sp(14))
-        )
+        self.tree.header().setFixedHeight(max(token.sp(36), fm_head.height() + token.sp(14)))
         headers = [
-            i18n.tr(text)
-            for text in ("名称", "来源", "状态", "命令 / 位置", "备注", "操作")
+            i18n.tr(text) for text in ("名称", "来源", "状态", "命令 / 位置", "备注", "操作")
         ]
-        col_widths = [fm_head.horizontalAdvance(h) + token.sp(26) for h in headers]
+        col_widths = [fm_head.horizontalAdvance(h) + token.sp(34) for h in headers]
         for item in items:
             state_text = i18n.tr("已启用" if item.enabled else "已禁用")
             original_note = _note_text(item.note) if item.note else ""
@@ -407,9 +412,7 @@ class StartupPage(QWidget):
             ]
             for col, text, fm, lo, hi in values:
                 need = fm.horizontalAdvance(text) + token.sp(30)
-                col_widths[col] = max(
-                    col_widths[col], max(token.sp(lo), min(token.sp(hi), need))
-                )
+                col_widths[col] = max(col_widths[col], max(token.sp(lo), min(token.sp(hi), need)))
         for column in range(6):
             self.tree.setColumnWidth(column, int(col_widths[column]))
 
@@ -447,11 +450,7 @@ class StartupPage(QWidget):
             row.setFont(4, token.font(11, 400))
             row.setForeground(
                 4,
-                QColor(
-                    token.text_dim
-                    if (item.note or impact is not None)
-                    else token.text_faint
-                ),
+                QColor(token.text_dim if (item.note or impact is not None) else token.text_faint),
             )
             self.tree.addTopLevelItem(row)
             for column in range(6):
@@ -475,9 +474,7 @@ class StartupPage(QWidget):
         label.setObjectName("StatusOn" if item.enabled else "StatusOff")
         label.setAlignment(Qt.AlignCenter)
         label.setFixedHeight(max(token.sp(24), fm.height() + token.sp(8)))
-        label.setMinimumWidth(
-            max(token.sp(60), fm.horizontalAdvance(text) + token.sp(24))
-        )
+        label.setMinimumWidth(max(token.sp(60), fm.horizontalAdvance(text) + token.sp(24)))
         label.setToolTip(
             i18n.tr("该项会随系统登录自动启动")
             if item.enabled
@@ -501,26 +498,21 @@ class StartupPage(QWidget):
             label.setObjectName("StatusReadonly")
             label.setAlignment(Qt.AlignCenter)
             label.setFixedHeight(max(token.sp(24), fm.height() + token.sp(8)))
-            label.setMinimumWidth(
-                max(token.sp(64), fm.horizontalAdvance(text) + token.sp(24))
-            )
+            label.setMinimumWidth(max(token.sp(64), fm.horizontalAdvance(text) + token.sp(24)))
             label.setToolTip(
-                escape_qt_text(i18n.translate_text(item.note or "")
-                or i18n.tr("由系统任务计划程序管理"))
+                escape_qt_text(
+                    i18n.translate_text(item.note or "") or i18n.tr("由系统任务计划程序管理")
+                )
             )
             box.addWidget(label)
-            holder.setMinimumWidth(
-                max(token.sp(90), label.minimumWidth() + token.sp(4))
-            )
+            holder.setMinimumWidth(max(token.sp(90), label.minimumWidth() + token.sp(4)))
             return holder
         text = i18n.tr("恢复" if not item.enabled else "禁用")
         button = QPushButton(text)
         button.setObjectName("RowPillAccent" if not item.enabled else "RowPill")
         button.setCursor(Qt.PointingHandCursor)
         button.setFixedHeight(max(token.sp(26), fm.height() + token.sp(8)))
-        button.setMinimumWidth(
-            max(token.sp(58), fm.horizontalAdvance(text) + token.sp(28))
-        )
+        button.setMinimumWidth(max(token.sp(58), fm.horizontalAdvance(text) + token.sp(28)))
         button.setToolTip(
             i18n.tr("恢复该启动项")
             if not item.enabled
@@ -530,9 +522,7 @@ class StartupPage(QWidget):
         )
         button.clicked.connect(lambda _checked=False, it=item: self._toggle(it))
         box.addWidget(button)
-        holder.setMinimumWidth(
-                max(token.sp(90), button.minimumWidth() + token.sp(4))
-            )
+        holder.setMinimumWidth(max(token.sp(90), button.minimumWidth() + token.sp(4)))
         return holder
 
     def _toggle(self, item: StartupItem) -> None:
@@ -554,7 +544,5 @@ class StartupPage(QWidget):
         self.refresh()
 
     def _update_restore_button(self) -> None:
-        has_disabled = any(
-            (not item.enabled) and item.can_toggle for item in self._scan.items
-        )
+        has_disabled = any((not item.enabled) and item.can_toggle for item in self._scan.items)
         self.btn_restore_all.setEnabled(has_disabled)

@@ -29,8 +29,9 @@ from .base import t
 class GlassScrollBar(QScrollBar):
     """通透胶囊拇指滚动条，行为与 QScrollBar 完全一致。"""
 
-    def __init__(self, orientation: Qt.Orientation = Qt.Vertical,
-                 parent: Optional[QWidget] = None) -> None:
+    def __init__(
+        self, orientation: Qt.Orientation = Qt.Vertical, parent: Optional[QWidget] = None
+    ) -> None:
         super().__init__(orientation, parent)
         self.setObjectName("GlassScrollBar")
         self.setAttribute(Qt.WA_Hover, True)
@@ -92,7 +93,7 @@ class GlassScrollBar(QScrollBar):
     def _fade_idle(self) -> None:
         if self._hovered:
             return
-        if not motion.allows(ambient=False):
+        if not motion.allowed(ambient=False):
             self._alpha = 0.55
             self.update()
             return
@@ -108,7 +109,7 @@ class GlassScrollBar(QScrollBar):
     def leaveEvent(self, event) -> None:  # noqa: N802
         self._hovered = False
         self._animate(self._width_anim, "_hover", 0.0, 150)
-        if motion.allows(ambient=False):
+        if motion.allowed(ambient=False):
             self._idle_timer.start()
         else:
             self._alpha = 0.55
@@ -117,7 +118,18 @@ class GlassScrollBar(QScrollBar):
 
     def hideEvent(self, event) -> None:  # noqa: N802
         self._idle_timer.stop()
+        self.clear_hover()
         super().hideEvent(event)
+
+    def clear_hover(self) -> None:
+        self._idle_timer.stop()
+        self._hovered = False
+        self._animate(self._width_anim, "_hover", 0.0, 150)
+        if not motion.allowed(ambient=False):
+            self._alpha = 0.55
+        else:
+            self._idle_timer.start()
+        self.update()
 
     # ---------- 绘制 ----------
     def paintEvent(self, event) -> None:  # noqa: N802

@@ -1,4 +1,3 @@
-
 """main_window.py - 主窗口：只做「装配」与「窗口本身」。
 
 依赖方向（后续改动请守住）：
@@ -18,13 +17,14 @@ MainWindow 的职责只剩三件：
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import sys
 import threading
 import time
 from ctypes import wintypes
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple, cast
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple, cast
 
 from PySide6.QtCore import (
     QEasingCurve,
@@ -53,10 +53,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..core import adaptive, datadir, eco, llm_view, scene_policy, update_audit
+from ..core import adaptive, datadir, eco, llm_view, scene_policy, time_policy, update_audit
 from ..core import i18n as _i18n
 from ..core import llm as llm_core
 from ..core import peaks as peaks_store
+from ..core.app_profiles import suggest_rule_from_process
 from ..core.attribution import (
     EVENT_CLEANUP,
     EVENT_LLM_LOAD,
@@ -79,6 +80,7 @@ from ..core.memory import (
     reclaimable_summary,
     trim_own_working_set,
 )
+from ..core.memory_guard import GuardAction, GuardDecision
 from ..core.notifications import (
     KIND_ALERT,
     KIND_CLEAN,
@@ -90,6 +92,7 @@ from ..core.notifications import (
     LEVEL_WARN,
     NotificationStore,
 )
+from ..core.outcome import active_skip_names
 from ..core.presence import (
     Presence,
     PresenceMonitor,
@@ -97,32 +100,37 @@ from ..core.presence import (
 )
 from ..core.presence import avoid_reason as scene_avoid_reason
 from ..core.report import append_schedule_event
-from ..core.scanner import AgentScanner, AgentStatus, ProcessMatch, ScanTimings
+from ..core.scanner import (
+    AgentScanner,
+    AgentStatus,
+    ProcessMatch,
+    ProcessSample,
+    ScanTimings,
+)
 from ..core.schedule import SCHEDULE_MIN_IDLE_SEC as CORE_SCHEDULE_MIN_IDLE_SEC
 from ..core.schedule import is_on_battery, pick_cleanable_pids
+from ..core.self_usage import SelfBudgetState, SelfUsageMeter
 from ..core.settle import measure
 from ..core.trend_store import TrendStore, clamp_retention
+from ..core.workload import WorkloadMonitor, WorkloadSample
 from ..log import get_logger
 from ..resources import vector
 from ..resources.icons import app_icon
 from ..services.cleanup_service import CleanupService
+from ..services.guard_service import GuardService
 from ..services.scan_service import ScanService
-from . import motion
+from ..services.trend_writer import TrendWriter
+from . import hover_guard, motion, wheel_guard
 from . import tokens as tk
 from .alert_manager import AlertManager
 from .async_bridge import emit_signal_if_alive
 from .components import GooeyNavDock, NavButton, SidebarResizeHandle, Toast, layout_of
 from .dashboard import DashboardPage
-from .disk_page import DiskPage
 from .error_guidance import with_next_step
-from .help import HelpPage
-from .history import HistoryPage
 from .keyboard import cycle_order, first_focusable, focus_widget, set_tab_chain
-from .notifications_dialog import NotificationCenterDialog
 from .safe_text import escape_qt_text
 from .schedule_controller import ScheduleController
-from .settings import SettingsPage
-from .startup_page import StartupPage
+from .startup_tasks import StartupTaskQueue
 from .theme import build_stylesheet
 from .theme_registry import ThemeRegistry
 from .titlebar import TitleBar
@@ -133,6 +141,14 @@ from .update_check_async import (
     start_online_check,
     start_update_check,
 )
+
+if TYPE_CHECKING:
+    # AP117：非首屏页面按需导入，缩短冷启动模块加载时间
+    from .disk_page import DiskPage
+    from .help import HelpPage
+    from .history import HistoryPage
+    from .settings import SettingsPage
+    from .startup_page import StartupPage
 
 # 清理后多久回读一次：太短会被系统还没来得及拉回，太长用户已经离开页面。
 # 60 秒大约是「Agent 下一次心跳/刷新」的常见间隔。
@@ -145,6 +161,17 @@ SETTLE_WATCHDOG_MS = 30_000
 MAX_INSTANCE_MESSAGE_BYTES = 8192
 MAX_INSTANCE_MESSAGE_CHARS = 4096
 
+# AP117：启动/露头阶段单次任务统一错峰时间线（毫秒，相对窗口显示时刻）
+STARTUP_POLICY_DELAY_MS = 250
+STARTUP_TREND_DELAY_MS = 350
+STARTUP_LLM_DELAY_MS = 500
+STARTUP_NOTICE_DELAY_MS = 750
+STARTUP_WELCOME_DELAY_MS = 1100
+STARTUP_PERIODIC_TIMERS_DELAY_MS = 1600
+STARTUP_UPDATE_DELAY_MS = 2400
+SHOW_TREND_DELAY_MS = 120
+TRIM_RETRY_MS = 1500
+
 # ---- Win32 消息常量：电源广播与外壳重建（nativeEvent 里用） ----
 WM_POWERBROADCAST = 0x0218
 PBT_APMSUSPEND = 0x0004
@@ -154,13 +181,13 @@ PBT_APMRESUMEAUTOMATIC = 0x0012
 _TASKBAR_CREATED = 0
 
 
-
 def scene_policy_text_preset(kind: str) -> str:
     """场景准备对应的预设名（供状态提示使用；未找到时回退为空串）。"""
     from ..core import scene_presets
 
     preset = scene_presets.get_preset(scene_policy.PRESET_FOR_KIND.get(kind, ""))
     return preset.name if preset is not None else ""
+
 
 def _taskbar_created_message() -> int:
     """Explorer（外壳）重建后广播的 `TaskbarCreated` 消息号；取不到返回 0。"""
@@ -290,9 +317,7 @@ class StatusStrip(QWidget):
         failed: bool = False,
         reason: str = "",
     ) -> None:
-        self._pending_state = (
-            None if waiting <= 0 else (waiting, scanning, failed, reason)
-        )
+        self._pending_state = None if waiting <= 0 else (waiting, scanning, failed, reason)
         self._render_pending()
 
     def _render_pending(self) -> None:
@@ -313,15 +338,11 @@ class StatusStrip(QWidget):
                 escape_qt_text(_i18n.translate_text(reason or "复扫失败，点「重试回读」再试一次"))
             )
         else:
-            suffix = (
-                " · 等待扫描" if scanning else " · 等 60 秒"
-            )
+            suffix = " · 等待扫描" if scanning else " · 等 60 秒"
             self.pending.setText(_i18n.translate_text(f"回读 {waiting} 次{suffix}"))
             self.pending.setStyleSheet("")
             self.pending.setToolTip(
-                _i18n.translate_text(
-                    "清理完成后会在 60 秒后复扫，实测回落会写进记录页「实测」列"
-                )
+                _i18n.translate_text("清理完成后会在 60 秒后复扫，实测回落会写进记录页「实测」列")
             )
         self.pending.setVisible(True)
         self.settle_retry.setVisible(failed)
@@ -386,7 +407,14 @@ class MainWindow(QMainWindow):
         self._scene_notice_at = 0.0
         # 场景感知（v0.48.0）：每轮扫描探一次，告警与定时清理共用同一份快照
         self.presence = PresenceMonitor()
+        self.workload = WorkloadMonitor()
+        self._workload_now = WorkloadSample()
         self._presence_now = Presence()
+        # beta0.0.10：自身占用真实采样与「连续超预算 -> 非核心刷新软降级」状态
+        self._self_usage_meter = SelfUsageMeter()
+        self._self_budget = SelfBudgetState()
+        self._cleanup_skip_ids_snapshot: Set[str] = set()
+        self._cleanup_running_names: Dict[str, str] = {}
         # v0.68.0（AP82）：前台生成中 Agent 标记 / 电池供电快照（设置页可视化共用）
         self._generating_ids: Set[str] = set()
         self._on_battery = False
@@ -414,17 +442,33 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         if app is not None:
             app.applicationStateChanged.connect(self._on_app_state_changed)
-        # 窗口不可见时每 5 分钟给自己清一次工作集（扫描会持续碰页面，清一次
-        # 过几分钟又涨回来；周期补刀比一次性清完更接近「常驻低占用」）
+            # AP-171 / AP-173：全局滚轮保护与 hover 残留治理（幂等）
+            wheel_guard.ensure_installed(app)
+            hover_guard.ensure_installed(app)
+        # 窗口不可见时周期性归还工作集；周期收紧到 30 秒，减少扫描触碰页面后
+        # 工作集回升带来的常驻占用（只归还物理页，不改变私有提交）。
         self._trim_timer = QTimer(self)
-        self._trim_timer.setInterval(60 * 1000)
+        self._trim_timer.setInterval(30 * 1000)
         self._trim_timer.timeout.connect(self._trim_self_now)
+        # 隐藏到托盘后把非当前页（设置/历史/帮助/启动项/磁盘）卸载掉，
+        # 只保留当前页；下次切页会重新走懒加载，后台少驻留几十 MB 控件与缓存。
+        self._page_hibernate_timer = QTimer(self)
+        self._page_hibernate_timer.setSingleShot(True)
+        self._page_hibernate_timer.setInterval(1200)
+        self._page_hibernate_timer.timeout.connect(self._hibernate_inactive_pages_when_hidden)
+        # 扫描进行中先不修剪工作集，避免和扫描线程抢页/抢 CPU，稍后重试
+        self._trim_retry_timer = QTimer(self)
+        self._trim_retry_timer.setSingleShot(True)
+        self._trim_retry_timer.setInterval(TRIM_RETRY_MS)
+        self._trim_retry_timer.timeout.connect(self._trim_self_now)
+        # AP117：启动后 0–3 秒的单次任务统一进入错峰队列，后台周期定时器延后启动
+        self._startup_tasks = StartupTaskQueue(self)
+        self._startup_tasks_queued = False
         # 企业策略变更检测（AP87）：不热更新，定期比较启动快照并提示「重启后生效」
         self._last_policy_change_notified = ""
         self._policy_timer = QTimer(self)
         self._policy_timer.setInterval(60_000)
         self._policy_timer.timeout.connect(self._check_policy_change)
-        self._policy_timer.start()
         # 软件更新自动检查（AP95）：仅按周期检查本地更新源并提示，绝不自动安装
         # AP96：检查在后台线程执行，结果回主线程后才更新去重标记与提示
         self._last_update_notified = ""
@@ -449,7 +493,7 @@ class MainWindow(QMainWindow):
         self._update_timer = QTimer(self)
         self._update_timer.setInterval(6 * 60 * 60 * 1000)
         self._update_timer.timeout.connect(self._auto_check_update)
-        self._server = None          # 单实例 QLocalServer，由 main.py 注入
+        self._server = None  # 单实例 QLocalServer，由 main.py 注入
         self._server_name = ""
         # 提交清理任务时的 PID → (rule_id, Agent 名)，用于把释放量记到具体 Agent 头上
         self._pid_owner: Dict[int, Tuple[str, str]] = {}
@@ -513,10 +557,12 @@ class MainWindow(QMainWindow):
             logger.info("开机延迟启动：%d 秒后再开始扫描与监控", self._boot_delay_s)
             self._boot_timer.start(self._boot_delay_s * 1000)
             self.status_strip.show_message(
-                f"开机延迟启动：{self._boot_delay_s} 秒后开始监控（设置 → 运行可改）",
+                _i18n.tr(
+                    "开机延迟启动：{seconds} 秒后开始监控（设置 → 运行可改）",
+                    seconds=self._boot_delay_s,
+                ),
                 8000,
             )
-        self._llm_timer.start()
         self._update_mute_chip()
         text, tip = self._last_cleanup_text()
         self.dashboard.set_last_cleanup(text, tip)
@@ -530,14 +576,16 @@ class MainWindow(QMainWindow):
             )
         if self._startup_notice:
             self.status_strip.show_message(self._startup_notice, 10000)
-        if self.config.get("monitor.ignore_scope_notice", False) and not self.config.get(
-            "monitor.ignore_scope_toast_shown", False
-        ):
-            QTimer.singleShot(1200, self, self._show_ignore_scope_notice)
         self.config.save()
         from .accessibility import apply_ui_support
+
         apply_ui_support(self)
         self.setProperty("_ui_support_locale", _i18n.current_locale())
+        self._startup_tasks.schedule(
+            "periodic_timers",
+            STARTUP_PERIODIC_TIMERS_DELAY_MS,
+            self._start_periodic_timers,
+        )
 
     # ------------------------------------------------------------------
     # 骨架
@@ -604,6 +652,15 @@ class MainWindow(QMainWindow):
         self._settings_page: Optional[SettingsPage] = None
         self._help_page: Optional[HelpPage] = None
         self._page_hosts: Dict[int, QWidget] = {}
+        # AP116：首次可见切页先亮出轻量占位，真实页面在下一轮事件循环构建；
+        # 分片构建（设置页）与刷新任务都延后到首帧之后，切换手感更跟手。
+        self._page_placeholders: Dict[int, QWidget] = {}
+        self._page_build_timers: Dict[int, QTimer] = {}
+        self._pending_settings_page: Optional[SettingsPage] = None
+        self._pending_page_focus: Optional[int] = None
+        self._dirty_locale_pages: Set[int] = set()
+        self._page_refresh_timers: Dict[int, QTimer] = {}
+        self._page_refresh_at: Dict[int, float] = {}
         self._pending_scan_timings: Optional[ScanTimings] = None
         for host_index in (1, 2, 3, 4, 5):
             host = QWidget()
@@ -643,17 +700,23 @@ class MainWindow(QMainWindow):
     def _build_history_page(self) -> None:
         if self._history_page is not None:
             return
+        from .history import HistoryPage
+
+        self._cancel_page_build(1)
         page = HistoryPage(self.config)
         page.cleanupSkipChanged.connect(self._on_cleanup_skip_changed)
         page.ecoApplyRequested.connect(self._on_eco_apply)
         page.ecoRestoreRequested.connect(self._on_eco_restore_rule)
         page.statusMessage.connect(lambda msg: self.status_strip.show_message(msg, 5000))
-        page.cleared.connect(lambda: self.status_strip.show_message(_i18n.tr("清理记录已清空"), 3000))
+        page.cleared.connect(
+            lambda: self.status_strip.show_message(_i18n.tr("清理记录已清空"), 3000)
+        )
         page.exported.connect(
             lambda path: self.status_strip.show_message(
                 _i18n.tr("已导出清理历史：{path}", path=path), 5000
             )
         )
+        self._drop_page_placeholder(1)
         self._page_hosts[1].layout().addWidget(page)  # type: ignore[union-attr]
         self._history_page = page
         self._support_page(page)
@@ -668,8 +731,12 @@ class MainWindow(QMainWindow):
     def _build_startup_page(self) -> None:
         if self._startup_page is not None:
             return
+        from .startup_page import StartupPage
+
+        self._cancel_page_build(4)
         page = StartupPage()
         page.statusMessage.connect(lambda msg: self.status_strip.show_message(msg, 5000))
+        self._drop_page_placeholder(4)
         self._page_hosts[4].layout().addWidget(page)  # type: ignore[union-attr]
         self._startup_page = page
         self._support_page(page)
@@ -684,11 +751,15 @@ class MainWindow(QMainWindow):
     def _build_disk_page(self) -> None:
         if self._disk_page is not None:
             return
+        from .disk_page import DiskPage
+
+        self._cancel_page_build(5)
         page = DiskPage(
             config=self.config,
             state_path=datadir.disk_state_path(),
         )
         page.statusMessage.connect(lambda msg: self.status_strip.show_message(msg, 6000))
+        self._drop_page_placeholder(5)
         self._page_hosts[5].layout().addWidget(page)  # type: ignore[union-attr]
         self._disk_page = page
         self._support_page(page)
@@ -713,10 +784,104 @@ class MainWindow(QMainWindow):
         assert self._help_page is not None
         return self._help_page
 
-    def _build_settings_page(self) -> None:
+    def _build_settings_page(self, *, defer_sections: bool = False) -> None:
         if self._settings_page is not None:
             return
+        if self._pending_settings_page is not None:
+            if not defer_sections:
+                self._pending_settings_page.finish_deferred_now()
+            return
+        self._cancel_page_build(2)
+        if defer_sections:
+            self._build_settings_page_deferred()
+            return
+        from .settings import SettingsPage
+
         page = SettingsPage(self.config)
+        self._install_settings_page(page)
+
+    def _build_settings_page_deferred(self) -> None:
+        """首帧已显示占位后，分片构建设置页；完成后才挂到窗口并补状态。"""
+        from .settings import SettingsPage
+
+        self._deferred_settings_theme_epoch = self._theme_applied
+        page = SettingsPage(self.config, defer_sections=True)
+        self._pending_settings_page = page
+        page.buildFinished.connect(lambda p=page: self._install_settings_page(p))
+
+    def _cancel_pending_settings_build(self) -> None:
+        """停止并丢弃尚未安装的延迟设置页，避免窗口销毁后分片回调再触发。"""
+        page = self._pending_settings_page
+        self._pending_settings_page = None
+        if page is None:
+            return
+        try:
+            timer = getattr(page, "_deferred_timer", None)
+            if timer is not None:
+                timer.stop()
+            page.buildFinished.disconnect()
+        except (RuntimeError, TypeError):
+            pass
+        with contextlib.suppress(RuntimeError):
+            page.deleteLater()
+
+    def _install_settings_page(self, page: SettingsPage) -> None:
+        if getattr(self, "_quitting", False):
+            if self._pending_settings_page is page:
+                self._pending_settings_page = None
+            try:
+                timer = getattr(page, "_deferred_timer", None)
+                if timer is not None:
+                    timer.stop()
+                page.deleteLater()
+            except RuntimeError:
+                pass
+            return
+        if self._settings_page is not None:
+            page.deleteLater()
+            return
+        if self._pending_settings_page is page:
+            self._pending_settings_page = None
+        app = QApplication.instance()
+        hover_filter = hover_guard.suspend_installed(app)
+        wheel_filter = wheel_guard.suspend_installed(app)
+        try:
+            self._connect_settings_page(page)
+            self._drop_page_placeholder(2)
+            # 首次挂载 1100+ 控件会触发大量 polish/Show 事件，暂停两个应用级
+            # 鼠标过滤器，避免无谓的 Python 回调拖慢首帧（主题应用同策略）。
+            self._page_hosts[2].layout().addWidget(page)  # type: ignore[union-attr]
+        finally:
+            hover_guard.resume_installed(hover_filter, app)
+            wheel_guard.resume_installed(wheel_filter, app)
+        self._settings_page = page
+        locale_changed = str(page.property("_ui_support_locale") or "") != _i18n.current_locale()
+        self._support_page(page)
+        if locale_changed:
+            if hasattr(page, "refresh_language_labels"):
+                page.refresh_language_labels()
+            self._retranslate_widget_tree_dynamic(page)
+        if (
+            getattr(self, "_deferred_settings_theme_epoch", self._theme_applied)
+            != self._theme_applied
+        ):
+            self.theme_registry.replay(page)
+        # 懒加载期间攒下的状态补一次，界面不会看起来像「没刷新」
+        if self._pending_scan_timings is not None:
+            page.update_scan_timings(self._pending_scan_timings)
+            self._pending_scan_timings = None
+        page.refresh_cleanup_skip()
+        page.sync_auto_scan(bool(self.config.get("monitor.auto_scan", True)))
+        page.refresh_unmatched_ignore()
+        page.update_guard_statuses(self.statuses)
+        page.refresh_llm_status()
+        page.sync_scene_policy_snapshot(self._presence_now, self._on_battery)
+        self._sync_settings_theme_mode()
+        if self._pending_page_focus == 2 and self.stack.currentIndex() == 2 and self.isVisible():
+            self._pending_page_focus = None
+            self._focus_page(2)
+
+    def _connect_settings_page(self, page: SettingsPage) -> None:
         page.themeChanged.connect(self._on_theme_changed)
         page.languageApplied.connect(self._on_language_applied)
         page.behaviorChanged.connect(self._on_behavior_changed)
@@ -731,25 +896,16 @@ class MainWindow(QMainWindow):
         page.backupRestored.connect(self._on_backup_restored)
         page.cleanupSkipChanged.connect(self._on_cleanup_skip_changed_from_settings)
         page.ecoRestoreRequested.connect(self._on_eco_restore_all)
-        page.onlineUpdateQuitRequested.connect(lambda: self._quit("update"))
-        self._page_hosts[2].layout().addWidget(page)  # type: ignore[union-attr]
-        self._settings_page = page
-        self._support_page(page)
-        # 懒加载期间攒下的状态补一次，界面不会看起来像「没刷新」
-        if self._pending_scan_timings is not None:
-            page.update_scan_timings(self._pending_scan_timings)
-            self._pending_scan_timings = None
-        page.refresh_cleanup_skip()
-        page.sync_auto_scan(bool(self.config.get("monitor.auto_scan", True)))
-        page.refresh_unmatched_ignore()
-        page.refresh_llm_status()
-        page.sync_scene_policy_snapshot(self._presence_now, self._on_battery)
-        self._sync_settings_theme_mode()
+        page.onlineUpdateQuitRequested.connect(lambda msg: self._quit("update"))
 
     def _build_help_page(self) -> None:
         if self._help_page is not None:
             return
+        from .help import HelpPage
+
+        self._cancel_page_build(3)
         page = HelpPage(self.tokens)
+        self._drop_page_placeholder(3)
         self._page_hosts[3].layout().addWidget(page)  # type: ignore[union-attr]
         self._help_page = page
         self._support_page(page)
@@ -760,6 +916,7 @@ class MainWindow(QMainWindow):
         if str(page.property("_ui_support_locale") or "") == locale:
             return
         from .accessibility import apply_ui_support
+
         apply_ui_support(page)
         page.setProperty("_ui_support_locale", locale)
 
@@ -774,11 +931,144 @@ class MainWindow(QMainWindow):
             animate=False,
         )
 
-    def _ensure_page(self, index: int) -> None:
+    def _page_widget(self, index: int) -> Optional[QWidget]:
+        if index == 0:
+            return self.dashboard
+        attr = {
+            1: "_history_page",
+            2: "_settings_page",
+            3: "_help_page",
+            4: "_startup_page",
+            5: "_disk_page",
+        }.get(index)
+        if attr is None:
+            return None
+        return cast(Optional[QWidget], getattr(self, attr, None))
+
+    def _is_page_built(self, index: int) -> bool:
+        return index == 0 or self._page_widget(index) is not None
+
+    def _cancel_page_build(self, index: int) -> None:
+        timer = self._page_build_timers.pop(index, None)
+        if timer is not None:
+            timer.stop()
+            timer.deleteLater()
+
+    def _drop_page_placeholder(self, index: int) -> None:
+        placeholder = self._page_placeholders.pop(index, None)
+        if placeholder is None:
+            return
+        parent = placeholder.parentWidget()
+        layout = parent.layout() if parent is not None else None
+        if layout is not None:
+            layout.removeWidget(placeholder)
+        placeholder.hide()
+        placeholder.deleteLater()
+
+    def _ensure_page_placeholder(self, index: int) -> None:
+        host = self._page_hosts.get(index)
+        if host is None or index in self._page_placeholders:
+            return
+        placeholder = QWidget(host)
+        placeholder.setObjectName("PagePlaceholder")
+        layout = QVBoxLayout(placeholder)
+        layout.setContentsMargins(0, 0, 0, 0)
+        label = QLabel(_i18n.tr("正在打开…"), placeholder)
+        label.setObjectName("PlaceholderHint")
+        label.setTextFormat(Qt.PlainText)
+        label.setAlignment(Qt.AlignCenter)
+        layout.addWidget(label)
+        host_layout = host.layout()
+        if host_layout is not None:
+            host_layout.addWidget(placeholder)
+        self._page_placeholders[index] = placeholder
+
+    def _schedule_page_build(self, index: int) -> None:
+        if self._is_page_built(index):
+            return
+        if index == 2 and self._pending_settings_page is not None:
+            return
+        timer = self._page_build_timers.get(index)
+        if timer is not None and timer.isActive():
+            return
+        self._cancel_page_build(index)
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        # 让出一帧，先把占位页画出来，再开始构建真正的页面
+        timer.setInterval(16)
+        timer.timeout.connect(lambda idx=index: self._complete_deferred_page(idx))
+        self._page_build_timers[index] = timer
+        timer.start()
+
+    def _complete_deferred_page(self, index: int) -> None:
+        self._cancel_page_build(index)
+        if self._is_page_built(index):
+            return
+        if self.stack.currentIndex() != index:
+            return
+        self._ensure_page(index, defer_sections=(index == 2))
+        if index == 2 and self._pending_settings_page is not None:
+            return
+        self._schedule_page_refresh(index)
+        if self._pending_page_focus == index:
+            self._pending_page_focus = None
+            self._focus_page(index)
+
+    def _schedule_page_refresh(self, index: int) -> None:
+        if index not in (1, 4, 5):
+            return
+        if self.stack.currentIndex() != index:
+            return
+        if self._page_widget(index) is None:
+            return
+        old = self._page_refresh_timers.pop(index, None)
+        if old is not None:
+            old.stop()
+            old.deleteLater()
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.setInterval(0)
+        timer.timeout.connect(lambda idx=index: self._run_page_refresh(idx))
+        self._page_refresh_timers[index] = timer
+        timer.start()
+
+    def _run_page_refresh(self, index: int) -> None:
+        timer = self._page_refresh_timers.pop(index, None)
+        if timer is not None:
+            timer.deleteLater()
+        if self.stack.currentIndex() != index:
+            return
+        now = time.monotonic()
+        min_interval = {1: 0.8, 4: 1.2, 5: 1.5}.get(index, 1.0)
+        if now - self._page_refresh_at.get(index, 0.0) < min_interval:
+            return
+        self._page_refresh_at[index] = now
+        if index == 1 and self._history_page is not None:
+            self._history_page.refresh()
+        elif index == 4 and self._startup_page is not None:
+            self._startup_page.refresh_async()
+        elif index == 5 and self._disk_page is not None:
+            self._disk_page.refresh_async()
+
+    def ensure_page_ready(self, index: int) -> Optional[QWidget]:
+        """同步完成懒加载（供测试 / 基准 / 外部直接访问页面数据前调用）。"""
+        if index == 0:
+            return self.dashboard
+        self._cancel_page_build(index)
+        if index == 2 and self._pending_settings_page is not None:
+            self._pending_settings_page.finish_deferred_now()
+        elif not self._is_page_built(index):
+            self._ensure_page(index)
+        if index == 2 and self._pending_settings_page is not None:
+            self._pending_settings_page.finish_deferred_now()
+        self._drop_page_placeholder(index)
+        return self._page_widget(index)
+
+    def _ensure_page(self, index: int, *, defer_sections: bool = False) -> None:
         if index == 1:
             self._build_history_page()
         elif index == 2:
-            self._build_settings_page()
+            self._build_settings_page(defer_sections=defer_sections)
         elif index == 3:
             self._build_help_page()
         elif index == 4:
@@ -794,42 +1084,106 @@ class MainWindow(QMainWindow):
         self._sync_motion_state()
         self._sync_scan_interval()
         self._schedule_self_trim()
+        if not self._quitting:
+            self._page_hibernate_timer.start()
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt 回调
         super().showEvent(event)
         self._sync_motion_state()
+        self._page_hibernate_timer.stop()
         self._trim_timer.stop()
+        self._trim_retry_timer.stop()
         self._sync_scan_interval()
+        # 隐藏期间跳过了设置页状态回调；露头时先把最新扫描结果补回去
+        if self.stack.currentIndex() == 2 and self._settings_page is not None:
+            self._settings_page.update_guard_statuses(self.statuses)
         # 窗口可能很久没露面（托盘里待了一天）：露头时把趋势卡与隐藏期间积攒的
         # 扫描结果按当前状态补画一次（AP93：隐藏时跳过整表重绘以压低空闲 CPU）
         if self._status_ui_dirty:
             self._refresh_status_ui()
-        elif getattr(self, "trend_store", None) is not None:
-            self.dashboard.refresh_trend()
-        # 本地模型（v0.54.0）：窗口露头时补一次探测（15 秒节流，后台不发请求）
-        self._request_llm_refresh(force=False)
-        self._check_policy_change()
         self._sync_update_timer()
+        self._schedule_startup_tasks()
+
+    def _start_periodic_timers(self) -> None:
+        """AP117：首屏稳定后再启动 45s / 60s 周期定时器，避开启动尖峰。"""
+        if self._quitting:
+            return
+        if not self._policy_timer.isActive():
+            self._policy_timer.start()
+        if not self._llm_timer.isActive():
+            self._llm_timer.start()
+
+    def _schedule_startup_tasks(self) -> None:
+        """AP117：把露头后的单次任务排进统一错峰队列。
+
+        策略检查 / 本地模型探测每次露头都要做（每次最多一个在等待）；
+        欢迎弹窗、迁移提示、更新检查有各自去重标记，不会重复触发。
+        """
+        if self._quitting:
+            return
+        self._startup_tasks_queued = True
+        if getattr(self, "trend_store", None) is not None:
+            trend_delay = (
+                SHOW_TREND_DELAY_MS if self._trend_initial_refresh_done else STARTUP_TREND_DELAY_MS
+            )
+            self._startup_tasks.schedule(
+                "trend_refresh", trend_delay, self._refresh_dashboard_trends_if_visible
+            )
+        self._startup_tasks.schedule(
+            "policy_check", STARTUP_POLICY_DELAY_MS, self._check_policy_change
+        )
+        self._startup_tasks.schedule(
+            "llm_refresh",
+            STARTUP_LLM_DELAY_MS,
+            lambda: self._request_llm_refresh(force=False),
+        )
+        if self.config.get("monitor.ignore_scope_notice", False) and not self.config.get(
+            "monitor.ignore_scope_toast_shown", False
+        ):
+            self._startup_tasks.schedule(
+                "ignore_notice",
+                STARTUP_NOTICE_DELAY_MS,
+                self._show_ignore_scope_notice_if_visible,
+            )
+        self._schedule_welcome_dialog()
         from ..core import project_links
 
-        has_update_source = bool(
-            str(self.config.get("update.feed_dir", "") or "").strip()
-        ) or project_links.repo_configured()
-        if (
+        has_update_source = (
+            bool(str(self.config.get("update.feed_dir", "") or "").strip())
+            or project_links.repo_configured()
+        )
+        should_check_update = (
             not self._update_checked
             and not getattr(self, "_update_check_scheduled", False)
             and not getattr(self, "_update_check_running", False)
             and not getattr(self, "_update_debounce_pending", False)
             and bool(self.config.get("update.auto_update", False))
             and has_update_source
+        )
+        if should_check_update and self._startup_tasks.schedule(
+            "update_check", STARTUP_UPDATE_DELAY_MS, self._run_scheduled_update_check
         ):
             self._update_check_scheduled = True
-            QTimer.singleShot(2500, self, self._run_scheduled_update_check)
-        self._schedule_welcome_dialog()
+
+    def _refresh_dashboard_trends_if_visible(self) -> None:
+        if self._quitting or not self.isVisible():
+            return
+        store = getattr(self, "trend_store", None)
+        if store is None:
+            return
+        self.dashboard.refresh_trends_now()
+        self._trend_initial_refresh_done = True
+
+    def _show_ignore_scope_notice_if_visible(self) -> None:
+        if self._quitting or not self.isVisible():
+            return
+        self._show_ignore_scope_notice()
 
     def _run_scheduled_update_check(self) -> None:
         """执行首次露头延迟检查；避免窗口短时间内反复显示时排队多次检查。"""
         self._update_check_scheduled = False
+        if getattr(self, "_quitting", False):
+            return
         if getattr(self, "_update_debounce_pending", False):
             return
         self._auto_check_update()
@@ -840,10 +1194,13 @@ class MainWindow(QMainWindow):
     def _schedule_welcome_dialog(self) -> None:
         if getattr(self, "_welcome_dialog_scheduled", False):
             return
-        if not self._welcome_dialog_allowed():
+        if self._quitting or not self._welcome_dialog_allowed():
+            return
+        if not self._startup_tasks.schedule(
+            "welcome_dialog", STARTUP_WELCOME_DELAY_MS, self._maybe_show_welcome_dialog
+        ):
             return
         self._welcome_dialog_scheduled = True
-        QTimer.singleShot(700, self, self._maybe_show_welcome_dialog)
 
     def _welcome_dialog_allowed(self) -> bool:
         from .welcome_dialog import should_show_welcome
@@ -872,7 +1229,64 @@ class MainWindow(QMainWindow):
                 self._welcome_dialog = None
 
         dialog.finished.connect(_cleanup)
+        dialog.actionRequested.connect(self._on_welcome_action)
         dialog.open()
+
+    def _on_welcome_action(self, action: str) -> None:
+        """首启向导完成后的统一收尾：刷新配置驱动的界面、语言/主题并执行首个动作。"""
+        if getattr(self, "_quitting", False):
+            return
+        dialog = self.sender()
+        language_changed = bool(getattr(dialog, "language_changed", False))
+        appearance_changed = bool(getattr(dialog, "appearance_changed", False))
+        self._on_behavior_changed()
+        if language_changed:
+            self._on_language_applied("")
+        if appearance_changed:
+            self._apply_theme()
+            self._sync_settings_theme_mode()
+        self._sync_settings_after_wizard()
+        if action == "cleanup":
+            self._clean_all()
+
+    def _sync_settings_after_wizard(self) -> None:
+        """向导可能修改了开关/启动延迟；设置页若已构建立即对齐控件，不必重启。"""
+        page = self._settings_page
+        if page is None:
+            return
+        for attr, key in (
+            ("sw_startup", "general.run_at_startup"),
+            ("sw_start_min", "general.start_minimized"),
+            ("sw_tray_icon", "general.show_tray_icon"),
+            ("sw_tray", "general.minimize_to_tray_on_close"),
+        ):
+            widget = getattr(page, attr, None)
+            if widget is not None and hasattr(widget, "setChecked"):
+                widget.blockSignals(True)
+                widget.setChecked(bool(self.config.get(key, False)))
+                widget.blockSignals(False)
+        combo = getattr(page, "cmb_boot_delay", None)
+        if combo is not None and hasattr(combo, "findData"):
+            delay = int(self.config.get("monitor.start_delay_seconds", 0) or 0)
+            index = combo.findData(delay)
+            if index >= 0:
+                combo.blockSignals(True)
+                combo.setCurrentIndex(index)
+                combo.blockSignals(False)
+        refresh = getattr(page, "refresh_language_labels", None)
+        if callable(refresh):
+            refresh()
+
+    def _on_dashboard_guard_changed(self, enabled: bool) -> None:
+        """简单模式面板切换自动守护：配置已由面板写入，这里同步服务与界面。"""
+        if getattr(self, "_quitting", False):
+            return
+        self._sync_guard_after_config_change()
+        if self._settings_page is not None and hasattr(
+            self._settings_page, "apply_experience_mode"
+        ):
+            self._settings_page.apply_experience_mode()
+        self.status_strip.show_message("自动守护已开启" if enabled else "自动守护已关闭", 3000)
 
     def _current_update_config_signature(self) -> Tuple[str, str, bool]:
         feed = str(self.config.get("update.feed_dir", "") or "").strip()
@@ -966,6 +1380,7 @@ class MainWindow(QMainWindow):
                 return
             self._update_check_generation += 1
             self._update_check_running = True
+            self._arm_update_check_watchdog(self._update_check_generation)
             start_online_check(bridge, self._update_check_generation, channel)
             return
         bridge = getattr(self, "_update_check_bridge", None)
@@ -980,35 +1395,53 @@ class MainWindow(QMainWindow):
             return
         self._update_check_generation += 1
         self._update_check_running = True
-        start_update_check(
-            bridge, self._update_check_generation, feed, channel
+        self._arm_update_check_watchdog(self._update_check_generation)
+        start_update_check(bridge, self._update_check_generation, feed, channel)
+
+    def _arm_update_check_watchdog(self, generation: int) -> None:
+        """AP138（L-7）：后台线程若因桥接对象销毁等原因没能回报，超时后释放忙标志。"""
+        from ..core import github_update
+
+        timeout_ms = int((github_update.CHECK_TOTAL_DEADLINE_S + 5.0) * 1000)
+        QTimer.singleShot(
+            timeout_ms,
+            self,
+            lambda gen=generation: self._clear_stale_update_check_running(gen),
         )
+
+    def _clear_stale_update_check_running(self, generation: int) -> None:
+        if generation == getattr(self, "_update_check_generation", 0):
+            self._update_check_running = False
 
     def _on_auto_online_done(self, generation: int, info: Any) -> None:
         if getattr(self, "_quitting", False):
             return
         if generation != getattr(self, "_update_check_generation", 0):
             return
-        self._update_check_running = False
-        self._apply_auto_online_result(info)
+        try:
+            self._apply_auto_online_result(info)
+        finally:
+            self._update_check_running = False
 
     def _on_auto_online_failed(self, generation: int, message: str) -> None:
         if getattr(self, "_quitting", False):
             return
         if generation != getattr(self, "_update_check_generation", 0):
             return
-        self._update_check_running = False
         logger.debug("在线自动检查更新失败：%s", message)
         from ..core import github_update
 
-        self._apply_auto_online_result(
-            github_update.OnlineUpdateInfo(
-                ok=False,
-                status="network_error",
-                channel=str(self.config.get("update.channel", "stable") or "stable"),
-                error=message or "在线检查失败",
+        try:
+            self._apply_auto_online_result(
+                github_update.OnlineUpdateInfo(
+                    ok=False,
+                    status="network_error",
+                    channel=str(self.config.get("update.channel", "stable") or "stable"),
+                    error=message or "在线检查失败",
+                )
             )
-        )
+        finally:
+            self._update_check_running = False
 
     def _apply_auto_online_result(self, info: Any) -> None:
         """在线自动检查只做提示；下载与安装仍需用户在设置页显式确认。"""
@@ -1035,7 +1468,9 @@ class MainWindow(QMainWindow):
         self._notify(
             KIND_SYSTEM,
             _i18n.tr("发现可用更新"),
-            _i18n.tr("新版本 {version} 已发布，请到 设置 → 运行 → 维护 → 软件更新 查看", version=version),
+            _i18n.tr(
+                "新版本 {version} 已发布，请到 设置 → 运行 → 维护 → 软件更新 查看", version=version
+            ),
             LEVEL_INFO,
         )
 
@@ -1044,15 +1479,16 @@ class MainWindow(QMainWindow):
             return
         if generation != getattr(self, "_update_check_generation", 0):
             return
-        self._update_check_running = False
-        self._apply_auto_update_result(result)
+        try:
+            self._apply_auto_update_result(result)
+        finally:
+            self._update_check_running = False
 
     def _on_auto_update_failed(self, generation: int, message: str) -> None:
         if getattr(self, "_quitting", False):
             return
         if generation != getattr(self, "_update_check_generation", 0):
             return
-        self._update_check_running = False
         logger.debug("自动检查更新失败：%s", message)
         from ..core import update_channel
 
@@ -1065,7 +1501,10 @@ class MainWindow(QMainWindow):
             feed_dir=feed,
             error=message or "更新检查失败",
         )
-        self._apply_auto_update_result(result)
+        try:
+            self._apply_auto_update_result(result)
+        finally:
+            self._update_check_running = False
 
     def _apply_auto_update_result(self, result: Any) -> None:
         """只在 GUI 主线程更新结果、去重标记与提示，绝不暂存 / 安装。"""
@@ -1136,7 +1575,9 @@ class MainWindow(QMainWindow):
         """窗口可见且应用在前台才允许动效；隐藏 / 最小化 / 切到别的应用立刻暂停。"""
         app = QApplication.instance()
         visible = self.isVisible() and not self.isMinimized()
-        active = True if app is None else app.applicationState() == Qt.ApplicationState.ApplicationActive
+        active = (
+            True if app is None else app.applicationState() == Qt.ApplicationState.ApplicationActive
+        )
         motion.hub.set_foreground(bool(visible and active))
 
     def _on_app_state_changed(self, _state) -> None:
@@ -1151,6 +1592,76 @@ class MainWindow(QMainWindow):
         """
         self._sync_scan_interval()
         self._schedule_self_trim()
+        if not self._quitting:
+            self._page_hibernate_timer.start()
+
+    def _hibernate_inactive_pages_when_hidden(self) -> None:
+        """隐藏驻留时卸载未显示的懒加载页面；当前页保留以免丢失未提交草稿。"""
+        if self._quitting or self.isVisible():
+            return
+        released = self._hibernate_inactive_pages()
+        if released:
+            logger.info("窗口已隐藏，释放 %d 个非当前页面以降低后台驻留", released)
+            self._trim_retry_timer.start(250)
+
+    def _hibernate_inactive_pages(self) -> int:
+        """卸载所有非当前页；返回释放数量。只处理 1..5 号懒加载页。"""
+        current = self.stack.currentIndex()
+        released = 0
+        for index in (1, 2, 3, 4, 5):
+            if index == current:
+                continue
+            if self._hibernate_page(index):
+                released += 1
+        return released
+
+    def _hibernate_page(self, index: int) -> bool:
+        if index not in (1, 2, 3, 4, 5) or index == self.stack.currentIndex():
+            return False
+        self._cancel_page_build(index)
+        self._drop_page_placeholder(index)
+        refresh = self._page_refresh_timers.pop(index, None)
+        if refresh is not None:
+            refresh.stop()
+            refresh.deleteLater()
+        if index == 2:
+            pending = self._pending_settings_page
+            if pending is not None:
+                draft = getattr(pending, "_appearance_draft", None)
+                if draft is not None and bool(getattr(draft, "has_changes", False)):
+                    return False
+                self._cancel_pending_settings_build()
+        page = self._page_widget(index)
+        if page is None:
+            return False
+        if index == 2:
+            draft = getattr(page, "_appearance_draft", None)
+            if draft is not None and bool(getattr(draft, "has_changes", False)):
+                # 有未应用的设置草稿：保留页面，避免隐藏到托盘时悄悄丢失
+                return False
+            cancel_check = getattr(page, "_cancel_update_check", None)
+            if callable(cancel_check):
+                cancel_check()
+            cancel_online = getattr(page, "_cancel_online_update", None)
+            if callable(cancel_online):
+                cancel_online()
+        attr = {
+            1: "_history_page",
+            2: "_settings_page",
+            3: "_help_page",
+            4: "_startup_page",
+            5: "_disk_page",
+        }[index]
+        parent = page.parentWidget()
+        layout = parent.layout() if parent is not None else None
+        if layout is not None:
+            layout.removeWidget(page)
+        page.hide()
+        page.deleteLater()
+        setattr(self, attr, None)
+        self._dirty_locale_pages.discard(index)
+        self._page_refresh_at.pop(index, None)
+        return True
 
     def _schedule_self_trim(self) -> None:
         """窗口不可见时给自己做一次 EmptyWorkingSet，之后每 60 秒补一次（AP93：原 5 分钟
@@ -1163,12 +1674,19 @@ class MainWindow(QMainWindow):
         """
         if self._quitting or not bool(self.config.get("ui.trim_on_hide", True)):
             return
-        QTimer.singleShot(800, self, self._trim_self_now)
+        self._trim_retry_timer.start(800)
         self._trim_timer.start()
 
     def _trim_self_now(self) -> None:
         if self._quitting or self.isVisible():
             self._trim_timer.stop()
+            self._trim_retry_timer.stop()
+            return
+        scan_service = getattr(self, "scan_service", None)
+        if scan_service is not None and getattr(scan_service, "busy", False):
+            # 扫描进行中不抢主线程与工作集页，等这一轮结束再重试
+            if not self._trim_retry_timer.isActive():
+                self._trim_retry_timer.start(TRIM_RETRY_MS)
             return
         before = own_memory_counters()
         ok, message = trim_own_working_set()
@@ -1189,12 +1707,15 @@ class MainWindow(QMainWindow):
         """页面 → 窗口：页面只表达意图，具体动作由窗口/服务完成。"""
         self.dashboard.cleanupPids.connect(self._on_cleanup_pids)
         self.dashboard.cleanupAll.connect(self._clean_all)
+        self.dashboard.guardChanged.connect(self._on_dashboard_guard_changed)
         self.dashboard.autoScanChanged.connect(self._on_dashboard_auto)
         self.dashboard.refreshRequested.connect(self._manual_refresh)
         self.dashboard.addAgentRequested.connect(lambda: self._switch_page(2))
         self.dashboard.unmatchedRuleRequested.connect(self._on_unmatched_rule)
+        self.dashboard.unmatchedQuickAddRequested.connect(self._on_unmatched_quick_add)
         self.dashboard.unmatchedIgnoreRequested.connect(self._on_unmatched_ignore)
         self.dashboard.agentLimitChanged.connect(self._on_agent_limit_changed)
+        self.dashboard.outcomeSkipRequested.connect(self._on_outcome_skip_requested)
         self.dashboard.ecoApplyRequested.connect(self._on_eco_apply)
         self.dashboard.ecoRestoreRequested.connect(self._on_eco_restore_rule)
         self.dashboard.llmRefreshRequested.connect(self._on_llm_refresh_clicked)
@@ -1204,9 +1725,7 @@ class MainWindow(QMainWindow):
         self.dashboard.adaptiveRequested.connect(
             lambda mode: self._on_adaptive_requested(mode, from_onboarding=True)
         )
-        self.dashboard.statusMessage.connect(
-            lambda msg: self.status_strip.show_message(msg, 5000)
-        )
+        self.dashboard.statusMessage.connect(lambda msg: self.status_strip.show_message(msg, 5000))
 
         # 设置页的信号在它被真正建出来时才连（见 _build_settings_page）：
         # 早连就得早建，懒加载等于没做。
@@ -1233,15 +1752,9 @@ class MainWindow(QMainWindow):
             if not bool(self.config.get("cleanup.disk_reminder_enabled", False)):
                 return False
             days = self.config.get("cleanup.disk_reminder_days", 30)
-            last_reminder = float(
-                self.config.get("meta.disk_last_reminder_ts", 0.0) or 0.0
-            )
+            last_reminder = float(self.config.get("meta.disk_last_reminder_ts", 0.0) or 0.0)
             record = load_last_clean(datadir.disk_state_path())
-            last_clean = (
-                record.timestamp
-                if record is not None and record.ok_count > 0
-                else 0.0
-            )
+            last_clean = record.timestamp if record is not None and record.ok_count > 0 else 0.0
             status = reminder_status(
                 True,
                 days,
@@ -1278,8 +1791,7 @@ class MainWindow(QMainWindow):
         if not expired:
             return False
         names = [
-            str((self.config.get_rule(rule_id) or {}).get("name") or rule_id)
-            for rule_id in expired
+            str((self.config.get_rule(rule_id) or {}).get("name") or rule_id) for rule_id in expired
         ]
         self.dashboard.refresh_cleanup_estimate()
         if self._settings_page is not None:
@@ -1290,7 +1802,7 @@ class MainWindow(QMainWindow):
             self.status_strip.show_message(
                 _i18n.tr(
                     "限时跳过已到期，已自动恢复：{names}",
-                    names="、".join(names),
+                    names=_i18n.join_list(names),
                 ),
                 6000,
             )
@@ -1327,7 +1839,7 @@ class MainWindow(QMainWindow):
         target = self.tokens.sp(236)
         start = self.sidebar.width()
         self._sidebar_custom = False
-        dur = motion.duration(220)
+        dur = 0 if bool(self.config.get("monitor.low_spec_mode", False)) else motion.duration(220)
         if start == target or dur <= 0:
             self._set_sidebar_width(target, custom=False)
         else:
@@ -1411,13 +1923,14 @@ class MainWindow(QMainWindow):
         self._footer_state = QLabel("后台监控中")
         self._footer_state.setTextFormat(Qt.PlainText)
         self._footer_state.setObjectName("FieldDesc")
-        status_row.addWidget(self._footer_state)
-        status_row.addStretch(1)
+        self._footer_state.setWordWrap(True)
+        status_row.addWidget(self._footer_state, 1)
         footer_column.addLayout(status_row)
 
         self.lbl_scan = QLabel("—")
         self.lbl_scan.setTextFormat(Qt.PlainText)
         self.lbl_scan.setObjectName("Mono")
+        self.lbl_scan.setWordWrap(True)
         self.lbl_scan.setStyleSheet(f"font-size: {token.fs(10)}px; color: {token.text_faint};")
         self.lbl_scan.setToolTip("最近一轮扫描总耗时；分阶段明细见 设置 → 运行 → 扫描性能")
         footer_column.addWidget(self.lbl_scan)
@@ -1426,6 +1939,8 @@ class MainWindow(QMainWindow):
         self.lbl_privilege.setTextFormat(Qt.PlainText)
         self.lbl_privilege.setObjectName("ChipDim")
         self.lbl_privilege.setAlignment(Qt.AlignCenter)
+        self.lbl_privilege.setWordWrap(True)
+        self.lbl_privilege.setStyleSheet(f"font-size: {token.fs(10)}px;")
         footer_column.addWidget(self.lbl_privilege)
 
         # 静音是「看不见的状态」：不给入口，用户会忘了自己静音过谁
@@ -1443,15 +1958,25 @@ class MainWindow(QMainWindow):
     # 服务
     # ------------------------------------------------------------------
     def _build_services(self) -> None:
+        self._process_samples: List[ProcessSample] = []
+        self._guard_cleanup_actions: List[GuardAction] = []
+        self._last_guard_state = "off"
+
+        self.guard_service = GuardService(self.config, self)
+        self.guard_service.stateChanged.connect(self._on_guard_state_changed)
+
         self.scan_service = ScanService(
             self.scanner,
             self.config.enabled_rules,
             lambda: self.config.section("monitor"),
             self,
+            context_provider=self._capture_scan_context,
+            guard_provider=self._guard_is_enabled,
         )
         self.scan_service.statusesReady.connect(self._on_statuses)
         self.scan_service.timingsReady.connect(self._on_scan_timings)
         self.scan_service.unmatchedReady.connect(self._on_unmatched)
+        self.scan_service.processSamplesReady.connect(self._on_process_samples)
         self.scan_service.failed.connect(self._on_scan_failed)
 
         self.cleanup_service = CleanupService(self)
@@ -1475,7 +2000,9 @@ class MainWindow(QMainWindow):
         self.alerts.stateChanged.connect(self._sync_dnd_ui)
         # 场景避让：告警层不自己探 Win32，读主窗口这一轮的快照
         self.alerts.presence_provider = lambda: self._presence_now
+        self.alerts.workload_provider = lambda: self._workload_now
         self.alerts.avoided.connect(self._on_scene_avoided)
+        self.alerts.guard_protected_ids_provider = self._guard_target_ids
 
         self.tray_controller = TrayController(self.config, self)
         self.tray_controller.showRequested.connect(self._toggle_visible)
@@ -1498,10 +2025,15 @@ class MainWindow(QMainWindow):
             self.config.trend_path,
             retention_days=clamp_retention(self.config.get("monitor.trend_retention_days", 14)),
         )
-        self.dashboard.attach_trend_store(self.trend_store)
+        # AP114：高频扫描路径的趋势 / 归因写入交给单线程队列，GUI 线程不再同步写库。
+        self.trend_writer = TrendWriter(self.config.trend_path, self)
+        self.trend_writer.written.connect(self._on_trend_written)
+        # 首次趋势卡查询会打开/建库（冷启动约 30 ms），延后到首屏任务里执行
+        self.dashboard.attach_trend_store(self.trend_store, refresh=False)
         self.alerts.attach_trend_store(self.trend_store)
         # 归因事件基线（v0.68.0 / AP75）：首轮扫描 / 首次模型探测只建基线不写事件，
         # 避免把启动时已经存在的进程与模型全部误记成「新出现」。
+        self._trend_initial_refresh_done = False
         self._attr_scan_ready = False
         self._attr_running: Dict[str, str] = {}
         self._attr_processes: Dict[str, Set[int]] = {}
@@ -1537,7 +2069,12 @@ class MainWindow(QMainWindow):
 
     def _setup_tray(self) -> None:
         if not self.tray_controller.setup():
-            self.status_strip.show_message(with_next_step("系统托盘不可用，关闭窗口将直接退出。", "tray_unavailable"), 8000)
+            self.status_strip.show_message(
+                with_next_step(
+                    _i18n.tr("系统托盘不可用，关闭窗口将直接退出。"), "tray_unavailable"
+                ),
+                8000,
+            )
 
     def _show_crash_banner(self) -> None:
         """发现上次异常退出时，在状态条给出可操作入口，不弹模态框。"""
@@ -1555,9 +2092,7 @@ class MainWindow(QMainWindow):
         documents = Path.home() / "Documents"
         if not documents.is_dir():
             documents = Path.home()
-        default = str(
-            documents / time.strftime("RamC-diag-%Y%m%d-%H%M.zip")
-        )
+        default = str(documents / time.strftime("RamC-diag-%Y%m%d-%H%M.zip"))
         path, _filter = QFileDialog.getSaveFileName(
             self, "导出诊断包（含上次崩溃标记）", default, "Zip 诊断包 (*.zip)"
         )
@@ -1566,7 +2101,9 @@ class MainWindow(QMainWindow):
         try:
             saved = build_pack(self.config, Path(path), scan=False)
         except DiagnosticError as exc:
-            QMessageBox.warning(self, "导出失败", escape_qt_text(with_next_step(str(exc), "export_failed")))
+            QMessageBox.warning(
+                self, "导出失败", escape_qt_text(with_next_step(str(exc), "export_failed"))
+            )
             return
         self.status_strip.hide_crash()
         QMessageBox.information(
@@ -1645,7 +2182,17 @@ class MainWindow(QMainWindow):
             if qss != self._last_qss:
                 self._last_qss = qss
                 self._theme_applied += 1
-                app.setStyleSheet(qss)
+                # 整表重建时 Qt 会向全部控件派发样式事件；两个应用级 Python
+                # 事件过滤器会对每个事件回调一次，实测占掉 40%+ 耗时。此处
+                # 只影响 Polish/StyleChange（不涉及滚轮/失焦/Hide），临时摘下，
+                # finally 立即恢复，避免主题落地时出现秒级卡顿。
+                hover_filter = hover_guard.suspend_installed(app)
+                wheel_filter = wheel_guard.suspend_installed(app)
+                try:
+                    app.setStyleSheet(qss)
+                finally:
+                    hover_guard.resume_installed(hover_filter, app)
+                    wheel_guard.resume_installed(wheel_filter, app)
 
         # 窗口级尺寸与图标（不适合放进控件自己的 apply_theme）
         self.setWindowIcon(app_icon(token.accent))
@@ -1681,15 +2228,22 @@ class MainWindow(QMainWindow):
         self._theme_pending = True
 
     def _on_language_applied(self, _choice: str = "") -> None:
-        """界面语言一键应用：就地重译当前界面树，不重启、不重建页面。
-
-        静态文案从控件上保存的原文重新翻译（i18n_ui 的 `_i18n_src_*`），
-        动态文案由各页的 retranslate_dynamic / 刷新入口补一次。
-        """
+        """界面语言一键应用：立即翻译当前可见页，隐藏页打脏标记，切入时再翻译。"""
         from .accessibility import apply_ui_support
 
         locale = _i18n.current_locale()
-        apply_ui_support(self)
+        current_index = self.stack.currentIndex()
+        current_widget = self.stack.currentWidget()
+        chrome = (self.title_bar, self.sidebar, self.status_strip, self.toast)
+        for widget in chrome:
+            try:
+                apply_ui_support(widget)
+            except Exception:  # noqa: BLE001 - 单个框架控件失败不影响整次切换
+                logger.exception("框架区域重译失败: %s", type(widget).__name__)
+        for placeholder in self._page_placeholders.values():
+            for label in placeholder.findChildren(QLabel):
+                if label.objectName() == "PlaceholderHint":
+                    label.setText(_i18n.tr("正在打开…"))
         self.setProperty("_ui_support_locale", locale)
         app = QApplication.instance()
         if app is not None:
@@ -1702,14 +2256,29 @@ class MainWindow(QMainWindow):
                     self._call_dynamic_retranslate(widget)
                 except Exception:  # noqa: BLE001 - 单个对话框失败不影响主窗口
                     continue
-        page = self._settings_page
-        if page is not None and hasattr(page, "refresh_language_labels"):
-            page.refresh_language_labels()
+        # 只立即处理当前可见页；其余已构建页面标记为脏，等切过去再同步
+        self._dirty_locale_pages = set()
+        for idx in range(6):
+            if idx == current_index:
+                continue
+            if self._page_widget(idx) is not None:
+                self._dirty_locale_pages.add(idx)
+        current_page = (
+            self.dashboard
+            if current_index == 0
+            else (self._page_widget(current_index) or current_widget)
+        )
+        if current_page is not None:
+            try:
+                apply_ui_support(current_page)
+            except Exception:  # noqa: BLE001 - 当前页重译失败仍应继续刷新框架文案
+                logger.exception("当前页重译失败: %s", type(current_page).__name__)
+            if current_index == 2 and hasattr(current_page, "refresh_language_labels"):
+                current_page.refresh_language_labels()
+            self._retranslate_widget_tree_dynamic(current_page)
         self._refresh_sidebar_footer()
         self._update_status_metrics()
-        # 遍历已构建页面（含尚未切换到的懒加载页）与状态条，补齐动态文案
-        for widget in self.findChildren(QWidget):
-            self._call_dynamic_retranslate(widget)
+        self._call_dynamic_retranslate(self.status_strip)
         tray_retranslate = getattr(self.tray_controller, "retranslate", None)
         if callable(tray_retranslate):
             tray_retranslate()
@@ -1732,6 +2301,12 @@ class MainWindow(QMainWindow):
         self.status_strip.show_message("外观已更新", 2500)
 
     def _toggle_theme_mode(self) -> None:
+        # AP-171：标题栏直接换肤前先丢弃设置页里尚未应用的外观草稿，
+        # 避免草稿在下次「应用」时把标题栏刚切换的明暗模式覆盖回去。
+        page = self._settings_page
+        discard = getattr(page, "discard_appearance_draft", None)
+        if callable(discard):
+            discard()
         self.config.set("ui.theme_mode", "light" if self.tokens.is_dark else "dark")
         self._apply_theme()
         mode = self.config.get("ui.theme_mode")
@@ -1746,6 +2321,17 @@ class MainWindow(QMainWindow):
         paused = self.alerts.is_paused()
         silent = self.alerts.is_silent()
         scene = scene_avoid_reason(self.config, self._presence_now)
+        if not scene:
+            time_reason = time_policy.pause_reason(self.config)
+            scene = _i18n.tr(time_policy.reason_label(time_reason)) if time_reason else ""
+        if not scene and bool(self.config.get("guard.workload_aware", True)):
+            busy = (
+                self._workload_now.busy_reason()
+                if isinstance(self._workload_now, WorkloadSample)
+                else ""
+            )
+            if busy:
+                scene = _i18n.tr("系统正在高负载运行，自动清理已避让")
         if paused:
             remain = max(1, (self.alerts.pause_remaining_sec() + 59) // 60)
             color = token.text_faint
@@ -1760,22 +2346,34 @@ class MainWindow(QMainWindow):
         else:
             color = token.accent if enabled else token.text_faint
             state_text = _i18n.tr("后台监控中" if enabled else "自动扫描已暂停")
-        self._footer_dot.setPixmap(vector.dot_pixmap(color, token.sp(8), hollow=not enabled or paused))
-        self._footer_state.setText(state_text)
+        dot_key = (str(color), bool(not enabled or paused), token.sp(8))
+        if getattr(self, "_footer_dot_key", None) != dot_key:
+            self._footer_dot.setPixmap(
+                vector.dot_pixmap(color, token.sp(8), hollow=not enabled or paused)
+            )
+            self._footer_dot_key = dot_key
+        if self._footer_state.text() != state_text:
+            self._footer_state.setText(state_text)
         interval = int(self.config.get("monitor.scan_interval_sec", 5))
         if self.scanner.last_scan_ms > 0:
-            self.lbl_scan.setText(
-                _i18n.tr("扫描 {ms} ms · 每 {sec} 秒", ms=f"{self.scanner.last_scan_ms:.0f}", sec=interval)
+            scan_text = _i18n.tr(
+                "扫描 {ms} ms · 每 {sec} 秒",
+                ms=f"{self.scanner.last_scan_ms:.0f}",
+                sec=interval,
             )
         else:
-            self.lbl_scan.setText(_i18n.tr("等待首次扫描 · 每 {sec} 秒", sec=interval))
+            scan_text = _i18n.tr("等待首次扫描 · 每 {sec} 秒", sec=interval)
+        if self.lbl_scan.text() != scan_text:
+            self.lbl_scan.setText(scan_text)
         admin = self._is_admin
-        self.lbl_privilege.setText(
-            _i18n.tr("管理员 · L2 可用" if admin else "普通权限 · 仅 L1")
-        )
-        self.lbl_privilege.setObjectName("Chip" if admin else "ChipDim")
-        self.lbl_privilege.style().unpolish(self.lbl_privilege)
-        self.lbl_privilege.style().polish(self.lbl_privilege)
+        privilege_text = _i18n.tr("管理员 · L2 可用" if admin else "普通权限 · 仅 L1")
+        privilege_style = "Chip" if admin else "ChipDim"
+        if self.lbl_privilege.text() != privilege_text:
+            self.lbl_privilege.setText(privilege_text)
+        if self.lbl_privilege.objectName() != privilege_style:
+            self.lbl_privilege.setObjectName(privilege_style)
+            self.lbl_privilege.style().unpolish(self.lbl_privilege)
+            self.lbl_privilege.style().polish(self.lbl_privilege)
 
     # ------------------------------------------------------------------
     # 扫描
@@ -1788,9 +2386,19 @@ class MainWindow(QMainWindow):
         设置页仍显示用户配置值；窗口露头时立即恢复原间隔。
         """
         configured = max(2, int(self.config.get("monitor.scan_interval_sec", 5) or 5))
+        if bool(self.config.get("monitor.low_spec_mode", False)):
+            # beta0.0.9（AP156）：低配 / 省电模式降低扫描频率（至少 15 秒一次）
+            configured = min(60, max(15, configured * 3))
+        if self._self_budget_degraded():
+            # beta0.0.10：连续超出自身 CPU / 扫描耗时预算后临时降频（不改用户配置）
+            configured = min(60, max(10, configured * 2))
         if not self.isVisible():
             configured = min(60, max(15, configured * 2))
         return configured * 1000
+
+    def _self_budget_degraded(self) -> bool:
+        state = getattr(self, "_self_budget", None)
+        return bool(state is not None and state.is_degraded())
 
     def _sync_scan_interval(self) -> None:
         if self._quitting or not self.scan_service.is_running:
@@ -1821,11 +2429,7 @@ class MainWindow(QMainWindow):
     def _manual_refresh(self) -> None:
         boot_pending = not self._boot_done
         self._skip_boot_delay()
-        if (
-            boot_pending
-            and self._boot_done
-            and bool(self.config.get("monitor.auto_scan", True))
-        ):
+        if boot_pending and self._boot_done and bool(self.config.get("monitor.auto_scan", True)):
             # _finish_boot_delay 已经通过 _restart_scan 提交首轮扫描；
             # 这里只标记「手动触发」用于完成后提示，不再排一次补扫。
             self._manual_pending = True
@@ -1844,9 +2448,7 @@ class MainWindow(QMainWindow):
         if not bool(self.config.get("monitor.auto_scan", True)):
             self.scan_service.stop()
             logger.info("开机延迟结束：自动扫描已关闭，不启动首轮扫描")
-            self.status_strip.show_message(
-                "开机延迟结束；自动扫描已关闭，未开始扫描", 4000
-            )
+            self.status_strip.show_message("开机延迟结束；自动扫描已关闭，未开始扫描", 4000)
             return
         started = self._restart_scan()
         if not started:
@@ -1884,34 +2486,99 @@ class MainWindow(QMainWindow):
         if not self.config.get("monitor.ignore_scope_toast_shown", False):
             self.config.set("monitor.ignore_scope_toast_shown", True)
 
-    def _on_statuses(self, statuses: object, elapsed_ms: float) -> None:
+    def _capture_scan_context(self) -> Dict[str, object]:
+        """AP114：在扫描工作线程里采集场景 / 内存 / 电池快照，随扫描结果回传。
+
+        三项互相独立：任何一项探测失败只把它留空，交给 GUI 侧兜底，不影响
+        其它快照与扫描结果本身。
+        """
+        context: Dict[str, object] = {}
+        try:
+            context["memory"] = MemorySnapshot.capture()
+        except Exception as exc:  # noqa: BLE001 - 探测失败降级到 GUI 兜底
+            logger.debug("扫描上下文采集内存快照失败：%s", exc)
+        try:
+            context["presence"] = self.presence.read()
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("扫描上下文采集场景快照失败：%s", exc)
+        try:
+            context["on_battery"] = bool(is_on_battery())
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("扫描上下文采集电池状态失败：%s", exc)
+        return context
+
+    def _on_statuses(
+        self,
+        statuses: object,
+        elapsed_ms: float,
+        context: object = None,
+    ) -> None:
         if self._quitting:
             return
         self.statuses = list(cast(List[AgentStatus], statuses))
+        # 窗口隐藏时跳过设置页状态控件刷新；露头时 showEvent 会补一次最新状态
+        if self._settings_page is not None and self.isVisible():
+            self._settings_page.update_guard_statuses(self.statuses)
         self._expire_timed_skips()
         self._maybe_disk_reminder()
-        snapshot = MemorySnapshot.capture()
+        ctx = context if isinstance(context, dict) else None
+        snapshot = ctx.get("memory") if ctx is not None else None
+        if not isinstance(snapshot, MemorySnapshot):
+            try:
+                snapshot = MemorySnapshot.capture()
+            except Exception as exc:  # noqa: BLE001 - 快照失败时沿用上一轮数值
+                logger.debug("主线程兜底采集内存快照失败：%s", exc)
+                snapshot = self._last_memory_snapshot or MemorySnapshot()
+        presence = ctx.get("presence") if ctx is not None else None
+        if not isinstance(presence, Presence):
+            try:
+                presence = self.presence.read()
+            except Exception as exc:  # noqa: BLE001 - 探测失败显式标记，守护 fail-closed
+                logger.debug("主线程兜底采集场景快照失败：%s", exc)
+                presence = Presence(probe_failed=True)
+        on_battery = ctx.get("on_battery") if ctx is not None else None
+        if not isinstance(on_battery, bool):
+            try:
+                on_battery = bool(is_on_battery())
+            except Exception as exc:  # noqa: BLE001 - 取不到按非电池处理
+                logger.debug("主线程兜底采集电池状态失败：%s", exc)
+                on_battery = False
         self._last_memory_snapshot = snapshot
-        trend_recorded = self._record_trend(snapshot)
-        events_written = self._record_scan_attribution_events()
         # 场景快照要在告警、侧栏与表格之前更新：一处探测、多处共用；
         # AP82 的「前台生成中」标记也跟随这一轮快照，表格才能直接显示「仅标记」。
-        self._refresh_presence()
+        self._apply_presence(presence, on_battery, async_writes=True)
         self._apply_generating_marks()
+        # AP114：趋势与归因事件只入队，写入完成由 trend_writer.written 信号触发刷新。
+        self._record_trend(snapshot, async_write=True)
+        self._record_scan_attribution_events(async_write=True)
         if self.isVisible():
-            self.dashboard.set_statuses(self.statuses)
-            if trend_recorded or events_written:
-                self.dashboard.refresh_attribution()
-            self.dashboard.update_memory(snapshot)
-            self._update_status_metrics(snapshot)
-            self._refresh_sidebar_footer()
-            self._status_ui_dirty = False
+            dashboard_visible = self.stack.currentIndex() == 0
+            # 同一轮结果合并成一次更新区间，避免多个控件各自触发重绘 / 布局。
+            self.setUpdatesEnabled(False)
+            try:
+                if dashboard_visible:
+                    self.dashboard.set_statuses(self.statuses)
+                    self.dashboard.update_memory(snapshot)
+                    self._status_ui_dirty = False
+                else:
+                    # 用户正在设置 / 历史等页：控制台表格暂时不可见，只记峰值并
+                    # 打脏标记，切回控制台时再一次性补画，避免每轮做无谓重排。
+                    self.dashboard.note_peaks(self.statuses)
+                    self._status_ui_dirty = True
+                self._update_status_metrics(snapshot)
+                self._refresh_sidebar_footer()
+            finally:
+                self.setUpdatesEnabled(True)
         else:
             # AP93：最小化 / 隐藏到托盘时不重建整张 Agent 表、不刷新图表与侧栏
             # 样式；只保留峰值账本，等 showEvent 再一次性补画（隐藏驻留 CPU
             # 从约 0.9% 降到 0.1% 量级，工作集也不再随每次扫描爬升）。
             self.dashboard.note_peaks(self.statuses)
             self._status_ui_dirty = True
+            # 每轮后台扫描结束后稍等片刻再把被扫描触碰的工作集还回去，
+            # 避免托盘常驻在两次周期修剪之间慢慢爬高。
+            if not self._quitting and bool(self.config.get("ui.trim_on_hide", True)):
+                self._trim_retry_timer.start(600)
         self.alerts.check(self.statuses, snapshot)
         running = sum(1 for status in self.statuses if status.running)
         # 托盘是「最小化之后」主要的信息出口：把本轮占用同步过去，
@@ -1934,7 +2601,7 @@ class MainWindow(QMainWindow):
         if self._manual_pending:
             self._manual_pending = False
             self.status_strip.show_message(
-                f"扫描完成 · {running} 个 Agent 运行中 · {elapsed_ms:.0f} ms", 3000
+                f"扫描完成 · {running} 个受管应用运行中 · {elapsed_ms:.0f} ms", 3000
             )
         # 成功扫描说明读进程能力已恢复：失败项先放回队列，再逐个结算。
         # 写盘失败也可以安全重试（SettleStore 按 ref_ts 覆盖旧值）。
@@ -1950,21 +2617,127 @@ class MainWindow(QMainWindow):
                 self._settle_failed_reason = "回读结果写盘失败，点「重试回读」再试一次"
         self._update_settle_badge()
 
-    def _record_trend(self, snapshot: MemorySnapshot) -> bool:
+    def _guard_is_enabled(self) -> bool:
+        service = getattr(self, "guard_service", None)
+        if service is None:
+            return bool(self.config.get("guard.enabled", False))
+        return bool(service.is_enabled())
+
+    def _guard_target_ids(self) -> set[str]:
+        """守护启用期间需要从常规自动路径豁免的受管应用 id。"""
+        if not self._guard_is_enabled():
+            return set()
+        service = getattr(self, "guard_service", None)
+        if service is not None:
+            return set(service.guard_config().target_rule_ids)
+        raw = self.config.get("guard.target_rule_ids", []) or []
+        if not isinstance(raw, (list, tuple)):
+            return set()
+        return {str(item) for item in raw if str(item).strip()}
+
+    def _on_process_samples(self, samples: object) -> None:
+        if self._quitting:
+            return
+        self._process_samples = list(cast(List[ProcessSample], samples or []))
+        self._evaluate_guard()
+
+    def _evaluate_guard(self) -> None:
+        if not hasattr(self, "guard_service"):
+            return
+        decision = self.guard_service.evaluate(
+            self.statuses,
+            self._process_samples,
+            self._presence_now,
+            workload=self._workload_now,
+        )
+        self._update_guard_ui(decision)
+        if not decision.actions or self._quitting or self.cleanup_service.busy:
+            return
+        pids = [action.pid for action in decision.actions]
+        targets = [(action.pid, float(action.create_time or 0.0)) for action in decision.actions]
+        if not pids:
+            return
+        options = self.guard_service.cleanup_options()
+        self._pid_owner = {
+            proc.pid: (status.rule_id, status.name)
+            for status in self.statuses
+            for proc in status.processes
+        }
+        for action in decision.actions:
+            self._pid_owner.setdefault(
+                action.pid, (action.rule_id or f"pid:{action.pid}", action.name)
+            )
+        if self.cleanup_service.run(pids, options, "性能守护", False, targets=targets):
+            # AP137：只有清理任务被接受后才写配额 / 冷却，忙或退出时不烧配额
+            self.guard_service.commit_actions(decision.actions)
+            self._guard_cleanup_actions = list(decision.actions)
+            self.dashboard.set_busy(True)
+            self.status_strip.show_message(
+                _i18n.tr("性能守护：正在回收 {n} 个进程的工作集…", n=len(pids)), 0
+            )
+
+    def _on_guard_state_changed(self, decision: object) -> None:
+        if self._quitting or not isinstance(decision, GuardDecision):
+            return
+        self._update_guard_ui(decision)
+        previous = self._last_guard_state
+        current = decision.state
+        self._last_guard_state = current
+        if current == "active" and previous in ("off", "idle"):
+            self.status_strip.show_message(
+                _i18n.tr("性能守护已生效：守护目标不受限，其他进程按上限自动回收"), 4500
+            )
+        elif current == "idle" and previous == "active":
+            self.status_strip.show_message(_i18n.tr("性能守护已结束：守护目标已退出"), 4000)
+        elif current == "paused" and previous != "paused":
+            reason = decision.blocked_reason
+            text = {
+                "locked": "已锁屏，性能守护暂停",
+                "meeting": "会议或摄像头占用中，性能守护暂停",
+                "paused": "监控已暂停，性能守护暂停",
+            }.get(reason, "性能守护暂停")
+            self.status_strip.show_message(_i18n.tr(text), 4000)
+
+    def _update_guard_ui(self, decision: GuardDecision) -> None:
+        page = getattr(self, "_settings_page", None)
+        if page is not None:
+            sync = getattr(page, "sync_guard_decision", None)
+            if callable(sync):
+                sync(decision)
+        dashboard = getattr(self, "dashboard", None)
+        if dashboard is not None:
+            setter = getattr(dashboard, "set_guard_status", None)
+            if callable(setter):
+                setter(decision)
+        tray = getattr(self, "tray_controller", None)
+        if tray is not None:
+            setter = getattr(tray, "set_guard_status", None)
+            if callable(setter):
+                setter(decision)
+
+    def _record_trend(self, snapshot: MemorySnapshot, *, async_write: bool = False) -> bool:
         """每分钟把系统与各 Agent 的内存写进趋势库（v0.51.0 / 阶段 B1）。
 
         `TrendStore.record` 自己按分钟去重：同一分钟里的后续扫描直接返回 False，
-        所以这里不需要额外的定时器。写成功才刷新趋势卡（一分钟最多重绘一次）；
-        写盘失败由 store 记一次日志后静默返回，不影响扫描与告警。
+        所以这里不需要额外的定时器。默认同步写（直接调用 / 测试保持原语义）；
+        扫描回调使用 async_write=True 交给后台队列，写成功后再由
+        `_on_trend_written` 刷新趋势卡。
         """
         if not bool(self.config.get("monitor.trend_enabled", True)):
+            return False
+        if bool(self.config.get("monitor.low_spec_mode", False)):
+            return False
+        if self._self_budget_degraded():
             return False
         store = getattr(self, "trend_store", None)
         if store is None:
             return False
-        store.retention_days = clamp_retention(
-            self.config.get("monitor.trend_retention_days", 14)
-        )
+        retention = clamp_retention(self.config.get("monitor.trend_retention_days", 14))
+        if async_write:
+            writer = getattr(self, "trend_writer", None)
+            if writer is not None:
+                return bool(writer.submit_record(snapshot, self.statuses, retention))
+        store.retention_days = retention
         if store.record(snapshot, self.statuses):
             if self.isVisible():
                 self.dashboard.refresh_trend()
@@ -1972,6 +2745,15 @@ class MainWindow(QMainWindow):
                 self._status_ui_dirty = True
             return True
         return False
+
+    def _on_trend_written(self, kind: str) -> None:
+        """趋势库后台写入完成：只刷新当前可见的对应卡片。"""
+        if self._quitting or not self.isVisible():
+            return
+        if kind == "trend":
+            self.dashboard.refresh_trend()
+        elif kind == "event":
+            self.dashboard.refresh_attribution()
 
     def _refresh_status_ui(self) -> None:
         """AP93：窗口从托盘露头时，用隐藏期间最后一轮 statuses 一次性补画界面。"""
@@ -1995,6 +2777,10 @@ class MainWindow(QMainWindow):
     def _attribution_enabled(self) -> bool:
         if not bool(self.config.get("monitor.trend_enabled", True)):
             return False
+        if bool(self.config.get("monitor.low_spec_mode", False)):
+            return False
+        if self._self_budget_degraded():
+            return False
         return getattr(self, "trend_store", None) is not None
 
     def _add_attribution_event(
@@ -2005,16 +2791,21 @@ class MainWindow(QMainWindow):
         label: str = "",
         detail: str = "",
         value: float = 0.0,
+        *,
+        async_write: bool = False,
     ) -> bool:
         if not self._attribution_enabled():
             return False
+        retention = clamp_retention(self.config.get("monitor.trend_retention_days", 14))
+        if async_write:
+            writer = getattr(self, "trend_writer", None)
+            if writer is not None:
+                return bool(writer.submit_event(ts, kind, rule_id, label, detail, value, retention))
         store = self.trend_store
-        store.retention_days = clamp_retention(
-            self.config.get("monitor.trend_retention_days", 14)
-        )
+        store.retention_days = retention
         return bool(store.add_event(ts, kind, rule_id, label, detail, value))
 
-    def _record_scan_attribution_events(self) -> bool:
+    def _record_scan_attribution_events(self, *, async_write: bool = False) -> bool:
         """对比上一轮扫描与当前 statuses，记录规则命中变化与新进程。"""
         if not self._attribution_enabled():
             self._attr_scan_ready = False
@@ -2023,9 +2814,7 @@ class MainWindow(QMainWindow):
             return False
         running = {s.rule_id: s for s in self.statuses if s.running}
         current_pids = {
-            s.rule_id: {int(p.pid) for p in s.processes}
-            for s in self.statuses
-            if s.running
+            s.rule_id: {int(p.pid) for p in s.processes} for s in self.statuses if s.running
         }
         if not self._attr_scan_ready:
             self._attr_running = {rid: s.name for rid, s in running.items()}
@@ -2040,7 +2829,12 @@ class MainWindow(QMainWindow):
             status = running[rule_id]
             if rule_id not in previous_running:
                 wrote |= self._add_attribution_event(
-                    now, EVENT_RULE_CHANGE, rule_id, "start", status.name
+                    now,
+                    EVENT_RULE_CHANGE,
+                    rule_id,
+                    "start",
+                    status.name,
+                    async_write=async_write,
                 )
                 continue
             old_pids = previous_pids.get(rule_id)
@@ -2055,10 +2849,16 @@ class MainWindow(QMainWindow):
                     proc.name,
                     f"PID {proc.pid}",
                     float(proc.memory_mb),
+                    async_write=async_write,
                 )
         for rule_id in sorted(set(previous_running) - set(running)):
             wrote |= self._add_attribution_event(
-                now, EVENT_RULE_CHANGE, rule_id, "stop", previous_running[rule_id]
+                now,
+                EVENT_RULE_CHANGE,
+                rule_id,
+                "stop",
+                previous_running[rule_id],
+                async_write=async_write,
             )
         self._attr_running = {rid: s.name for rid, s in running.items()}
         self._attr_processes = current_pids
@@ -2094,9 +2894,7 @@ class MainWindow(QMainWindow):
         if not self._attribution_enabled() or not snapshot.enabled:
             self._attr_llm_known = None
             return False
-        current: Dict[
-            Tuple[str, str], Tuple[llm_core.ProviderState, llm_core.LoadedModel]
-        ] = {}
+        current: Dict[Tuple[str, str], Tuple[llm_core.ProviderState, llm_core.LoadedModel]] = {}
         for provider in snapshot.providers:
             for model in provider.models:
                 current[(provider.provider, model.model_id)] = (provider, model)
@@ -2171,9 +2969,36 @@ class MainWindow(QMainWindow):
         if isinstance(timings, ScanTimings):
             if self._settings_page is not None:
                 self._settings_page.update_scan_timings(timings)
+                self._settings_page.refresh_own_usage(float(timings.total_ms or 0.0))
             else:
                 # 设置页还没建：先存着，建出来时补一次，避免「性能卡是空的」
                 self._pending_scan_timings = timings
+            self._note_self_budget(float(timings.total_ms or 0.0))
+
+    def _note_self_budget(self, scan_ms: float) -> None:
+        """beta0.0.10：自身 CPU / 扫描耗时连续超预算时，临时降级非核心刷新。
+
+        不弹窗、不改配置：只降低扫描频率并暂停趋势 / 归因写入，冷却期结束自动恢复。
+        """
+        state = getattr(self, "_self_budget", None)
+        if state is None:
+            return
+        was = state.is_degraded()
+        sample = self._self_usage_meter.sample()
+        now_degraded = state.observe(
+            cpu_pct=float(sample.cpu_pct),
+            memory_mb=float(sample.memory_mb),
+            scan_ms=float(scan_ms or 0.0),
+            cpu_budget=float(self.config.get("monitor.own_cpu_budget_pct", 3.0) or 3.0),
+            memory_budget=float(self.config.get("monitor.own_memory_budget_mb", 120) or 120),
+            scan_budget=float(self.config.get("monitor.scan_time_budget_ms", 1500) or 1500),
+        )
+        if now_degraded != was:
+            self._sync_scan_interval()
+            if now_degraded:
+                logger.info("自身占用连续超出预算：临时降低扫描频率并暂停趋势/归因写入")
+            else:
+                logger.info("自身占用软降级结束：恢复正常刷新")
 
     def _on_unmatched(self, processes: object) -> None:
         """未识别进程只影响控制台提示条，不参与告警与清理。"""
@@ -2185,6 +3010,55 @@ class MainWindow(QMainWindow):
         if self._rule_dialog_open:
             return
         self.dashboard.set_unmatched(self.unmatched)
+
+    def _on_unmatched_quick_add(self, process: object) -> None:
+        """未识别的大内存进程：一键创建受管应用规则，不要求用户编辑 JSON。"""
+        if not isinstance(process, ProcessMatch):
+            return
+        name = str(process.name or "").strip()
+        if not name:
+            return
+        lower = name.lower()
+        for rule in list(self.config.rules):
+            names = {
+                str(item).strip().lower()
+                for item in (rule.get("process_names", []) or [])
+                if str(item).strip()
+            }
+            if lower in names:
+                self.status_strip.show_message(
+                    f"「{name}」已在受管应用列表中：{rule.get('name') or rule.get('id')}", 5000
+                )
+                return
+        exe_path = str(process.exe_path or "").strip()
+        if not exe_path and process.cmdline:
+            first = str(process.cmdline).strip().split()[0].strip('"')
+            if first.lower().endswith((".exe", ".com")):
+                exe_path = first
+        existing_ids = [str(rule.get("id", "")) for rule in self.config.rules]
+        rule = suggest_rule_from_process(
+            name,
+            exe_path=exe_path,
+            existing_ids=existing_ids,
+            category="other",
+        )
+        if not self.config.add_rule(rule):
+            self.status_strip.show_message(
+                f"设为受管应用失败：{self.config.last_rule_error or '保存配置失败'}", 6000
+            )
+            return
+        self.unmatched = [item for item in self.unmatched if item.pid != process.pid]
+        self.dashboard.set_unmatched(self.unmatched)
+        page = self._settings_page
+        if page is not None:
+            page._load_rules()
+            page.refresh_guard_targets()
+            page.rulesChanged.emit()
+        else:
+            self._on_rules_changed()
+        self.status_strip.show_message(
+            f"已设为受管应用：{rule.get('name') or name}（可在设置 → 性能守护里加入目标）", 6000
+        )
 
     def _on_unmatched_rule(self, process_name: str) -> None:
         """从「未识别」卡片跳到设置页，直接打开预填了进程名的建规则对话框。"""
@@ -2207,9 +3081,7 @@ class MainWindow(QMainWindow):
         entry = make_entry(kind, process.exe_path if use_path else process.name)
         if entry is None:
             return
-        entries = normalize_entries(
-            list(self.config.get("monitor.unmatched_ignore", [])) + [entry]
-        )
+        entries = normalize_entries(list(self.config.get("monitor.unmatched_ignore", [])) + [entry])
         if entry not in entries:
             # 满了 100 条时 normalize_entries 会把新条目截掉；用户刚点的忽略必须生效，
             # 淘汰最早的一条，而不是静默丢掉最后一条。
@@ -2218,16 +3090,12 @@ class MainWindow(QMainWindow):
         if use_path:
             self.unmatched = [p for p in self.unmatched if p.pid != process.pid]
         else:
-            self.unmatched = [
-                p for p in self.unmatched if p.name.lower() != process.name.lower()
-            ]
+            self.unmatched = [p for p in self.unmatched if p.name.lower() != process.name.lower()]
         self.dashboard.set_unmatched(self.unmatched)
         if self._settings_page is not None:
             self._settings_page.refresh_unmatched_ignore()
         label = "此路径" if use_path else f"所有 {process.name}"
-        self.status_strip.show_message(
-            f"已忽略 {label} · 设置 → 运行 → 监控与告警可逐条恢复", 6000
-        )
+        self.status_strip.show_message(f"已忽略 {label} · 设置 → 运行 → 监控与告警可逐条恢复", 6000)
         self.refresh()
 
     def _on_scan_filter_changed(self) -> None:
@@ -2245,7 +3113,7 @@ class MainWindow(QMainWindow):
         total = len(self.statuses)
         self.status_strip.set_metrics(
             _i18n.tr(
-                "内存 {pct}% · 可用 {avail} GB · Agent {running}/{total} · v{version}",
+                "内存 {pct}% · 可用 {avail} GB · 应用 {running}/{total} · v{version}",
                 pct=f"{snapshot.percent:.0f}",
                 avail=f"{snapshot.available_mb / 1024:.1f}",
                 running=running,
@@ -2259,7 +3127,7 @@ class MainWindow(QMainWindow):
         self._update_mute_chip()
         if count:
             self.status_strip.show_message(
-                f"已在本会话静音 {count} 个 Agent 的提醒 · 托盘菜单「恢复提醒」可撤销", 6000
+                f"已在本会话静音 {count} 个应用的提醒 · 托盘菜单「恢复提醒」可撤销", 6000
             )
 
     def _update_mute_chip(self) -> None:
@@ -2269,14 +3137,19 @@ class MainWindow(QMainWindow):
         if names:
             self.btn_muted.setText(f"已静音 {len(names)} 个提醒 · 恢复")
             self.btn_muted.setToolTip(
-                escape_qt_text("本会话已静音：" + "、".join(names) + "\n点击恢复全部提醒")
+                escape_qt_text(
+                    _i18n.tr(
+                        "本会话已静音：{names}\n点击恢复全部提醒",
+                        names=_i18n.join_list(names),
+                    )
+                )
             )
 
     def _on_reset_alert_mutes(self) -> None:
         count = self.alerts.clear_mutes()
         self._update_mute_chip()
         self.status_strip.show_message(
-            f"已恢复 {count} 个 Agent 的提醒" if count else "当前没有静音的 Agent", 4000
+            f"已恢复 {count} 个应用的提醒" if count else "当前没有静音的应用", 4000
         )
 
     def _on_alert_suppressed(self, count: int) -> None:
@@ -2337,28 +3210,48 @@ class MainWindow(QMainWindow):
     def _open_notification_center(self) -> None:
         if self._quitting:
             return
+        from .notifications_dialog import NotificationCenterDialog
+
         dialog = NotificationCenterDialog(self.notification_store, self)
         dialog.exec()
         self.dashboard.set_notifications_unread(self.notification_store.unread_count())
 
     def _refresh_presence(self) -> None:
+        """同步探测并刷新场景快照；直接调用 / 测试保持原有的同步写入语义。"""
+        self._apply_presence(self.presence.read(), bool(is_on_battery()), async_writes=False)
+
+    def _apply_presence(
+        self,
+        presence: Presence,
+        on_battery: bool,
+        *,
+        async_writes: bool,
+    ) -> None:
         """每轮扫描刷新一次场景快照；推进 AP82 场景准备状态并同步可视化。"""
         previous = self._presence_now
-        self._presence_now = self.presence.read()
-        self._on_battery = bool(is_on_battery())
+        self._presence_now = presence if isinstance(presence, Presence) else Presence()
+        self._on_battery = bool(on_battery)
+        try:
+            self._workload_now = self.workload.read(
+                statuses=getattr(self, "statuses", None) or [],
+                foreground_pid=self._presence_now.foreground_pid,
+            )
+        except Exception:  # noqa: BLE001 - 负载信号异常按 fail-closed 处理
+            self._workload_now = WorkloadSample(failed=True)
         old_scene = previous.scene or "none"
         new_scene = self._presence_now.scene or "none"
-        if (
-            new_scene != old_scene
-            and not self._quitting
-            and self._add_attribution_event(
-                time.time(), EVENT_SCENE_SWITCH, "", new_scene, old_scene
+        if new_scene != old_scene and not self._quitting:
+            wrote = self._add_attribution_event(
+                time.time(),
+                EVENT_SCENE_SWITCH,
+                "",
+                new_scene,
+                old_scene,
+                async_write=async_writes,
             )
-        ):
-            self.dashboard.refresh_attribution()
-        event = scene_policy.advance_presence(
-            self.config, self._presence_now, now=time.time()
-        )
+            if wrote and not async_writes:
+                self.dashboard.refresh_attribution()
+        event = scene_policy.advance_presence(self.config, self._presence_now, now=time.time())
         if not self._quitting:
             if event.event == "entered":
                 label = _i18n.tr(scene_policy.KIND_LABELS.get(event.kind, event.kind))
@@ -2372,9 +3265,7 @@ class MainWindow(QMainWindow):
             elif event.event == "restored":
                 self._after_scene_restored(event.restore)
             elif event.event == "restore_failed":
-                self.status_strip.show_message(
-                    _i18n.tr("保存配置失败，原设置未恢复"), 7000
-                )
+                self.status_strip.show_message(_i18n.tr("保存配置失败，原设置未恢复"), 7000)
         if (
             previous.active
             and not self._presence_now.active
@@ -2395,9 +3286,7 @@ class MainWindow(QMainWindow):
         label = _i18n.tr(scene_policy.KIND_LABELS.get(result.kind, result.kind))
         message = _i18n.tr("已恢复进入{scene}前的设置", scene=label)
         if result.kept_user:
-            message += _i18n.tr(
-                "；已保留你主动修改的 {count} 项", count=len(result.kept_user)
-            )
+            message += _i18n.tr("；已保留你主动修改的 {count} 项", count=len(result.kept_user))
         if result.skipped_managed:
             message += _i18n.tr(
                 "；{count} 项由企业策略管理，保持策略值",
@@ -2446,9 +3335,7 @@ class MainWindow(QMainWindow):
                 scene_policy.KIND_LABELS.get(str(existing.get("kind")), str(existing.get("kind")))
             )
             self.status_strip.show_message(
-                _i18n.tr(
-                    "当前已准备进入{scene}，请先恢复原设置再切换", scene=old_label
-                ),
+                _i18n.tr("当前已准备进入{scene}，请先恢复原设置再切换", scene=old_label),
                 6000,
             )
             return
@@ -2470,7 +3357,7 @@ class MainWindow(QMainWindow):
             return
         # 用户主动触发的一次整理：手动始终有效，不受场景避让 / 生成中标记拦截。
         pids = self._all_cleanable_pids(set(self.config.cleanup_skip_ids()))
-        submitted = self._run_cleanup(pids, _i18n.tr("进入场景前整理"), True)
+        submitted = self._run_cleanup(pids, _i18n.tr("进入场景前整理"), True, True)
         preset_name = _i18n.tr(scene_policy_text_preset(normalized))
         message = _i18n.tr(
             "已准备进入{scene}：先整理一次并切换为「{preset}」预设，场景结束后自动恢复原设置",
@@ -2503,9 +3390,7 @@ class MainWindow(QMainWindow):
         label = _i18n.tr(scene_policy.KIND_LABELS.get(result.kind, result.kind))
         message = _i18n.tr("已恢复进入{scene}前的设置", scene=label)
         if result.kept_user:
-            message += _i18n.tr(
-                "；已保留你主动修改的 {count} 项", count=len(result.kept_user)
-            )
+            message += _i18n.tr("；已保留你主动修改的 {count} 项", count=len(result.kept_user))
         if result.skipped_managed:
             message += _i18n.tr(
                 "；{count} 项由企业策略管理，保持策略值",
@@ -2566,7 +3451,8 @@ class MainWindow(QMainWindow):
             return
         if checked:
             self.status_strip.show_message(
-                "已开启静默模式：只执行自动回收与记录，不弹告警卡", 6000,
+                "已开启静默模式：只执行自动回收与记录，不弹告警卡",
+                6000,
             )
         else:
             self.status_strip.show_message("已关闭静默模式，恢复告警提醒", 4000)
@@ -2644,7 +3530,14 @@ class MainWindow(QMainWindow):
         self.dashboard._refresh_onboarding()
 
     def _on_behavior_changed(self) -> None:
+        apply_mode = getattr(self.dashboard, "_apply_experience_mode", None)
+        if callable(apply_mode):
+            apply_mode()
+        page = getattr(self, "_settings_page", None)
+        if page is not None and hasattr(page, "apply_experience_mode"):
+            page.apply_experience_mode()
         self._restart_scan()
+        self._sync_guard_after_config_change()
         self.schedule_controller.sync()
         self._sync_schedule_task()
         self._refresh_sidebar_footer()
@@ -2659,9 +3552,7 @@ class MainWindow(QMainWindow):
         self._sync_dnd_ui()
         # AP82：规则开关或场景策略变化后，设置页的锁屏 / 电池 / 演示可视化同步刷新
         if self._settings_page is not None:
-            self._settings_page.sync_scene_policy_snapshot(
-                self._presence_now, self._on_battery
-            )
+            self._settings_page.sync_scene_policy_snapshot(self._presence_now, self._on_battery)
         # 本地模型（v0.54.0）：开关 / 端口 / 超时变了就刷新设置页状态并重排扫描
         self._on_llm_config_changed()
         # 省内存模式（v0.53.0）：总开关关掉就把已作用进程恢复默认调度
@@ -2680,6 +3571,24 @@ class MainWindow(QMainWindow):
                 self._refresh_eco_ui(rebuild_dashboard=bool(result.restored_count))
                 return
         self._refresh_eco_ui()
+
+    def _sync_guard_after_config_change(self) -> None:
+        """设置页改了守护开关/目标/上限后立即生效，不等用户手动再点。"""
+        service = getattr(self, "guard_service", None)
+        if service is None:
+            return
+        page = getattr(self, "_settings_page", None)
+        if page is not None:
+            refresh = getattr(page, "refresh_guard_targets", None)
+            if callable(refresh):
+                refresh()
+        if not service.is_enabled():
+            self._process_samples = []
+            decision = service.evaluate(self.statuses, [], self._presence_now)
+            self._update_guard_ui(decision)
+        else:
+            self._evaluate_guard()
+        self.dashboard.refresh_cleanup_estimate()
 
     def _sync_schedule_task(self) -> None:
         """设置页改了时段或开关后立刻同步系统计划任务，不用等下次启动。
@@ -2711,6 +3620,25 @@ class MainWindow(QMainWindow):
 
     def _on_rules_changed(self) -> None:
         self.refresh()
+
+    def _on_outcome_skip_requested(self, rule_id: str) -> None:
+        """beta0.0.9（AP157）：结果解释卡一键对「清了也白清」的应用限时跳过 24 小时。"""
+        rule = self.config.get_rule(rule_id)
+        if not rule:
+            self.status_strip.show_message(_i18n.tr("没有找到该应用规则，无法限时跳过"), 4000)
+            return
+        ok = self.config.set_cleanup_skip(rule_id, True, days=1.0)
+        name = str(rule.get("name") or rule_id)
+        if not ok:
+            self.status_strip.show_message(_i18n.tr("保存限时跳过失败，请检查磁盘空间或权限"), 5000)
+            return
+        self.dashboard.refresh_cleanup_estimate()
+        self.dashboard.refresh_outcome()
+        if self._settings_page is not None:
+            self._settings_page.refresh_cleanup_skip()
+        self.status_strip.show_message(
+            _i18n.tr("已对「{name}」限时跳过 24 小时，到期后自动恢复", name=name), 5000
+        )
 
     def _on_agent_limit_changed(self, rule_id: str, value: int) -> None:
         """控制台右键改了单 Agent 阈值：同步内存里的状态、设置页规则表，并给一句反馈。"""
@@ -2767,11 +3695,9 @@ class MainWindow(QMainWindow):
         if self._history_page is not None:
             self._history_page.refresh()
         if result.applied_count:
-            message = (
-                f"已对「{name}」{result.applied_count} 个进程减少调度机会（不减少内存占用）"
-            )
+            message = f"已对「{name}」{result.applied_count} 个进程减少调度机会（不减少内存占用）"
             if result.skipped:
-                reasons = "、".join(sorted({reason for _item, reason in result.skipped}))
+                reasons = _i18n.join_list(sorted({reason for _item, reason in result.skipped}))
                 message += f"；跳过 {len(result.skipped)} 个（{reasons}）"
             if result.failed:
                 message += f"；失败 {len(result.failed)} 个"
@@ -2781,7 +3707,7 @@ class MainWindow(QMainWindow):
                 f"「{name}」省内存模式未生效：{result.failed[0][1]}", 6000
             )
         else:
-            reasons = "、".join(sorted({reason for _item, reason in result.skipped}))
+            reasons = _i18n.join_list(sorted({reason for _item, reason in result.skipped}))
             self.status_strip.show_message(f"「{name}」未作用：{reasons or '没有可用进程'}", 6000)
 
     def _on_eco_restore_rule(self, rule_id: str) -> None:
@@ -2797,9 +3723,7 @@ class MainWindow(QMainWindow):
                 message += f"；{len(result.failed)} 个未能恢复（{result.failed[0][1]}）"
             self.status_strip.show_message(message, 6000)
         elif result.failed:
-            self.status_strip.show_message(
-                f"「{name}」恢复失败：{result.failed[0][1]}", 6000
-            )
+            self.status_strip.show_message(f"「{name}」恢复失败：{result.failed[0][1]}", 6000)
         else:
             self.status_strip.show_message(f"「{name}」当前没有需要恢复的进程", 4000)
 
@@ -2831,9 +3755,7 @@ class MainWindow(QMainWindow):
         store = getattr(self, "trend_store", None)
         if store is None or snapshot is None or not snapshot.enabled:
             return False
-        store.retention_days = clamp_retention(
-            self.config.get("monitor.trend_retention_days", 14)
-        )
+        store.retention_days = clamp_retention(self.config.get("monitor.trend_retention_days", 14))
         return bool(store.record_llm(snapshot))
 
     def _refresh_llm_insight(self) -> None:
@@ -2842,9 +3764,7 @@ class MainWindow(QMainWindow):
         if not bool(self.config.get("monitor.trend_enabled", True)) or store is None:
             self.dashboard.set_llm_insight(llm_view.LlmInsight())
             return
-        store.retention_days = clamp_retention(
-            self.config.get("monitor.trend_retention_days", 14)
-        )
+        store.retention_days = clamp_retention(self.config.get("monitor.trend_retention_days", 14))
         self.dashboard.set_llm_insight(llm_view.build_insight(store))
 
     def _on_llm_config_changed(self) -> None:
@@ -2956,7 +3876,9 @@ class MainWindow(QMainWindow):
                 )
         else:
             self._llm_unload_context = None
-            detail = snapshot[1] if isinstance(snapshot, tuple) and len(snapshot) > 1 else "未知错误"
+            detail = (
+                snapshot[1] if isinstance(snapshot, tuple) and len(snapshot) > 1 else "未知错误"
+            )
             self.dashboard.set_llm_scan_failed(f"扫描失败：{detail}")
 
     def _on_llm_unload(self, provider: str, model_id: str) -> None:
@@ -3044,9 +3966,10 @@ class MainWindow(QMainWindow):
     def _on_alert_clean(self, rule_id: str) -> bool:
         """清理提醒指定的 Agent；返回是否真正提交了清理（供告警卡决定文案与冷却）。"""
         status = next((item for item in self.statuses if item.rule_id == rule_id), None)
-        if status and status.cleanable_pids:
-            # 用户点了「立即回收」，属于显式指定：不再用小进程阈值拦
-            return self._run_cleanup(status.cleanable_pids, f"{status.name} 提醒清理", False)
+        if status and status.cleanable_targets:
+            # 用户点了「立即回收」，属于显式指定：不再用小进程阈值拦；
+            # 目标携带扫描期 create_time，防止 PID 复用误清。
+            return self._run_cleanup(status.cleanable_targets, f"{status.name} 提醒清理", False)
         return False
 
     def _on_alert_open(self, rule_id: str) -> None:
@@ -3066,11 +3989,44 @@ class MainWindow(QMainWindow):
             for pid in status.cleanable_pids
         ]
 
+    def _all_cleanable_targets(self, skip_ids: Optional[set] = None) -> List[tuple[int, float]]:
+        skip = skip_ids or set()
+        return [
+            target
+            for status in self.statuses
+            if status.rule_id not in skip
+            for target in status.cleanable_targets
+        ]
+
+    def _cleanup_targets_for(self, items: List[Any]) -> List[tuple[int, float]]:
+        """把 PID / (pid, create_time) 统一成携带扫描期创建时间的目标表。"""
+        lookup: Dict[int, float] = {}
+        for status in self.statuses:
+            for proc in status.processes:
+                lookup.setdefault(proc.pid, float(getattr(proc, "create_time", 0.0) or 0.0))
+        targets: List[tuple[int, float]] = []
+        for item in items or []:
+            if isinstance(item, (tuple, list)) and len(item) >= 2:
+                try:
+                    pid = int(item[0])
+                    ctime = float(item[1] or 0.0)
+                except (TypeError, ValueError):
+                    continue
+            else:
+                try:
+                    pid = int(item)
+                except (TypeError, ValueError):
+                    continue
+                ctime = lookup.get(pid, 0.0)
+            targets.append((pid, ctime))
+        return targets
+
     def _clean_all(self) -> None:
         # 一键优化遵守「小进程不清理」阈值：收益低、且用户没有逐项指定。
         # 也遵守用户从清理建议里加入的跳过名单；手动「选中清理」不受影响。
-        skip_ids = set(self.config.cleanup_skip_ids())
-        self._run_cleanup(self._all_cleanable_pids(skip_ids), "一键优化", True)
+        # beta0.0.3：守护启用时守护目标从常规一键优化豁免，避免误清预留内存。
+        skip_ids = set(self.config.cleanup_skip_ids()) | self._guard_target_ids()
+        self._run_cleanup(self._all_cleanable_targets(skip_ids), "一键优化", True, True)
 
     # ------------------------------------------------------------------
     # 定时清理
@@ -3090,7 +4046,7 @@ class MainWindow(QMainWindow):
         options = self.config.section("cleanup")
         if not bool(options.get("process_working_set", True)):
             return []
-        skip_ids = set(self.config.cleanup_skip_ids())
+        skip_ids = set(self.config.cleanup_skip_ids()) | self._guard_target_ids()
         # v0.48.0：前台 Agent 正在被用（用户刚切过去、正在打字），自动清理会让路。
         # 手动一键优化不走这里，仍然照常清理。
         if bool(self.config.get("cleanup.skip_foreground_agent", True)):
@@ -3179,6 +4135,26 @@ class MainWindow(QMainWindow):
             logger.info("定时清理推迟：%s", scene)
             self._notify_schedule_deferred(f"定时清理推迟：{scene}，结束后自动重试")
             return
+        time_reason = time_policy.pause_reason(self.config)
+        if time_reason:
+            label = _i18n.tr(time_policy.reason_label(time_reason))
+            logger.info("定时清理推迟：%s", label)
+            self._notify_schedule_deferred(f"定时清理推迟：{label}，稍后自动重试")
+            return
+        if bool(self.config.get("cleanup.pause_on_battery", False)) and self._on_battery:
+            logger.info("定时清理推迟：电池供电")
+            self._notify_schedule_deferred("定时清理推迟：电池供电，插电后自动重试")
+            return
+        if bool(self.config.get("guard.workload_aware", True)):
+            busy = (
+                self._workload_now.busy_reason()
+                if isinstance(self._workload_now, WorkloadSample)
+                else ""
+            )
+            if busy:
+                logger.info("定时清理推迟：系统负载较高（%s）", busy)
+                self._notify_schedule_deferred("定时清理推迟：系统正在高负载运行，稍后自动重试")
+                return
         if not self.statuses:
             # 首次扫描还没回来：不写 schedule_last_ts，否则会消费掉当天的时段
             logger.info("定时清理推迟：还没有扫描结果")
@@ -3204,7 +4180,7 @@ class MainWindow(QMainWindow):
             len(pids),
             bool(self.config.get("cleanup.schedule_quiet_only", True)),
         )
-        if not self._run_cleanup(pids, "定时清理", True):
+        if not self._run_cleanup(pids, "定时清理", True, True):
             # 提交失败（例如临界时刻又忙了）不能先记账，否则时段被白吃掉
             logger.info("定时清理未提交成功，不写入定时账本")
             return
@@ -3212,9 +4188,7 @@ class MainWindow(QMainWindow):
         self._schedule_last_trigger = trigger
         # 时段字段只属于「按点触发」；空闲触发不能沿用上一次按点时段
         if trigger == "time":
-            self._schedule_last_slot = str(
-                self.config.get("meta.schedule_last_slot", "") or ""
-            )
+            self._schedule_last_slot = str(self.config.get("meta.schedule_last_slot", "") or "")
         else:
             self._schedule_last_slot = ""
 
@@ -3222,7 +4196,13 @@ class MainWindow(QMainWindow):
         # 信号是 Signal(list)，Qt 传过来是 list；类型上只能看到 object
         self._run_cleanup(list(cast(List[int], pids)), "选中清理", False)
 
-    def _run_cleanup(self, pids: List[int], scope: str = "清理", respect_min_size: bool = True) -> bool:
+    def _run_cleanup(
+        self,
+        pids: List[Any],
+        scope: str = "清理",
+        respect_min_size: bool = True,
+        respect_skip_list: bool = False,
+    ) -> bool:
         """提交一次清理；返回是否真正提交成功（busy / 无可清对象返回 False）。"""
         if self._quitting:
             return False
@@ -3233,6 +4213,8 @@ class MainWindow(QMainWindow):
         if not pids and not options.get("system_cache_enabled", True):
             self.status_strip.show_message("没有选中可清理的进程，且系统缓存清理已关闭", 4000)
             return False
+        targets = self._cleanup_targets_for(pids)
+        int_pids = [pid for pid, _ctime in targets]
         # 清理在后台线程里跑，结束后 statuses 可能已被下一轮扫描刷新；
         # 归属表在提交任务这一刻快照下来，才能把每个 PID 的释放量记到当时的 Agent 头上。
         self._pid_owner = {
@@ -3240,7 +4222,18 @@ class MainWindow(QMainWindow):
             for status in self.statuses
             for proc in status.processes
         }
-        if not self.cleanup_service.run(pids, options, scope, respect_min_size):
+        # beta0.0.10：结果解释里的「已跳过」只记录本轮确实参考跳过名单、且当时正在运行的应用。
+        self._cleanup_skip_ids_snapshot = (
+            set(self.config.cleanup_skip_ids()) if respect_skip_list else set()
+        )
+        self._cleanup_running_names = {
+            status.rule_id: status.name
+            for status in self.statuses
+            if getattr(status, "running", False)
+        }
+        if not self.cleanup_service.run(
+            int_pids, options, scope, respect_min_size, targets=targets
+        ):
             self.status_strip.show_message("上一次清理尚未完成", 3000)
             return False
         self.dashboard.set_busy(True)
@@ -3299,6 +4292,12 @@ class MainWindow(QMainWindow):
                 "pids": len(pids),
                 "cleaned": result.cleaned_processes,
                 "skipped": result.skipped_processes,
+                "skip_names": list(
+                    active_skip_names(
+                        getattr(self, "_cleanup_skip_ids_snapshot", ()),
+                        getattr(self, "_cleanup_running_names", {}),
+                    )
+                ),
                 "freed": round(float(result.freed_mb), 1),
                 "reclaimed": round(float(result.reclaimed_mb), 1),
                 "cache": round(float(result.cache_freed_mb), 1),
@@ -3347,29 +4346,44 @@ class MainWindow(QMainWindow):
             self._update_settle_badge()
         text, tip = self._last_cleanup_text()
         self.dashboard.set_last_cleanup(text, tip)
+        if scope == "性能守护" and hasattr(self, "guard_service"):
+            actions = list(self._guard_cleanup_actions)
+            self._guard_cleanup_actions = []
+            if actions:
+                self.guard_service.note_result(result, actions)
+                self._update_guard_ui(self.guard_service.last_decision)
         digest = self._cleanup_digest(agents)
         summary = result.summary()
-        self.status_strip.show_message(f"{summary} · 清的是：{digest}" if digest else summary, 9000)
+        if scope == "性能守护":
+            self.status_strip.show_message(
+                _i18n.tr("性能守护：本次回收 {mb:.0f} MB", mb=float(result.freed_mb)), 3500
+            )
+        else:
+            self.status_strip.show_message(
+                f"{summary} · 清的是：{digest}" if digest else summary, 9000
+            )
         clean_title = (
-            f"{scope}完成 · 释放 {result.freed_mb:.0f} MB"
-            if result.success
-            else f"{scope}失败"
+            f"{scope}完成 · 释放 {result.freed_mb:.0f} MB" if result.success else f"{scope}失败"
         )
         clean_body = (
             f"清的是：{digest}" if digest else "；".join(result.system_actions or [])
         ) or result.summary()
-        self._notify(
-            KIND_SCHEDULE if scope == "定时清理" else KIND_CLEAN,
-            clean_title,
-            clean_body,
-            LEVEL_OK if result.success else LEVEL_WARN,
-        )
+        if scope != "性能守护":
+            self._notify(
+                KIND_SCHEDULE if scope == "定时清理" else KIND_CLEAN,
+                clean_title,
+                clean_body,
+                LEVEL_OK if result.success else LEVEL_WARN,
+            )
         if result.freed_mb > 0 and agents:
-            toast = f"已释放 {result.freed_mb:.0f} MB · {agents[0]['name']} {agents[0]['mb']:.0f} MB"
+            toast = (
+                f"已释放 {result.freed_mb:.0f} MB · {agents[0]['name']} {agents[0]['mb']:.0f} MB"
+            )
         else:
             toast = f"已释放 {result.freed_mb:.0f} MB" if result.freed_mb > 0 else "清理完成"
-        self.toast.show_message(toast, "ok" if result.success else "warn")
-        if not self.isVisible():
+        if scope != "性能守护":
+            self.toast.show_message(toast, "ok" if result.success else "warn")
+        if not self.isVisible() and scope != "性能守护":
             self.tray_controller.notify(APP_NAME, result.summary())
         QTimer.singleShot(400, self, self._refresh_after_cleanup)
 
@@ -3505,24 +4519,64 @@ class MainWindow(QMainWindow):
     # 页面 / 窗口
     # ------------------------------------------------------------------
     def _switch_page(self, index: int, show: bool = False, focus_page: bool = False) -> None:
+        # 切走时取消其它页尚未执行的延迟构建（正在分片构建的设置页除外）
+        for other in list(self._page_build_timers):
+            if other == index:
+                continue
+            self._cancel_page_build(other)
+            if not (other == 2 and self._pending_settings_page is not None):
+                self._drop_page_placeholder(other)
+        if show and not self.isVisible():
+            self.show_and_activate()
+        settings_pending = index == 2 and self._pending_settings_page is not None
+        if not self._is_page_built(index) and (self.isVisible() or settings_pending):
+            self._ensure_page_placeholder(index)
+            self._pending_page_focus = index if focus_page else None
+            changed = index != self.stack.currentIndex()
+            self.stack.setCurrentIndex(index)
+            button = self.nav_group.button(index)
+            if button is not None:
+                button.setChecked(True)
+            if changed:
+                self._fade_in(self.stack.currentWidget())
+            if not settings_pending:
+                self._schedule_page_build(index)
+            return
         self._ensure_page(index)
+        self._apply_page_locale_if_dirty(index)
         changed = index != self.stack.currentIndex()
         self.stack.setCurrentIndex(index)
+        if index == 0 and self._status_ui_dirty:
+            self._refresh_status_ui()
         button = self.nav_group.button(index)
         if button is not None:
             button.setChecked(True)
-        if index == 1:
-            self.history_page.refresh()
-        if index == 4:
-            self.startup_page.refresh_async()
-        if index == 5:
-            self.disk_page.refresh_async()
+        # 页面刷新延后到首帧之后，并按页做短时间节流，避免连续切页反复扫描
+        self._schedule_page_refresh(index)
         if changed:
             self._fade_in(self.stack.currentWidget())
         if show and not self.isVisible():
             self.show_and_activate()
         if focus_page:
             self._focus_page(index)
+
+    def _apply_page_locale_if_dirty(self, index: int) -> None:
+        if index not in self._dirty_locale_pages:
+            return
+        page = self._page_widget(index)
+        if page is None:
+            self._dirty_locale_pages.discard(index)
+            return
+        self._support_page(page)
+        if index == 2 and hasattr(page, "refresh_language_labels"):
+            page.refresh_language_labels()
+        self._retranslate_widget_tree_dynamic(page)
+        self._dirty_locale_pages.discard(index)
+
+    def _retranslate_widget_tree_dynamic(self, root: QWidget) -> None:
+        self._call_dynamic_retranslate(root)
+        for widget in root.findChildren(QWidget):
+            self._call_dynamic_retranslate(widget)
 
     def _on_nav_navigate(self, visual_index: int) -> None:
         """侧栏方向键：切到视觉顺序里的目标页，并把焦点留在该导航按钮上。"""
@@ -3600,10 +4654,12 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(
                 self,
                 "重启失败",
-                escape_qt_text(with_next_step(
-                    f"配置与规则已恢复到磁盘，但自动重启失败：{message}",
-                    "restart_failed",
-                )),
+                escape_qt_text(
+                    with_next_step(
+                        f"配置与规则已恢复到磁盘，但自动重启失败：{message}",
+                        "restart_failed",
+                    )
+                ),
             )
             return
         self.status_strip.show_message(message, 4000)
@@ -3618,9 +4674,11 @@ class MainWindow(QMainWindow):
             answer = QMessageBox.warning(
                 self,
                 "确认数据目录可信",
-                escape_qt_text(f"当前数据目录不在你的用户目录下：\n{custom_dir}\n\n"
-                "提权后的管理员实例会从该目录读取配置和规则。\n"
-                "只有在你信任这个目录（例如自己的 U 盘 / 专用目录）时才继续。"),
+                escape_qt_text(
+                    f"当前数据目录不在你的用户目录下：\n{custom_dir}\n\n"
+                    "提权后的管理员实例会从该目录读取配置和规则。\n"
+                    "只有在你信任这个目录（例如自己的 U 盘 / 专用目录）时才继续。"
+                ),
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No,
             )
@@ -3629,8 +4687,7 @@ class MainWindow(QMainWindow):
         answer = QMessageBox.question(
             self,
             "以管理员身份重启",
-            "将通过 UAC 重新启动 RamC。\n"
-            "重启期间监控会中断几秒，窗口会重新打开。是否继续？",
+            "将通过 UAC 重新启动 RamC。\n重启期间监控会中断几秒，窗口会重新打开。是否继续？",
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.Yes,
         )
@@ -3644,7 +4701,9 @@ class MainWindow(QMainWindow):
         if not ok:
             if self._server is not None and self._server_name:
                 self._server.listen(self._server_name)
-            QMessageBox.warning(self, "提权失败", escape_qt_text(with_next_step(message, "elevate_failed")))
+            QMessageBox.warning(
+                self, "提权失败", escape_qt_text(with_next_step(message, "elevate_failed"))
+            )
             return
         self.status_strip.show_message(message, 5000)
         QTimer.singleShot(300, self, lambda: self._quit("restart"))
@@ -3849,7 +4908,7 @@ class MainWindow(QMainWindow):
         if raw.startswith("rulepack:"):
             from ..core.url_protocol import parse_import_url
 
-            url = raw[len("rulepack:"):].strip()
+            url = raw[len("rulepack:") :].strip()
             _path, error = parse_import_url(url)
             if error:
                 logger.warning("忽略非法的第二实例规则包链接消息")
@@ -3887,9 +4946,14 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802
         if self._quitting:
-            # 测试夹具会直接置 _quitting 再 close()：这里也要停掉单-shot 看门狗，
-            # 否则窗口销毁后仍可能有一次 timeout 投递到已释放的 QObject。
+            # 测试夹具会直接置 _quitting 再 close()：这里也要停掉单-shot 看门狗与
+            # 尚未安装的延迟设置页，否则窗口销毁后仍可能有 timeout / 分片回调触发。
+            self._cancel_pending_settings_build()
             self._settle_watchdog.stop()
+            self._startup_tasks.stop()
+            self._trim_retry_timer.stop()
+            self._page_hibernate_timer.stop()
+            self._shutdown_trend_writer(500)
             event.accept()
             return
         can_reside = (
@@ -3914,10 +4978,25 @@ class MainWindow(QMainWindow):
         except Exception as exc:  # noqa: BLE001
             logger.warning("保存会话峰值失败：%s", exc)
 
+    def _shutdown_trend_writer(self, timeout_ms: int = 1000) -> bool:
+        """停止后台趋势写入队列；重复调用安全。"""
+        writer = getattr(self, "trend_writer", None)
+        if writer is None:
+            return True
+        try:
+            return bool(writer.shutdown(max(0.0, float(timeout_ms) / 1000.0)))
+        except Exception as exc:  # noqa: BLE001 - 退出路径不能因收尾失败卡住
+            logger.warning("停止趋势写入线程失败：%s", exc)
+            return False
+
     def _quit(self, reason: str = "exit") -> None:
         if self._quitting:
             return
         self._quitting = True
+        self._cancel_pending_settings_build()
+        self._startup_tasks.stop()
+        self._trim_retry_timer.stop()
+        self._page_hibernate_timer.stop()
         if hasattr(self, "_update_check_generation"):
             self._update_check_generation += 1
         self._update_check_running = False
@@ -3973,6 +5052,7 @@ class MainWindow(QMainWindow):
         if not self._skip_config_save:
             self.config.save()
         self._save_session_peaks()
+        self._shutdown_trend_writer(1000)
         trend_store = getattr(self, "trend_store", None)
         if trend_store is not None:
             trend_store.close()

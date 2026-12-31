@@ -41,9 +41,7 @@ def _log(message: str) -> None:
     sys.stderr.flush()
 
 
-def _build_command(
-    data_dir: Path, *, exe: Optional[str], hidden: bool
-) -> List[str]:
+def _build_command(data_dir: Path, *, exe: Optional[str], hidden: bool) -> List[str]:
     if exe:
         command = [str(Path(exe)), "--data-dir", str(data_dir)]
     else:
@@ -194,9 +192,7 @@ def run_soak(
                 _log("警告：压测采样写盘失败（继续运行）")
             if next_exercise > 0 and elapsed >= next_exercise:
                 ok = _send_resume(data_dir)
-                _log(
-                    f"[{elapsed:.0f}s] 唤醒自愈脉冲 resume：{'成功' if ok else '未送达'}"
-                )
+                _log(f"[{elapsed:.0f}s] 唤醒自愈脉冲 resume：{'成功' if ok else '未送达'}")
                 next_exercise += max(1.0, float(exercise_interval_s))
         if proc.poll() is not None and unexpected_exit_code is None:
             unexpected_exit_code = int(proc.returncode or 0)
@@ -248,21 +244,30 @@ def summarize_report(
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description="RamC AP93 稳定性压测：真实进程采样 + 预算判定"
-    )
+    parser = argparse.ArgumentParser(description="RamC AP93 稳定性压测：真实进程采样 + 预算判定")
     parser.add_argument("--hours", type=float, default=stability.DEFAULT_EXPECTED_HOURS)
     parser.add_argument("--seconds", type=float, default=None, help="显式短跑秒数，覆盖 --hours")
     parser.add_argument("--interval", type=float, default=15.0, help="采样间隔秒")
     parser.add_argument("--warmup", type=float, default=5.0, help="开始采样前预热秒")
-    parser.add_argument("--exercise-interval", type=float, default=60.0, help="唤醒脉冲间隔秒，0 关闭")
+    parser.add_argument(
+        "--exercise-interval", type=float, default=60.0, help="唤醒脉冲间隔秒，0 关闭"
+    )
     parser.add_argument("--data-dir", default="", help="指定数据目录；默认创建独立临时目录")
     parser.add_argument("--exe", default="", help="测试打包版 exe；默认用当前 Python 启动 main.py")
-    parser.add_argument("--visible", action="store_true", help="驻留时保持主窗口可见（默认隐藏到托盘）")
+    parser.add_argument(
+        "--visible", action="store_true", help="驻留时保持主窗口可见（默认隐藏到托盘）"
+    )
     parser.add_argument("--no-first-screen", action="store_true", help="跳过可见启动首屏探针")
-    parser.add_argument("--first-screen-ms", type=float, default=None, help="报告模式附带的实测首屏 ms")
+    parser.add_argument(
+        "--first-screen-ms", type=float, default=None, help="报告模式附带的实测首屏 ms"
+    )
     parser.add_argument("--report", default="", help="只汇总已有 stability_soak.jsonl，不启动程序")
-    parser.add_argument("--expected-hours", type=float, default=stability.DEFAULT_EXPECTED_HOURS, help="报告模式期望时长")
+    parser.add_argument(
+        "--expected-hours",
+        type=float,
+        default=stability.DEFAULT_EXPECTED_HOURS,
+        help="报告模式期望时长",
+    )
     parser.add_argument("--out", default="", help="把汇总 JSON 另存到文件")
     parser.add_argument("--keep-data", action="store_true", help="保留自动创建的临时数据目录")
     return parser
@@ -277,14 +282,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             first_screen_ms=args.first_screen_ms,
         )
     else:
-        duration_s = (
-            float(args.seconds) if args.seconds is not None else float(args.hours) * 3600.0
-        )
+        duration_s = float(args.seconds) if args.seconds is not None else float(args.hours) * 3600.0
         created_temp = not bool(args.data_dir)
         data_dir = (
-            Path(tempfile.mkdtemp(prefix="res_soak_"))
-            if created_temp
-            else Path(args.data_dir)
+            Path(tempfile.mkdtemp(prefix="res_soak_")) if created_temp else Path(args.data_dir)
         )
         data_dir.mkdir(parents=True, exist_ok=True)
         first: Optional[Dict[str, Any]] = None
@@ -297,7 +298,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 )
             else:
                 _log("首屏探针：未取得启动耗时记录（可能首屏超时或启动失败）")
-        _log(f"开始驻留采样：{duration_s:.0f}s，间隔 {args.interval}s，模式 {'托盘隐藏' if not args.visible else '可见'}")
+        _log(
+            f"开始驻留采样：{duration_s:.0f}s，间隔 {args.interval}s，模式 {'托盘隐藏' if not args.visible else '可见'}"
+        )
         first_ms: Optional[float] = None
         if first and isinstance(first.get("construct_ms"), (int, float)):
             # 计划 9.2 的「首屏构造」预算按主窗口构造耗时判定；冷启动总耗时

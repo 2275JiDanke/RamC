@@ -163,9 +163,7 @@ def write_csv(
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         # newline="" 是 csv 模块在 Windows 上的要求，否则每行之间会多一个空行
-        target.write_text(
-            "\ufeff" + csv_text(rows, with_header_cn), encoding="utf-8", newline=""
-        )
+        target.write_text("\ufeff" + csv_text(rows, with_header_cn), encoding="utf-8", newline="")
         return target, ""
     except OSError as exc:
         return None, str(exc)

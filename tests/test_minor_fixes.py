@@ -50,7 +50,9 @@ def test_alert_limit_bound_is_shared_across_ui(main_window, monkeypatch):
     assert seen and seen[-1][1] == ALERT_MB_MAX
 
     dashboard = main_window.dashboard
-    monkeypatch.setattr(QInputDialog, "getInt", lambda *args: (seen.append((args[-3], args[-2])), (0, False))[1])
+    monkeypatch.setattr(
+        QInputDialog, "getInt", lambda *args: (seen.append((args[-3], args[-2])), (0, False))[1]
+    )
     status = AgentStatus(rule_id="doubao", name="豆包", running=True, total_memory_mb=100.0)
     dashboard._edit_agent_limit(status)
     assert seen[-1][1] == ALERT_MB_MAX
@@ -84,7 +86,10 @@ def test_help_page_margins_do_not_jump_on_theme_apply(config):
     page.apply_theme()
     after = page.layout().contentsMargins()
     assert (before.left(), before.top(), before.right(), before.bottom()) == (
-        after.left(), after.top(), after.right(), after.bottom()
+        after.left(),
+        after.top(),
+        after.right(),
+        after.bottom(),
     )
     assert before.left() == token.sp(26) and before.top() == token.sp(16)
 

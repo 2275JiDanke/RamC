@@ -20,11 +20,11 @@ logger = get_logger("config.migrations")
 
 # 已废弃的键：无论版本，加载时一律摘除，避免旧字段长期留在配置里
 DEPRECATED_KEYS: Tuple[Tuple[str, str], ...] = (
-    ("general", "single_instance"),        # 单实例改为恒定行为，不再可配
+    ("general", "single_instance"),  # 单实例改为恒定行为，不再可配
     ("cleanup", "skip_protected_processes"),  # 系统进程改为恒定跳过，不再可配
-    ("ui", "accent_preset"),                # 主色预设标识从未被读取
-    ("cleanup", "schedule_time"),           # v9 起由 schedule_times 列表取代
-    ("meta", "schedule_last_date"),         # v9 起按「时段」记账，不再按天
+    ("ui", "accent_preset"),  # 主色预设标识从未被读取
+    ("cleanup", "schedule_time"),  # v9 起由 schedule_times 列表取代
+    ("meta", "schedule_last_date"),  # v9 起按「时段」记账，不再按天
 )
 
 
@@ -110,9 +110,7 @@ def _migrate_v7(data: Dict[str, Any]) -> None:
     cleanup = data.setdefault("cleanup", {})
     cleanup.setdefault("schedule_enabled", False)
     parsed = parse_hhmm(str(cleanup.get("schedule_time", DEFAULT_TIME)))
-    cleanup["schedule_time"] = (
-        DEFAULT_TIME if parsed is None else format_hhmm(parsed[0], parsed[1])
-    )
+    cleanup["schedule_time"] = DEFAULT_TIME if parsed is None else format_hhmm(parsed[0], parsed[1])
     cleanup.setdefault("schedule_idle_min", 0)
     cleanup.setdefault("schedule_cooldown_min", 60)
     cleanup.setdefault("schedule_quiet_only", True)
@@ -186,6 +184,60 @@ def _migrate_v11(data: Dict[str, Any]) -> None:
     ui.setdefault("accent", "#18181B")
 
 
+def _migrate_v12(data: Dict[str, Any]) -> None:
+    """v12：通用受管应用与性能守护模式（beta0.0.3）。
+
+    - 补齐 `guard` 配置段，默认关闭、保护任意受管应用；
+    - 旧规则补 `category=agent`、`priority=0` 与应用级清理策略默认值；
+    - 不迁移/不改写旧 `agents.rules` 键，保持旧配置与规则包兼容。
+    """
+    from dataclasses import asdict
+
+    from .schema import GuardSettings
+
+    guard = data.setdefault("guard", {})
+    if isinstance(guard, dict):
+        for key, value in asdict(GuardSettings()).items():
+            guard.setdefault(key, value)
+    agents = data.get("agents")
+    if isinstance(agents, dict) and isinstance(agents.get("rules"), list):
+        for rule in agents["rules"]:
+            if not isinstance(rule, dict):
+                continue
+            rule.setdefault("category", "agent")
+            rule.setdefault("priority", 0)
+            rule.setdefault("auto_trim", False)
+            rule.setdefault("trim_skip_foreground", True)
+            rule.setdefault("trim_idle_sustain_sec", 60)
+
+
+def _migrate_v13(data: Dict[str, Any]) -> None:
+    """v13：默认主色从墨白 #18181B 升级为高饱和电光蓝 #2563EB（beta0.0.21）。
+
+    只有仍停留在旧默认 #18181B 的配置才迁移；用户主动选过的其他主色保持不变。
+    该默认在主色上已被 beta0.0.22 的 v14 回退为墨白，保留此步以维持迁移链完整。
+    """
+    ui = data.setdefault("ui", {})
+    old_accent = str(ui.get("accent", "#18181B")).strip().upper()
+    if old_accent in ("#18181B", "18181B"):
+        ui["accent"] = "#2563EB"
+    ui.setdefault("accent", "#2563EB")
+
+
+def _migrate_v14(data: Dict[str, Any]) -> None:
+    """v14：默认主色回退为墨白 #18181B，并回收 beta0.0.21 的电光蓝默认（beta0.0.22）。
+
+    beta0.0.21 的蓝色默认是自动迁移写进去的，且预设里已移除电光蓝；这里把
+    #2563EB 统一迁回墨白，避免老用户升级后仍停留在被否决的蓝色界面。
+    其他自定义主色（紫 / 青 / 橙等）保持不变。
+    """
+    ui = data.setdefault("ui", {})
+    old_accent = str(ui.get("accent", "#18181B")).strip().upper()
+    if old_accent in ("#2563EB", "2563EB"):
+        ui["accent"] = "#18181B"
+    ui.setdefault("accent", "#18181B")
+
+
 # 版本 N 对应「把数据从 N-1 升到 N」的函数
 STEPS = {
     2: _migrate_v2,
@@ -198,6 +250,9 @@ STEPS = {
     9: _migrate_v9,
     10: _migrate_v10,
     11: _migrate_v11,
+    12: _migrate_v12,
+    13: _migrate_v13,
+    14: _migrate_v14,
 }
 
 

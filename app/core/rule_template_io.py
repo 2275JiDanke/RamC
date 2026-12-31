@@ -144,8 +144,7 @@ def export_rules(
         "schema": SCHEMA,
         "version": VERSION,
         "_comment": (
-            "RamC 规则模板：只含匹配条件，不含 id。"
-            "导入时会生成新 id，不会覆盖本机内置规则。"
+            "RamC 规则模板：只含匹配条件，不含 id。导入时会生成新 id，不会覆盖本机内置规则。"
         ),
         "exported_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "title": str(title or "").strip()[:MAX_EXPORT_TITLE_CHARS],
@@ -154,9 +153,7 @@ def export_rules(
     try:
         path = Path(path).expanduser()
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         return path, ""
     except OSError as exc:
         return None, str(exc)
@@ -202,7 +199,10 @@ def load_rules(path: Path) -> Tuple[List[Dict[str, Any]], str]:
         if normalized is not None:
             result.append(normalized)
     if not result:
-        return [], "文件里没有可导入的规则（至少需要进程名、路径、命令行、父进程、发布者或 MCP 条件）"
+        return (
+            [],
+            "文件里没有可导入的规则（至少需要进程名、路径、命令行、父进程、发布者或 MCP 条件）",
+        )
     return result, ""
 
 

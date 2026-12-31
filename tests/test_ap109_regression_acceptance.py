@@ -179,7 +179,9 @@ def test_validated_env_root_rejects_unsafe_and_falls_back(
     assert datadir._validated_env_root("LOCALAPPDATA", str(fallback)) == fallback
 
 
-def test_validated_env_root_accepts_local_absolute(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_validated_env_root_accepts_local_absolute(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     target = tmp_path / "local_root"
     monkeypatch.setenv("LOCALAPPDATA", str(target))
     assert datadir._validated_env_root("LOCALAPPDATA", r"C:\Fallback") == target

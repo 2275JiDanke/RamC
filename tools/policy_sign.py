@@ -48,9 +48,7 @@ def _write_text_atomic(path: Path, text: str) -> Path:
     return target
 
 
-def generate_key(
-    private_path: Path, public_path: Optional[Path], *, force: bool = False
-) -> int:
+def generate_key(private_path: Path, public_path: Optional[Path], *, force: bool = False) -> int:
     if private_path.exists() and not force:
         print(
             f"私钥已存在：{private_path}；为避免覆盖策略签名密钥，已拒绝生成。"
@@ -130,9 +128,7 @@ def sign_policy(args: argparse.Namespace) -> int:
         normalized, error = pol.parse_policy_data(signed)
         if error:
             raise pol.PolicyError(error)
-        saved = _write_text_atomic(
-            args.out, json.dumps(signed, ensure_ascii=False, indent=2)
-        )
+        saved = _write_text_atomic(args.out, json.dumps(signed, ensure_ascii=False, indent=2))
     except (OSError, ValueError) as exc:
         print(f"签名策略失败：{exc}")
         return 1
@@ -149,9 +145,7 @@ def verify_policy(args: argparse.Namespace) -> int:
     if args.trust is None and not is_machine:
         # 非机器策略不得默认吞掉同目录 policy_trust.json：否则攻击者可自带
         # 自签策略和信任表伪装成“管理员公钥已受信任”。必须 --trust 显式指定。
-        snapshot, ok = pol.validate_policy_file(
-            args.policy, use_registry=False, trusted_keys=[]
-        )
+        snapshot, ok = pol.validate_policy_file(args.policy, use_registry=False, trusted_keys=[])
     else:
         snapshot, ok = pol.validate_policy_file(
             args.policy,
@@ -193,10 +187,7 @@ def verify_policy(args: argparse.Namespace) -> int:
                 "如需校验签名信任，请使用 --trust 显式指定信任表）"
             )
         else:
-            print(
-                f"信任表：{snapshot.trust_path}（"
-                f"{pol.trust_scope_label(snapshot.trust_scope)}）"
-            )
+            print(f"信任表：{snapshot.trust_path}（{pol.trust_scope_label(snapshot.trust_scope)}）")
         if not is_machine and snapshot.trust_scope in ("local", "none"):
             print("警告：当前校验的不是机器级策略路径，本地同目录信任表不代表企业管理员信任")
         if snapshot.error:
@@ -212,9 +203,7 @@ def trust_key(args: argparse.Namespace) -> int:
     except ValueError as exc:
         print(f"读取公钥失败：{exc}")
         return 1
-    target, key_id, error = pol.trust_policy_key(
-        raw, path=args.store, label=args.label or ""
-    )
+    target, key_id, error = pol.trust_policy_key(raw, path=args.store, label=args.label or "")
     if error:
         print(error)
         return 1

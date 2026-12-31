@@ -14,6 +14,20 @@ from .i18n_catalog_ui_af import ROWS as _ROWS_AF
 from .i18n_catalog_ui_ag import ROWS as _ROWS_AG
 from .i18n_catalog_ui_ah import ROWS as _ROWS_AH
 from .i18n_catalog_ui_ai import ROWS as _ROWS_AI
+from .i18n_catalog_ui_aj import ROWS as _ROWS_AJ
+from .i18n_catalog_ui_ak import ROWS as _ROWS_AK
+from .i18n_catalog_ui_al import ROWS as _ROWS_AL
+from .i18n_catalog_ui_am import ROWS as _ROWS_AM
+from .i18n_catalog_ui_an import ROWS as _ROWS_AN
+from .i18n_catalog_ui_ao import ROWS as _ROWS_AO
+from .i18n_catalog_ui_ap import ROWS as _ROWS_AP
+from .i18n_catalog_ui_aq import ROWS as _ROWS_AQ
+from .i18n_catalog_ui_ar import ROWS as _ROWS_AR
+from .i18n_catalog_ui_as import ROWS as _ROWS_AS
+from .i18n_catalog_ui_at import ROWS as _ROWS_AT
+from .i18n_catalog_ui_au import ROWS as _ROWS_AU
+from .i18n_catalog_ui_av import ROWS as _ROWS_AV
+from .i18n_catalog_ui_aw import ROWS as _ROWS_AW
 from .i18n_catalog_ui_b import ROWS as _ROWS_B
 from .i18n_catalog_ui_c import ROWS as _ROWS_C
 from .i18n_catalog_ui_d import ROWS as _ROWS_D
@@ -79,6 +93,20 @@ _ALL: Tuple[Rows, ...] = (
     + _ROWS_AG
     + _ROWS_AH
     + _ROWS_AI
+    + _ROWS_AJ
+    + _ROWS_AK
+    + _ROWS_AL
+    + _ROWS_AM
+    + _ROWS_AN
+    + _ROWS_AO
+    + _ROWS_AP
+    + _ROWS_AQ
+    + _ROWS_AR
+    + _ROWS_AS
+    + _ROWS_AT
+    + _ROWS_AU
+    + _ROWS_AV
+    + _ROWS_AW
 )
 
 UI_CATALOG: Dict[str, Translations] = {

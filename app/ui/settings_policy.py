@@ -75,8 +75,7 @@ def policy_card_text(config: Any, token: Any) -> Tuple[str, str, str]:
         details.append(f"注册表警告：{pol.registry_error}")
     if pol.settings:
         details.append(
-            "受管配置项在下方已锁定（灰显）；"
-            "展开查看全部：命令行运行 RamC --policy-status"
+            "受管配置项在下方已锁定（灰显）；展开查看全部：命令行运行 RamC --policy-status"
         )
     if pending is not None and pending.changed:
         details.append(f"检测到策略变更：{pending.message}")
@@ -109,14 +108,10 @@ def admin_summary_text(config: Any) -> str:
         )
     managed = pol["managed_keys"]
     for item in managed[:8]:
-        lines.append(
-            f"  · {item['key']} = {item['value']!r}（{i18n.tr(item['origin_label'])}）"
-        )
+        lines.append(f"  · {item['key']} = {item['value']!r}（{i18n.tr(item['origin_label'])}）")
     if len(managed) > 8:
         lines.append(i18n.tr("  … 其余 {n} 项见 --admin-view", n=len(managed) - 8))
-    lines.append(
-        i18n.tr("计划任务：{status}", status=i18n.tr(snapshot["schedule"]["status_text"]))
-    )
+    lines.append(i18n.tr("计划任务：{status}", status=i18n.tr(snapshot["schedule"]["status_text"])))
     team = snapshot["team"]
     org = team["organization_rule_pack_trust"]
     if org["enforced"]:

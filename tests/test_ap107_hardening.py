@@ -33,9 +33,7 @@ from tools import policy_sign  # noqa: E402
 ADMIN_SID = "S-1-5-32-544"
 SYSTEM_SID = "S-1-5-18"
 USERS_SID = "S-1-5-32-545"
-TRUSTED_INSTALLER_SID = (
-    "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
-)
+TRUSTED_INSTALLER_SID = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
 
 
 def _load_setup_app():
@@ -177,12 +175,8 @@ def test_machine_install_rejects_existing_writable_dir_and_protects_new_dir(
 # M-8 / L-5：非有限 JSON、规则列表与元数据边界
 # ----------------------------------------------------------------------
 @pytest.mark.parametrize("literal", ["NaN", "Infinity", "-Infinity"])
-def test_safe_json_rejects_non_finite_json_constants(
-    tmp_path: Path, literal: str
-) -> None:
-    raw, error = safe_json.parse_json_text(
-        f'{{"value": {literal}}}', max_bytes=1024
-    )
+def test_safe_json_rejects_non_finite_json_constants(tmp_path: Path, literal: str) -> None:
+    raw, error = safe_json.parse_json_text(f'{{"value": {literal}}}', max_bytes=1024)
     assert raw is None and "非有限" in error
     file_path = tmp_path / "rules.json"
     file_path.write_text(f'{{"alert_mb": {literal}}}', encoding="utf-8")
@@ -322,14 +316,11 @@ def test_cli_rollback_rejects_non_exe_and_remote_backup(tmp_path: Path) -> None:
     not_exe = tmp_path / "app.txt"
     not_exe.write_text("x", encoding="utf-8")
     assert cli_update._normalize_cli_exe(str(not_exe))[0] is None
-    assert (
-        cli_update.run_rollback_update("", str(not_exe), json_out=False) == 2
-    )
+    assert cli_update.run_rollback_update("", str(not_exe), json_out=False) == 2
     exe = tmp_path / "RamC.exe"
     exe.write_bytes(b"MZ")
     assert (
-        cli_update.run_rollback_update(r"\\server\share\backup.exe", str(exe), json_out=False)
-        == 2
+        cli_update.run_rollback_update(r"\\server\share\backup.exe", str(exe), json_out=False) == 2
     )
     used, error = upd.rollback_update(Path(not_exe))
     assert used is None and ".exe" in error
@@ -365,9 +356,7 @@ def _signed_policy(tmp_path: Path) -> Tuple[Path, Path]:
     policy_path = tmp_path / "policy.json"
     policy_path.write_text(json.dumps(signed, ensure_ascii=False), encoding="utf-8")
     trust_path = tmp_path / "policy_trust.json"
-    written, _key_id, error = policy.trust_policy_key(
-        public_key, path=trust_path, label="本地自签"
-    )
+    written, _key_id, error = policy.trust_policy_key(public_key, path=trust_path, label="本地自签")
     assert written is not None and not error
     return policy_path, trust_path
 
@@ -384,17 +373,13 @@ def test_policy_sign_verify_does_not_trust_sibling_table_without_explicit_flag(
     assert "信任表：未加载" in out
     assert "本地同目录" in out
 
-    code = policy_sign.main(
-        ["verify", str(policy_path), "--trust", str(_trust_path), "--json"]
-    )
+    code = policy_sign.main(["verify", str(policy_path), "--trust", str(_trust_path), "--json"])
     payload = json.loads(capsys.readouterr().out)
     assert code == 0
     assert payload["trust_scope"] == "explicit"
     assert payload["signature_status"] == "valid_trusted"
 
-    code = policy_sign.main(
-        ["verify", str(policy_path), "--trust", str(_trust_path)]
-    )
+    code = policy_sign.main(["verify", str(policy_path), "--trust", str(_trust_path)])
     text = capsys.readouterr().out
     assert code == 0
     assert "显式指定信任表" in text
@@ -450,7 +435,9 @@ def test_machine_policy_scope_uses_machine_trust_label(
     machine_policy = root / "policy.json"
     machine_policy.write_text(
         json.dumps(
-            policy.sign_policy_data(policy.build_policy({"monitor.scan_interval_sec": 15}), private_key),
+            policy.sign_policy_data(
+                policy.build_policy({"monitor.scan_interval_sec": 15}), private_key
+            ),
             ensure_ascii=False,
         ),
         encoding="utf-8",
@@ -463,9 +450,7 @@ def test_machine_policy_scope_uses_machine_trust_label(
     monkeypatch.setattr(policy, "_verify_machine_policy_path", lambda *_a, **_k: None)
     loaded = policy.load_policy(machine_policy, use_registry=False)
     assert loaded.trust_scope == "machine"
-    assert loaded.signature_detail == (
-        f"签名有效，管理员公钥已受信任（{loaded.signer_key_id}）"
-    )
+    assert loaded.signature_detail == (f"签名有效，管理员公钥已受信任（{loaded.signer_key_id}）")
 
 
 # ----------------------------------------------------------------------
@@ -510,7 +495,9 @@ def test_managed_cli_trim_batch_skips_ids_and_enforces_min_size(
 ) -> None:
     policy_path = _managed_policy(tmp_path)
     cfg = Config(
-        str(tmp_path / "config.json"), policy_path=policy_path, policy_trust_path=tmp_path / "none.json"
+        str(tmp_path / "config.json"),
+        policy_path=policy_path,
+        policy_trust_path=tmp_path / "none.json",
     )
     monkeypatch.setattr(cli, "AgentScanner", _FakeScanner)
     from app.core.memory import CleanupResult
@@ -527,13 +514,13 @@ def test_managed_cli_trim_batch_skips_ids_and_enforces_min_size(
     # 批量模式：应用跳过名单（doubao 被排除），强制 respect_min_size=True。
     code = cli.run_trim(cfg, {}, apply=True, json_out=True)
     assert code == 0
-    assert calls and calls[-1]["pids"] == [222]
+    assert calls and calls[-1]["pids"] == [(222, 0.0)]
     assert calls[-1]["respect_min_size"] is True
 
     # 显式 --agent 是手动选择：不受批量跳过名单限制，也不强制策略阈值。
     code = cli.run_trim(cfg, {"agent": "doubao"}, apply=True, json_out=True)
     assert code == 0
-    assert calls[-1]["pids"] == [111]
+    assert calls[-1]["pids"] == [(111, 0.0)]
     assert calls[-1]["respect_min_size"] is False
 
     # 无策略托管的 Config 不强制阈值。
@@ -587,9 +574,7 @@ def test_cli_logging_sanitizes_external_control_characters(
         app_log._configured = old_configured
 
 
-def test_cli_policy_status_stderr_has_no_escape_sequence(
-    tmp_path: Path, capsys
-) -> None:
+def test_cli_policy_status_stderr_has_no_escape_sequence(tmp_path: Path, capsys) -> None:
     bad_policy = tmp_path / "policy.json"
     bad_policy.write_text(
         json.dumps(

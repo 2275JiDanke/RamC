@@ -43,7 +43,7 @@ def _split(raw: str) -> Tuple[str, str]:
     for kind in KINDS:
         prefix = PREFIXES[kind]
         if lowered.startswith(prefix):
-            return kind, text[len(prefix):].strip()
+            return kind, text[len(prefix) :].strip()
     # 没有前缀但明显是绝对路径（C:\... 或 \\server\...）时按路径处理，
     # 手改配置或旧脚本直接写路径也能得到正确语义。
     if (len(text) >= 3 and text[1] == ":" and text[2] in "\\/") or text.startswith("\\\\"):
@@ -165,7 +165,5 @@ def is_legacy_bare_entry(raw: object) -> bool:
     lowered = text.lower()
     if any(lowered.startswith(prefix) for prefix in PREFIXES.values()):
         return False
-    is_path = (
-        len(text) >= 3 and text[1] == ":" and text[2] in "\\/"
-    ) or text.startswith("\\\\")
+    is_path = (len(text) >= 3 and text[1] == ":" and text[2] in "\\/") or text.startswith("\\\\")
     return not is_path

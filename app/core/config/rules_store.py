@@ -34,12 +34,14 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ...log import get_logger
+from .. import safe_fs
 from ..rule_template_io import (
     MAX_LIST_FIELD_ITEMS,
     MAX_LIST_ITEM_CHARS,
     MAX_RULE_SCALAR_CHARS,
 )
 from ..safe_json import load_json_file
+from .app_profile_data import CATEGORY_ORDER, PROFILE_SCHEMA_VERSION
 
 logger = get_logger("rules")
 
@@ -55,6 +57,8 @@ LIST_RULE_FIELDS = (
     "exclude_keywords",
     "parent_names",
     "publishers",
+    "signature_publishers",
+    "protected_children",
 )
 
 RULE_ID_KEYS = ("id", "name")
@@ -73,13 +77,28 @@ OVERRIDABLE_FIELDS = (
     "exclude_keywords",
     "parent_names",
     "publishers",
+    "signature_publishers",
+    "protected_children",
     "mcp",
     "include_children",
     "enabled",
     # v0.37.0 的单 Agent 限值（MB，0 = 跟随全局默认）；导出 rules.json 会带上它，
     # 重载时也要能读回来，否则导出 → 改 → 重载会悄悄丢掉每条规则的限值。
     "alert_mb",
+    # beta0.0.3：通用受管应用字段。
+    "category",
+    "priority",
+    "auto_trim",
+    "trim_skip_foreground",
+    "trim_idle_sustain_sec",
+    # beta0.0.8：应用档案 v1 元数据。
+    "auto_trim_allowed",
+    "suggested_scene",
+    "profile_source",
+    "profile_version",
 )
+
+VALID_CATEGORIES = CATEGORY_ORDER
 
 
 def default_path(config_path: Optional[Path] = None) -> Path:
@@ -125,9 +144,20 @@ def _normalize_rule(raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         value = raw[field]
         if field in LIST_RULE_FIELDS:
             rule[field] = _bounded_rule_list(value)
-        elif field in ("include_children", "enabled", "mcp"):
+        elif field in (
+            "include_children",
+            "enabled",
+            "mcp",
+            "auto_trim",
+            "auto_trim_allowed",
+            "trim_skip_foreground",
+        ):
             rule[field] = bool(value)
-        elif field == "alert_mb":
+        elif field == "category":
+            text = _bounded_scalar(value).lower()
+            if text in VALID_CATEGORIES:
+                rule[field] = text
+        elif field in ("priority", "trim_idle_sustain_sec", "alert_mb"):
             if isinstance(value, bool):
                 continue
             if isinstance(value, float) and not math.isfinite(value):
@@ -136,7 +166,15 @@ def _normalize_rule(raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                 numeric = int(value)
             except (TypeError, ValueError, OverflowError):
                 continue
-            rule[field] = min(ALERT_MB_MAX, max(0, numeric))
+            if field == "priority":
+                rule[field] = max(-100, min(100, numeric))
+            elif field == "trim_idle_sustain_sec":
+                rule[field] = max(0, min(3600, numeric))
+            else:
+                rule[field] = min(ALERT_MB_MAX, max(0, numeric))
+        elif field == "profile_version":
+            text = _bounded_scalar(value, limit=16)
+            rule[field] = text or str(PROFILE_SCHEMA_VERSION)
         else:
             rule[field] = _bounded_scalar(value)
     return rule
@@ -144,8 +182,17 @@ def _normalize_rule(raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 def load(path: Path) -> Tuple[List[Dict[str, Any]], str]:
     """读取 rules.json。返回 (规则列表, 错误说明)；文件不存在返回空列表且不报错。"""
-    if not path.exists():
-        return [], ""
+    if not safe_fs.is_plain_file_no_reparse(path):
+        try:
+            safe_fs.lstat_no_follow(path)
+        except FileNotFoundError:
+            return [], ""
+        except (OSError, ValueError) as exc:
+            error = f"读取失败：规则文件路径不可信（{exc}）"
+        else:
+            error = "读取失败：rules.json 不是普通文件或包含符号链接 / 重解析点 / 硬链接"
+        logger.warning("rules.json 读取失败（已忽略）: %s", error)
+        return [], error
     raw, error = load_json_file(
         path,
         max_bytes=MAX_RULES_FILE_BYTES,
@@ -158,8 +205,8 @@ def load(path: Path) -> Tuple[List[Dict[str, Any]], str]:
         return [], error
 
     if not isinstance(raw, dict) or not isinstance(raw.get("rules"), list):
-        logger.warning("rules.json 结构不对：需要 {\"rules\": [...]}，已忽略")
-        return [], "结构不对：需要 {\"rules\": [...]}"
+        logger.warning('rules.json 结构不对：需要 {"rules": [...]}，已忽略')
+        return [], '结构不对：需要 {"rules": [...]}'
 
     rules: List[Dict[str, Any]] = []
     entries = raw["rules"]
@@ -182,7 +229,9 @@ def load(path: Path) -> Tuple[List[Dict[str, Any]], str]:
     return rules, ""
 
 
-def apply(base_rules: Sequence[Dict[str, Any]], overrides: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def apply(
+    base_rules: Sequence[Dict[str, Any]], overrides: Sequence[Dict[str, Any]]
+) -> List[Dict[str, Any]]:
     """把覆盖层合进基础规则：同 id 字段级覆盖，新 id 追加。"""
     merged: List[Dict[str, Any]] = [copy.deepcopy(rule) for rule in base_rules]
     index = {str(rule.get("id")): rule for rule in merged}

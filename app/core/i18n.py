@@ -45,8 +45,10 @@ def normalize_preference(value: object) -> str:
     text = str(value or "").strip()
     for choice in LANGUAGE_CHOICES:
         if text.lower() == choice.lower():
-            return "system" if choice == "system" else next(
-                item for item in SUPPORTED_LOCALES if item.lower() == choice.lower()
+            return (
+                "system"
+                if choice == "system"
+                else next(item for item in SUPPORTED_LOCALES if item.lower() == choice.lower())
             )
     return DEFAULT_PREFERENCE
 
@@ -216,9 +218,7 @@ def _translate_template(text: str, code: str, depth: int = 0) -> str:
     return text
 
 
-def translate_text(
-    text: str, locale_code: Optional[str] = None, _depth: int = 0
-) -> str:
+def translate_text(text: str, locale_code: Optional[str] = None, _depth: int = 0) -> str:
     """翻译可能包含多行的静态文案：先查整段，未命中再按模板 / 逐行查。"""
     if not text:
         return text
@@ -269,6 +269,20 @@ _SPIN_TEXT = {
     "不延迟": {"zh-CN": "不延迟", "zh-TW": "不延遲", "en": "No delay", "ja": "遅延なし"},
     "跟随默认": {"zh-CN": "跟随默认", "zh-TW": "跟隨預設", "en": "Use default", "ja": "既定に従う"},
 }
+
+
+_LIST_SEPARATORS = {"zh-CN": "、", "zh-TW": "、", "en": ", ", "ja": "、"}
+
+
+def list_separator(locale_code: Optional[str] = None) -> str:
+    """列表连接分隔符：中文/日文用顿号，英文用逗号加空格。"""
+    code = locale_code or _current
+    return _LIST_SEPARATORS.get(code, ", ")
+
+
+def join_list(items: Iterable[object], locale_code: Optional[str] = None) -> str:
+    """按当前界面语言连接用户可见的列表项。"""
+    return list_separator(locale_code).join(str(item) for item in items)
 
 
 def translate_button_text(text: str, locale_code: Optional[str] = None) -> str:

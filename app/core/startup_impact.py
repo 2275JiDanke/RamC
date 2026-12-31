@@ -57,9 +57,7 @@ SYSTEM_COMPONENT_NAMES = frozenset(
     }
 )
 
-_EXECUTABLE_RE = re.compile(
-    r"^(.+?\.(?:exe|com|bat|cmd|lnk))(?=\s|$)", re.IGNORECASE
-)
+_EXECUTABLE_RE = re.compile(r"^(.+?\.(?:exe|com|bat|cmd|lnk))(?=\s|$)", re.IGNORECASE)
 _DIRECT_EXE_SUFFIXES = frozenset({".exe", ".com"})
 
 
@@ -118,11 +116,7 @@ def default_process_samples() -> List[ProcessSample]:
                 continue
             memory_info = info.get("memory_info")
             rss = getattr(memory_info, "rss", None) if memory_info else None
-            memory_mb = (
-                round(float(rss) / (1024.0 * 1024.0), 1)
-                if rss is not None
-                else None
-            )
+            memory_mb = round(float(rss) / (1024.0 * 1024.0), 1) if rss is not None else None
             create_time = info.get("create_time")
             samples.append(
                 ProcessSample(
@@ -170,9 +164,11 @@ def extract_executable(command: str) -> str:
         first = text.split()[0]
         first_leaf = Path(first).suffix.casefold()
         has_path_hint = any(sep in first for sep in ("\\", "/")) or ":" in first
-        if first_leaf in _DIRECT_EXE_SUFFIXES or first_leaf in {
-            ".bat", ".cmd", ".lnk"
-        } or not has_path_hint:
+        if (
+            first_leaf in _DIRECT_EXE_SUFFIXES
+            or first_leaf in {".bat", ".cmd", ".lnk"}
+            or not has_path_hint
+        ):
             # 「cmd /c ...」这类命令只取首词，避免把参数里的 demo.exe 当路径。
             raw = first
         else:
@@ -213,11 +209,7 @@ def _match_samples(
     for sample in samples:
         sample_exe = (sample.exe or "").strip()
         sample_name = (sample.name or "").strip().casefold()
-        sample_leaf = (
-            Path(sample_exe).name.casefold()
-            if sample_exe
-            else sample_name
-        )
+        sample_leaf = Path(sample_exe).name.casefold() if sample_exe else sample_name
         if not sample_leaf:
             continue
         if has_dir and sample_exe:
@@ -266,8 +258,7 @@ def _assess_item(
     create_times = [
         float(sample.create_time)
         for sample in matched
-        if sample.create_time is not None
-        and math.isfinite(float(sample.create_time))
+        if sample.create_time is not None and math.isfinite(float(sample.create_time))
     ]
     boot_delay_s: Optional[float] = None
     if boot_time is not None and math.isfinite(boot_time) and create_times:
@@ -276,9 +267,7 @@ def _assess_item(
             boot_delay_s = round(delay, 1)
     pids = tuple(sorted({int(sample.pid) for sample in matched}))
 
-    def impact(
-        recommendation: str, reason: str
-    ) -> StartupImpact:
+    def impact(recommendation: str, reason: str) -> StartupImpact:
         return StartupImpact(
             item_id=str(item.id),
             recommendation=recommendation,
@@ -328,11 +317,7 @@ def collect_startup_impact(
     provider_error = False
     samples: List[ProcessSample] = []
     try:
-        raw = (
-            process_provider()
-            if process_provider is not None
-            else default_process_samples()
-        )
+        raw = process_provider() if process_provider is not None else default_process_samples()
         samples = [sample for sample in (raw or []) if isinstance(sample, ProcessSample)]
     except Exception:  # noqa: BLE001 - 采样失败降级为未采样
         provider_error = True
@@ -340,11 +325,7 @@ def collect_startup_impact(
 
     boot_time: Optional[float] = None
     try:
-        raw_boot = (
-            boot_time_provider()
-            if boot_time_provider is not None
-            else default_boot_time()
-        )
+        raw_boot = boot_time_provider() if boot_time_provider is not None else default_boot_time()
         if isinstance(raw_boot, (int, float)) and math.isfinite(float(raw_boot)):
             boot_time = float(raw_boot)
     except Exception:  # noqa: BLE001
@@ -364,7 +345,5 @@ def collect_startup_impact(
                 startup_ms = _sanitize_ms(startup_time_provider(item))
             except Exception:  # noqa: BLE001 - 外部耗时数据失败按未采样
                 startup_ms = None
-        impacts[str(item.id)] = _assess_item(
-            item, sample_status, matched, boot_time, startup_ms
-        )
+        impacts[str(item.id)] = _assess_item(item, sample_status, matched, boot_time, startup_ms)
     return impacts

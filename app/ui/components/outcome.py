@@ -4,9 +4,16 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ...core import i18n
 from ...core.outcome import (
@@ -16,6 +23,8 @@ from ...core.outcome import (
     VERDICT_PENDING,
     VERDICT_REBOUND,
     Outcome,
+    limited_skip_suggestion,
+    skip_explanation,
 )
 from .base import Card, chip, t
 
@@ -125,9 +134,7 @@ def _explain_text(outcome: Outcome) -> str:
             + rebound_note
         )
     who = (
-        i18n.tr("「{top}」", top=outcome.top_agent)
-        if outcome.top_agent
-        else i18n.tr("这些 Agent")
+        i18n.tr("「{top}」", top=outcome.top_agent) if outcome.top_agent else i18n.tr("这些 Agent")
     )
     return (
         i18n.tr(
@@ -154,9 +161,7 @@ def _suggest_text(outcome: Outcome) -> str:
     if verdict == VERDICT_PARTIAL:
         return i18n.tr("回弹明显：等 Agent 空闲时再清，或降低该 Agent 的清理频率。")
     who = (
-        i18n.tr("「{top}」", top=outcome.top_agent)
-        if outcome.top_agent
-        else i18n.tr("这些 Agent")
+        i18n.tr("「{top}」", top=outcome.top_agent) if outcome.top_agent else i18n.tr("这些 Agent")
     )
     return i18n.tr(
         "可把 {who} 加入「一键优化跳过名单」减少无效清理，或在告警卡上「稍后提醒」等它空闲。",
@@ -199,7 +204,7 @@ class ReboundCurve(QWidget):
 
         if not self._points:
             painter.setPen(QColor(token.text_faint))
-            painter.drawText(rect, Qt.AlignCenter, "暂无回读曲线")
+            painter.drawText(rect, Qt.AlignCenter, i18n.tr("暂无回读曲线"))
             painter.end()
             return
 
@@ -210,7 +215,7 @@ class ReboundCurve(QWidget):
             y = rect.bottom() - rect.height() * max(0.0, min(100.0, pct)) / 100.0
             coords.append(QPointF(x, y))
 
-        line_color = QColor(token.accent)
+        line_color = QColor(token.spot)
         if count >= 2:
             path = QPainterPath(coords[0])
             for point in coords[1:]:
@@ -234,7 +239,9 @@ class ReboundCurve(QWidget):
         painter.setBrush(line_color)
         for index, point in enumerate(coords):
             if index == count - 1:
-                painter.setBrush(QColor(token.success if self._points[-1][1] >= 70 else token.warning))
+                painter.setBrush(
+                    QColor(token.success if self._points[-1][1] >= 70 else token.warning)
+                )
                 painter.drawEllipse(point, 3.6, 3.6)
             else:
                 painter.drawEllipse(point, 2.2, 2.2)
@@ -257,6 +264,8 @@ class ReboundCurve(QWidget):
 
 class OutcomeCard(Card):
     """清理结果对比卡：报告 → 60 秒实测 → 回弹 + 结论 + 人话解释。"""
+
+    skipRequested = Signal(str)  # beta0.0.9（AP157）：应用 rule_id，限时跳过 24 小时
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent, spacing=10)
@@ -302,6 +311,11 @@ class OutcomeCard(Card):
         self.lbl_breakdown.setObjectName("Hint")
         self.lbl_breakdown.setWordWrap(True)
         stats.addWidget(self.lbl_breakdown)
+        self.lbl_skip_reason = QLabel("")
+        self.lbl_skip_reason.setTextFormat(Qt.PlainText)
+        self.lbl_skip_reason.setObjectName("Hint")
+        self.lbl_skip_reason.setWordWrap(True)
+        stats.addWidget(self.lbl_skip_reason)
         row.addLayout(stats, 1)
 
         self.curve = ReboundCurve()
@@ -319,8 +333,15 @@ class OutcomeCard(Card):
         self.lbl_suggest.setObjectName("Hint")
         self.lbl_suggest.setWordWrap(True)
         self.body.addWidget(self.lbl_suggest)
+        self.btn_skip_limited = QPushButton("")
+        self.btn_skip_limited.setObjectName("Ghost")
+        self.btn_skip_limited.setCursor(Qt.PointingHandCursor)
+        self.btn_skip_limited.clicked.connect(self._emit_skip)
+        self.btn_skip_limited.setVisible(False)
+        self.body.addWidget(self.btn_skip_limited)
 
         self._series: List[Tuple[float, float]] = []
+        self._top_agent_id = ""
         self.set_outcome(None, [])
 
     def _metric(self, parent_layout: QHBoxLayout, caption: str) -> QLabel:
@@ -338,6 +359,10 @@ class OutcomeCard(Card):
         parent_layout.addLayout(box)
         return value
 
+    def _emit_skip(self) -> None:
+        if self._top_agent_id:
+            self.skipRequested.emit(self._top_agent_id)
+
     def apply_theme(self) -> None:
         super().apply_theme()
         token = t()
@@ -345,14 +370,15 @@ class OutcomeCard(Card):
             self.lbl_title.setFont(token.font(19, 600, mono=True))
             self.curve.update()
 
-    def set_outcome(
-        self, outcome: Optional[Outcome], series: List[Tuple[float, float]]
-    ) -> None:
+    def set_outcome(self, outcome: Optional[Outcome], series: List[Tuple[float, float]]) -> None:
         self._series = list(series)
         if outcome is None:
             self.setVisible(False)
+            self.btn_skip_limited.setVisible(False)
+            self._top_agent_id = ""
             return
         self.setVisible(True)
+        self._top_agent_id = outcome.top_agent_id
         token = t()
         self.chip_verdict.setText(_verdict_label(outcome))
         level = {
@@ -378,14 +404,24 @@ class OutcomeCard(Card):
             self.lbl_freed.setText(f"{outcome.freed_mb:.0f} MB")
             self.lbl_dropped.setText(f"{outcome.dropped_mb:.0f} MB")
             self.lbl_rebound.setText(f"{outcome.rebound_mb:.0f} MB")
-            color = token.success if outcome.verdict == VERDICT_GOOD else (
-                token.warning if outcome.verdict == VERDICT_PARTIAL else token.danger
+            color = (
+                token.success
+                if outcome.verdict == VERDICT_GOOD
+                else (token.warning if outcome.verdict == VERDICT_PARTIAL else token.danger)
             )
             if outcome.verdict == VERDICT_REBOUND:
                 color = token.warning
             self.lbl_rebound.setStyleSheet(f"color: {color};")
         self.lbl_title.setText(_title_text(outcome))
         self.lbl_breakdown.setText(breakdown_text(outcome))
+        reason = skip_explanation(outcome)
+        self.lbl_skip_reason.setText(
+            i18n.tr("为什么跳过：{reason}", reason=i18n.translate_text(reason)) if reason else ""
+        )
+        self.lbl_skip_reason.setVisible(bool(reason))
         self.lbl_explain.setText(_explain_text(outcome))
         self.lbl_suggest.setText(i18n.tr("下一步：{msg}", msg=_suggest_text(outcome)))
+        skip_text = limited_skip_suggestion(outcome)
+        self.btn_skip_limited.setText(i18n.translate_text(skip_text) if skip_text else "")
+        self.btn_skip_limited.setVisible(bool(skip_text and outcome.top_agent_id))
         self.curve.set_points(self._series)

@@ -144,7 +144,9 @@ def test_build_manifest_validation() -> None:
         upd.build_manifest("1.2.3", [{"name": "x.exe", "sha256": "bad", "size": 1}])
     with pytest.raises(upd.UpdateError):
         upd.build_manifest("1.2.3", [{"name": "x.exe", "sha256": "0" * 64, "size": 0}])
-    ok = upd.build_manifest("1.2.3", [{"name": "x.exe", "sha256": "a" * 64, "size": 10, "kind": "portable"}])
+    ok = upd.build_manifest(
+        "1.2.3", [{"name": "x.exe", "sha256": "a" * 64, "size": 10, "kind": "portable"}]
+    )
     assert ok["schema"] == upd.MANIFEST_SCHEMA and ok["assets"][0]["kind"] == "portable"
 
 
@@ -269,11 +271,15 @@ def test_cli_parse_update_commands() -> None:
         cli.parse_args(["RamC", "--verify-update"])
 
 
-def test_cli_verify_trust_stage_rollback(case, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_verify_trust_stage_rollback(
+    case, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     data_dir = tmp_path / "data"
     public_file = tmp_path / "public.json"
     public_file.write_text(json.dumps(case["public"]), encoding="utf-8")
-    code = cli.handle(["RamC", "--data-dir", str(data_dir), "--trust-update-key", str(public_file), "--json"])
+    code = cli.handle(
+        ["RamC", "--data-dir", str(data_dir), "--trust-update-key", str(public_file), "--json"]
+    )
     assert code == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["ok"] and payload["key_id"] == case["key_id"]
@@ -281,32 +287,36 @@ def test_cli_verify_trust_stage_rollback(case, tmp_path: Path, capsys: pytest.Ca
 
     # 注意 --data-dir 会留下 datadir override，测试结束清掉
     try:
-        code = cli.handle([
-            "RamC",
-            "--data-dir",
-            str(data_dir),
-            "--verify-update",
-            str(case["manifest_path"]),
-            "--asset",
-            str(case["artifact"]),
-            "--json",
-        ])
+        code = cli.handle(
+            [
+                "RamC",
+                "--data-dir",
+                str(data_dir),
+                "--verify-update",
+                str(case["manifest_path"]),
+                "--asset",
+                str(case["artifact"]),
+                "--json",
+            ]
+        )
         assert code == 0
         payload = json.loads(capsys.readouterr().out)
         assert payload["ok"] and payload["can_apply"] and payload["asset_check"]["ok"]
 
         target = tmp_path / "RamC.exe"
         target.write_bytes(b"OLD")
-        code = cli.handle([
-            "RamC",
-            "--stage-update",
-            str(case["manifest_path"]),
-            "--asset",
-            str(case["artifact"]),
-            "--target-exe",
-            str(target),
-            "--json",
-        ])
+        code = cli.handle(
+            [
+                "RamC",
+                "--stage-update",
+                str(case["manifest_path"]),
+                "--asset",
+                str(case["artifact"]),
+                "--target-exe",
+                str(target),
+                "--json",
+            ]
+        )
         assert code == 0
         payload = json.loads(capsys.readouterr().out)
         assert payload["ok"] and Path(payload["stage_dir"]).is_dir()
@@ -314,14 +324,16 @@ def test_cli_verify_trust_stage_rollback(case, tmp_path: Path, capsys: pytest.Ca
 
         backup = tmp_path / "manual.bak"
         backup.write_bytes(b"RESTORED")
-        code = cli.handle([
-            "RamC",
-            "--rollback-update",
-            str(backup),
-            "--target-exe",
-            str(target),
-            "--json",
-        ])
+        code = cli.handle(
+            [
+                "RamC",
+                "--rollback-update",
+                str(backup),
+                "--target-exe",
+                str(target),
+                "--json",
+            ]
+        )
         assert code == 0
         assert target.read_bytes() == b"RESTORED"
         capsys.readouterr()
@@ -329,18 +341,22 @@ def test_cli_verify_trust_stage_rollback(case, tmp_path: Path, capsys: pytest.Ca
         datadir.clear_override()
 
 
-def test_cli_verify_rejects_untrusted(case, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_verify_rejects_untrusted(
+    case, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     try:
-        code = cli.handle([
-            "RamC",
-            "--data-dir",
-            str(tmp_path / "fresh"),
-            "--verify-update",
-            str(case["manifest_path"]),
-            "--asset",
-            str(case["artifact"]),
-            "--json",
-        ])
+        code = cli.handle(
+            [
+                "RamC",
+                "--data-dir",
+                str(tmp_path / "fresh"),
+                "--verify-update",
+                str(case["manifest_path"]),
+                "--asset",
+                str(case["artifact"]),
+                "--json",
+            ]
+        )
         assert code == 1
         payload = json.loads(capsys.readouterr().out)
         assert payload["signature_status"] == "valid_untrusted" and not payload["applicable"]
@@ -348,23 +364,27 @@ def test_cli_verify_rejects_untrusted(case, tmp_path: Path, capsys: pytest.Captu
         datadir.clear_override()
 
 
-def test_update_sign_tool_build_and_verify(case, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+def test_update_sign_tool_build_and_verify(
+    case, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
     priv_path = tmp_path / "private.json"
     priv_path.write_text(json.dumps(case["private"]), encoding="utf-8")
     out = tmp_path / "tool-manifest.json"
-    code = update_sign.main([
-        "build",
-        "--version",
-        "9.9.9",
-        "--asset",
-        str(case["artifact"]),
-        "--private",
-        str(priv_path),
-        "--out",
-        str(out),
-        "--notes",
-        "tool test",
-    ])
+    code = update_sign.main(
+        [
+            "build",
+            "--version",
+            "9.9.9",
+            "--asset",
+            str(case["artifact"]),
+            "--private",
+            str(priv_path),
+            "--out",
+            str(out),
+            "--notes",
+            "tool test",
+        ]
+    )
     assert code == 0 and out.is_file()
     capsys.readouterr()
     monkeypatch.setattr(upd, "trusted_keys_path", lambda: case["trust_path"])
@@ -404,12 +424,20 @@ def test_make_distribution_generates_winget_and_scoop(tmp_path: Path) -> None:
     assert "RamC.RamC.installer.yaml" in names
     assert "RamC.RamC.locale.zh-CN.yaml" in names
     assert "ramc.json" in names
-    installer = next(p for p in written if p.name.endswith(".installer.yaml")).read_text(encoding="utf-8")
+    installer = next(p for p in written if p.name.endswith(".installer.yaml")).read_text(
+        encoding="utf-8"
+    )
     assert "PackageVersion: 0.61.0" in installer
     assert "InstallerType: portable" in installer
     assert f"InstallerSha256: {sha.upper()}" in installer
     assert "https://github.com/acme/ramc/releases/download/v0.61.0/RamC-0.61.0.exe" in installer
-    scoop = json.loads(next(p for p in written if p.name == "ramc.json").read_text(encoding="utf-8"))
+    locale = next(p for p in written if p.name.endswith(".locale.zh-CN.yaml")).read_text(
+        encoding="utf-8"
+    )
+    assert "License: Apache-2.0" in locale and "License: MIT" not in locale
+    scoop = json.loads(
+        next(p for p in written if p.name == "ramc.json").read_text(encoding="utf-8")
+    )
     assert scoop["version"] == "0.61.0" and scoop["architecture"]["64bit"]["hash"] == sha
     assert scoop["bin"] == [["RamC-0.61.0.exe", "ramc"]]
     assert scoop["checkver"]["github"] == "https://github.com/acme/ramc"
@@ -424,11 +452,21 @@ def test_make_distribution_cli_placeholder_notice(tmp_path: Path, capsys) -> Non
     release_dir = tmp_path / "release"
     release_dir.mkdir()
     (release_dir / "RamC-0.61.0.exe").write_bytes(b"x")
-    (release_dir / "SHA256SUMS.txt").write_text(f"{'c' * 64}  RamC-0.61.0.exe  1\n", encoding="utf-8")
-    code = make_distribution.main([
-        "--version", "0.61.0", "--release-dir", str(release_dir), "--out-dir", str(tmp_path / "out"),
-        "--repo-url", "https://github.com/OWNER/REPO",
-    ])
+    (release_dir / "SHA256SUMS.txt").write_text(
+        f"{'c' * 64}  RamC-0.61.0.exe  1\n", encoding="utf-8"
+    )
+    code = make_distribution.main(
+        [
+            "--version",
+            "0.61.0",
+            "--release-dir",
+            str(release_dir),
+            "--out-dir",
+            str(tmp_path / "out"),
+            "--repo-url",
+            "https://github.com/OWNER/REPO",
+        ]
+    )
     out = capsys.readouterr().out
     assert code == 0 and "OWNER/REPO" in out
 

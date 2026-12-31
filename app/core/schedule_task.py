@@ -24,7 +24,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -245,8 +244,10 @@ def _parse_task(xml_text: str) -> Tuple[str, List[str], bool]:
 
 
 def _same_path(a: str, b: str) -> bool:
-    return bool(a) and bool(b) and os.path.normcase(os.path.normpath(a)) == os.path.normcase(
-        os.path.normpath(b)
+    return (
+        bool(a)
+        and bool(b)
+        and os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
     )
 
 
@@ -254,19 +255,18 @@ def _create(exe_path: str, user: str, times: Sequence[str], weekdays_only: bool)
     """用 XML 覆盖创建任务；返回是否成功。临时 XML 用后即删。"""
     tmp: Optional[Path] = None
     try:
-        handle, tmp_name = tempfile.mkstemp(prefix="ramc_sched_", suffix=".xml")
-        tmp = Path(tmp_name)
-        # Task Scheduler 的 XML 导入认 UTF-16；声明也是 UTF-16，写盘保持一致
-        with os.fdopen(handle, "w", encoding="utf-16") as stream:
-            stream.write(build_task_xml(exe_path, user, times, weekdays_only))
-            stream.flush()
-        logger.debug("定时清理任务 XML 临时文件：%s", tmp)
-        code, _, _ = _run_schtasks(
-            ["/Create", "/TN", task_name(), "/XML", str(tmp), "/F"]
+        from . import safe_fs
+
+        xml_text = build_task_xml(exe_path, user, times, weekdays_only)
+        # Task Scheduler 的 XML 导入认 UTF-16；写到当前用户私有临时目录，避免共享 %TEMP%
+        tmp = safe_fs.write_private_temp(
+            datadir.local_root() / "tmp", "ramc_sched_", ".xml", xml_text.encode("utf-16")
         )
+        logger.debug("定时清理任务 XML 临时文件：%s", tmp)
+        code, _, _ = _run_schtasks(["/Create", "/TN", task_name(), "/XML", str(tmp), "/F"])
         return code == 0
     except Exception as exc:  # noqa: BLE001 - 写临时文件失败按登记失败处理
-        logger.debug("创建定时清理任务失败：%s", exc)
+        logger.warning("创建定时清理任务失败：%s", exc)
         return False
     finally:
         if tmp is not None:
@@ -307,7 +307,7 @@ def sync(
         if have_cmd and _same_path(have_cmd, exe) and same_plan:
             return ""
         if not _create(exe, current_user(), want_times, weekdays_only):
-            logger.debug("定时清理计划任务登记失败（schtasks 返回非 0）")
+            logger.warning("定时清理计划任务登记失败（schtasks 返回非 0 或临时文件不可写）")
             return ""
         return "已登记定时清理计划任务" if not have_cmd else "已把定时清理计划任务更新为当前时段"
     except Exception:  # noqa: BLE001 - 兜底同步失败不能影响主流程

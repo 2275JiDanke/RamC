@@ -130,9 +130,7 @@ def test_schedule_due_with_filtered_empty_targets_does_not_mark_run(
 ) -> None:
     window = main_window
     window.statuses = [
-        _quiet_status(
-            [ProcessMatch(pid=101, name="small.exe", memory_mb=10.0, private_mb=5.0)]
-        )
+        _quiet_status([ProcessMatch(pid=101, name="small.exe", memory_mb=10.0, private_mb=5.0)])
     ]
     window._presence_now = None
     window.config.set("cleanup.min_process_memory_mb", 50, autosave=False)
@@ -158,14 +156,10 @@ def test_schedule_due_with_filtered_empty_targets_does_not_mark_run(
     assert float(window.config.get("meta.schedule_last_ts", 0) or 0) == 0.0
 
 
-def test_schedule_due_marks_only_after_successful_submit(
-    main_window, monkeypatch
-) -> None:
+def test_schedule_due_marks_only_after_successful_submit(main_window, monkeypatch) -> None:
     window = main_window
     window.statuses = [
-        _quiet_status(
-            [ProcessMatch(pid=100, name="good.exe", memory_mb=500.0, private_mb=300.0)]
-        )
+        _quiet_status([ProcessMatch(pid=100, name="good.exe", memory_mb=500.0, private_mb=300.0)])
     ]
     window._presence_now = None
     window.config.set("cleanup.system_cache_enabled", False, autosave=False)
@@ -185,14 +179,10 @@ def test_schedule_due_marks_only_after_successful_submit(
     assert events == ["run"]
 
 
-def test_schedule_due_records_order_and_slot_by_trigger(
-    main_window, monkeypatch
-) -> None:
+def test_schedule_due_records_order_and_slot_by_trigger(main_window, monkeypatch) -> None:
     window = main_window
     window.statuses = [
-        _quiet_status(
-            [ProcessMatch(pid=100, name="good.exe", memory_mb=500.0, private_mb=300.0)]
-        )
+        _quiet_status([ProcessMatch(pid=100, name="good.exe", memory_mb=500.0, private_mb=300.0)])
     ]
     window._presence_now = None
     window.config.set("cleanup.system_cache_enabled", False, autosave=False)
@@ -227,9 +217,7 @@ def test_schedule_due_records_order_and_slot_by_trigger(
     assert window.config.get("meta.schedule_last_slot") == "2026-12-19 22:00"
 
 
-def test_cli_scheduled_clean_skips_when_only_protected_or_small(
-    config, monkeypatch
-) -> None:
+def test_cli_scheduled_clean_skips_when_only_protected_or_small(config, monkeypatch) -> None:
     from app.core import cli
     from app.core.presence import Presence
 
@@ -245,9 +233,7 @@ def test_cli_scheduled_clean_skips_when_only_protected_or_small(
             ProcessMatch(pid=102, name="lsass.exe", memory_mb=1500.0, private_mb=900.0),
         ]
     )
-    monkeypatch.setattr(
-        "app.core.cli.AgentScanner.scan", lambda self, rules: [status]
-    )
+    monkeypatch.setattr("app.core.cli.AgentScanner.scan", lambda self, rules: [status])
     assert cli.run_scheduled_clean(config) == 0
     assert float(config.get("meta.schedule_last_ts", 0) or 0) == 0.0
     assert config.history() == []
@@ -330,8 +316,7 @@ def test_scan_csv_rejects_too_many_rows(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(scan_diff, "MAX_SCAN_CSV_ROWS", 2)
     path = tmp_path / "many.csv"
     path.write_text(
-        "agent_id,agent_name,total_mb,private_mb,process_count\n"
-        "a,A,1,1,1\nb,B,1,1,1\nc,C,1,1,1\n",
+        "agent_id,agent_name,total_mb,private_mb,process_count\na,A,1,1,1\nb,B,1,1,1\nc,C,1,1,1\n",
         encoding="utf-8",
     )
     rows, error = scan_diff.read_scan_csv(path)

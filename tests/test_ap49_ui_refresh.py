@@ -74,6 +74,8 @@ def test_memory_gauge_setting_present_in_appearance(main_window):
     assert page.seg_memory_gauge.currentIndex() == 0
     page.seg_memory_gauge.setCurrentIndex(1)
     page.seg_memory_gauge.changed.emit(1)
+    assert window.config.get("ui.memory_gauge") == "ring"
+    assert page._apply_appearance_draft() is True
     assert window.config.get("ui.memory_gauge") == "tide"
 
 
@@ -112,7 +114,7 @@ def test_console_buttons_are_always_rounded_in_stylesheet(main_window):
     ):
         start = css.find(selector)
         assert start >= 0, selector
-        block = css[start:css.find("}", start)]
+        block = css[start : css.find("}", start)]
         assert "border-radius" in block, selector
         assert "999px" not in block, selector
     # 实测像素：启用态的「清理选中」左上角必须已被圆角裁掉，不能再是直角描边

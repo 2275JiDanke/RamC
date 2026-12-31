@@ -36,7 +36,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from typing import Optional, Sequence, Tuple
 from xml.sax.saxutils import escape as _xml_escape
@@ -54,7 +53,7 @@ DELAY_SECONDS = 6
 
 # 订阅系统日志：507 = Modern Standby 退出；107 = 从睡眠/休眠恢复
 _SUBSCRIPTION = (
-    "<QueryList><Query Id=\"0\" Path=\"System\"><Select Path=\"System\">"
+    '<QueryList><Query Id="0" Path="System"><Select Path="System">'
     "*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] "
     "and (EventID=507 or EventID=107)]]"
     "</Select></Query></QueryList>"
@@ -82,8 +81,10 @@ def current_user() -> str:
 
 
 def _same_path(a: str, b: str) -> bool:
-    return bool(a) and bool(b) and os.path.normcase(os.path.normpath(a)) == os.path.normcase(
-        os.path.normpath(b)
+    return (
+        bool(a)
+        and bool(b)
+        and os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
     )
 
 
@@ -190,19 +191,18 @@ def _create(exe_path: str, user: str) -> bool:
     """用 XML 覆盖创建任务；返回是否成功。临时 XML 使用独占随机文件并在用后删除。"""
     tmp: Optional[Path] = None
     try:
-        handle, tmp_name = tempfile.mkstemp(
-            prefix="ramc_wakeguard_", suffix=".xml"
+        from . import safe_fs
+
+        xml_text = build_task_xml(exe_path, user)
+        # Task Scheduler 的 XML 导入认 UTF-16；写到当前用户私有临时目录，避免共享 %TEMP%
+        tmp = safe_fs.write_private_temp(
+            datadir.local_root() / "tmp", "ramc_wakeguard_", ".xml", xml_text.encode("utf-16")
         )
-        tmp = Path(tmp_name)
-        # Task Scheduler 的 XML 导入认 UTF-16；声明也是 UTF-16，写盘保持一致
-        with os.fdopen(handle, "w", encoding="utf-16") as stream:
-            stream.write(build_task_xml(exe_path, user))
-            stream.flush()
         logger.debug("唤醒守护任务 XML 临时文件：%s", tmp)
         code, _, _ = _run_schtasks(["/Create", "/TN", TASK_NAME, "/XML", str(tmp), "/F"])
         return code == 0
     except Exception as exc:  # noqa: BLE001 - 写临时文件失败按登记失败处理
-        logger.debug("创建唤醒守护任务失败：%s", exc)
+        logger.warning("创建唤醒守护任务失败：%s", exc)
         return False
     finally:
         if tmp is not None:

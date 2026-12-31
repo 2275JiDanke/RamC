@@ -5,12 +5,22 @@
     [string]$TimestampUrl = "http://timestamp.digicert.com",
     [switch]$VerifyOnly
 )
-# sign_release.ps1 - 对发布 exe / 安装器做 Authenticode 代码签名（阶段 C5）
+# sign_release.ps1 - 对发布 exe / 安装器做 Authenticode 代码签名（阶段 C5，AP134 加固）
 # 需要本机已安装 Windows SDK signtool.exe，以及发布者自己的代码签名证书（PFX 或证书存储里的指纹）。
 # 本仓库不包含任何证书或密码；没有证书时脚本会明确退出并提示，不会伪造签名。
-# 安全说明：PFX 密码只在交互提示中以 SecureString 读取，临时导入当前用户证书存储后
-# 用 /sha1 指纹调用 signtool，结束后立即移除临时证书；密码与 PFX 路径不会进入 signtool 命令行。
+# 安全说明：
+# - Windows Kits 根只从 Known Folder ProgramFiles / ProgramFilesX86 读取，不信任环境变量；
+# - 从盘符根到 signtool.exe 的父链逐级拒绝重解析点并校验属主为 TrustedInstaller/SYSTEM/Administrators；
+# - PFX 密码只在交互提示中以 SecureString 读取，临时导入当前用户证书存储后用 /sha1 指纹签名，
+#   结束后立即移除临时证书；密码与 PFX 路径不会进入 signtool 命令行。
 $ErrorActionPreference = "Stop"
+try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
+
+$TrustedOwnerSids = @(
+    'S-1-5-18',
+    'S-1-5-32-544',
+    'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+)
 
 function Test-PlainFile([string]$Candidate) {
     $item = Get-Item -LiteralPath $Candidate -Force -ErrorAction SilentlyContinue
@@ -19,30 +29,63 @@ function Test-PlainFile([string]$Candidate) {
     return $true
 }
 
+function Get-PathOwnerSid([string]$TargetPath) {
+    try {
+        $acl = Get-Acl -LiteralPath $TargetPath -ErrorAction Stop
+    } catch {
+        return ""
+    }
+    try {
+        $sid = $acl.GetOwner([System.Security.Principal.SecurityIdentifier])
+        if ($null -ne $sid) { return $sid.Value }
+    } catch { }
+    try {
+        $nt = New-Object System.Security.Principal.NTAccount($acl.Owner)
+        return $nt.Translate([System.Security.Principal.SecurityIdentifier]).Value
+    } catch { return "" }
+}
+
+function Test-TrustedChain([string]$Candidate) {
+    if (-not $Candidate) { return $false }
+    try {
+        $full = [IO.Path]::GetFullPath($Candidate)
+    } catch { return $false }
+    $root = [IO.Path]::GetPathRoot($full)
+    if (-not $root) { return $false }
+    $current = $root
+    $relative = $full.Substring($root.Length)
+    foreach ($part in ($relative -split '[\\/]' | Where-Object { $_ })) {
+        $current = Join-Path $current $part
+        $item = Get-Item -LiteralPath $current -Force -ErrorAction SilentlyContinue
+        if ($null -eq $item) { return $false }
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+        $owner = Get-PathOwnerSid $current
+        if ($TrustedOwnerSids -notcontains $owner) { return $false }
+    }
+    return $true
+}
+
 function Resolve-SignTool {
-    # 只从固定的 Windows Kits 安装目录解析，绝不按 PATH / 当前目录查找 signtool.exe
+    # 只从固定的 Known Folder Windows Kits 安装目录解析，绝不按 PATH / 环境变量 / 当前目录查找
     $roots = @()
-    if ($env:ProgramFiles -and $env:ProgramFiles.Trim()) {
-        $roots += (Join-Path $env:ProgramFiles "Windows Kits\10\bin")
-    }
-    if (${env:ProgramFiles(x86)} -and ${env:ProgramFiles(x86)}.Trim()) {
-        $roots += (Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin")
-    }
+    $pf = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
+    $pf86 = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFilesX86)
+    if ($pf) { $roots += (Join-Path $pf "Windows Kits\10\bin") }
+    if ($pf86) { $roots += (Join-Path $pf86 "Windows Kits\10\bin") }
     foreach ($root in $roots) {
+        if (-not (Test-TrustedChain $root)) { continue }
         $rootItem = Get-Item -LiteralPath $root -Force -ErrorAction SilentlyContinue
         if ($null -eq $rootItem -or -not $rootItem.PSIsContainer) { continue }
-        if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
         $versions = Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
             Where-Object { $_.Name -match '^10\.0\.\d+\.0$' } |
             Sort-Object Name -Descending
         foreach ($ver in $versions) {
-            if (($ver.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
             $x64Dir = Join-Path $ver.FullName "x64"
-            $dirItem = Get-Item -LiteralPath $x64Dir -Force -ErrorAction SilentlyContinue
-            if ($null -eq $dirItem -or -not $dirItem.PSIsContainer) { continue }
-            if (($dirItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            if (-not (Test-TrustedChain $x64Dir)) { continue }
             $candidate = Join-Path $x64Dir "signtool.exe"
-            if (Test-PlainFile $candidate) { return $candidate }
+            if (-not (Test-PlainFile $candidate)) { continue }
+            if (-not (Test-TrustedChain $candidate)) { continue }
+            return $candidate
         }
     }
     return $null
@@ -65,7 +108,7 @@ if (-not $target) {
 $targetPath = $target.Path
 $signtool = Resolve-SignTool
 if (-not $signtool) {
-    Write-Host "未找到 signtool.exe：请安装 Windows SDK（含 Signing Tools）后再签名。"
+    Write-Host "未找到可信 signtool.exe：请从 Known Folder（Program Files）安装 Windows SDK（含 Signing Tools）后再签名。"
     exit 2
 }
 Write-Host "signtool：$signtool"

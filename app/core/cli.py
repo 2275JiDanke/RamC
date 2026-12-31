@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 import os
 import sys
 import time
@@ -36,6 +37,10 @@ USAGE = """用法：RamC [选项]
   （不带参数）              启动窗口；已有实例会直接唤出它的窗口
   --autostart               仅供开机自启使用：允许按设置隐藏到托盘
   --recover                 仅供唤醒守护使用：静默回托盘并复核托盘图标（不弹窗）
+
+Agent 集成
+  --mcp                     启动本地 stdio MCP Server（需先在设置页开启；仅 stdio，
+                            不监听端口、不联网；写工具需二次授权并写本地审计）
 
 查询
   -v, --version             版本号
@@ -76,6 +81,7 @@ USAGE = """用法：RamC [选项]
                             日志尾部/备注），按 .json 或 .zip 输出
   --snapshot-note 文本       配合 --snapshot 写入问题备注（写入前同样脱敏）
   --export-history [路径]    把清理历史导出成 CSV（默认写到当前目录）
+  --guard-status [--json]    查看性能守护当前配置、有效状态、守护目标与预算上限
   --cleanup-skips [--json]   列出「一键优化跳过名单」（含限时到期与采纳率 / 清理有效率）
   --skip-agent 规则id [--skip-days N]
                             把一个 Agent 加入跳过名单（等同界面点「一键优化跳过」）；
@@ -289,6 +295,8 @@ def parse_args(argv: Sequence[str]) -> Dict[str, Any]:
         elif lowered == "--scheduled-clean":
             # 计划任务兜底拉起：程序不在时按定时清理口径清一次，跑完即退
             result["command"] = "scheduled_clean"
+        elif lowered == "--mcp":
+            result["command"] = "mcp"
         elif lowered == "--paths":
             result["command"] = result["command"] or "paths"
         elif lowered == "--export-rules":
@@ -325,11 +333,7 @@ def parse_args(argv: Sequence[str]) -> Dict[str, Any]:
         elif lowered == "--compare-scan":
             result["command"] = "compare_scan"
             values: List[str] = []
-            while (
-                index + 1 < len(args)
-                and len(values) < 2
-                and not args[index + 1].startswith("-")
-            ):
+            while index + 1 < len(args) and len(values) < 2 and not args[index + 1].startswith("-"):
                 index += 1
                 values.append(args[index])
             if len(values) != 2:
@@ -391,6 +395,8 @@ def parse_args(argv: Sequence[str]) -> Dict[str, Any]:
             result["command"] = "unregister_protocol"
         elif lowered == "--protocol-status":
             result["command"] = result["command"] or "protocol_status"
+        elif lowered == "--guard-status":
+            result["command"] = result["command"] or "guard_status"
         elif lowered == "--policy-status":
             result["command"] = result["command"] or "policy_status"
         elif lowered == "--admin-view":
@@ -738,12 +744,12 @@ def render_scan_table(payload: Dict[str, Any]) -> str:
     for agent in rows:
         table.append(
             (
-                f'{agent["name"]}({agent["id"]})',
+                f"{agent['name']}({agent['id']})",
                 str(agent["process_count"]),
                 fmt_mb(agent["total_mb"]),
                 fmt_mb(agent["private_mb"]),
-                f'{agent["cpu_percent"]:.0f}%',
-                f'{agent["idle_sec"]:.0f}s',
+                f"{agent['cpu_percent']:.0f}%",
+                f"{agent['idle_sec']:.0f}s",
             )
         )
 
@@ -859,7 +865,9 @@ def build_cleanup_plan(
             options["cost_sample_ms"] = max(0, min(3000, sample_ms))
     notes.append(f"代价采样窗口：{options.get('cost_sample_ms', 250)} ms")
     explicit_pids = _split_pids(values.get("pid", ""))
-    agent_ids = {item.strip().lower() for item in (values.get("agent") or "").split(",") if item.strip()}
+    agent_ids = {
+        item.strip().lower() for item in (values.get("agent") or "").split(",") if item.strip()
+    }
 
     pids: List[int] = []
     batch_mode = not explicit_pids and not agent_ids
@@ -940,6 +948,22 @@ def _split_pids(text: str) -> List[int]:
     return pids
 
 
+def _attach_create_times(pids: List[int]) -> List[tuple[int, float]]:
+    """在进入清理前为每个 PID 捕获 create_time，交给 memory.cleanup 防 PID 复用。"""
+    import psutil
+
+    targets: List[tuple[int, float]] = []
+    for pid in pids:
+        try:
+            created = float(psutil.Process(pid).create_time())
+            if not math.isfinite(created) or created <= 0:
+                created = 0.0
+        except Exception:  # noqa: BLE001 - 进程已退出时保留 0，由清理层 fail-closed
+            created = 0.0
+        targets.append((pid, created))
+    return targets
+
+
 def _drop_kept(pids: List[int]) -> List[int]:
     """去掉「保留」进程（命令行解释器、WebView 宿主等）。"""
     from .matcher import classify_process
@@ -971,9 +995,7 @@ def run_trim(
 ) -> int:
     """执行（或预览）一次清理。返回退出码。"""
     pids, options, notes = build_cleanup_plan(config, values, include_kept)
-    batch_mode = not _split_pids(values.get("pid", "")) and not (
-        values.get("agent") or ""
-    ).strip()
+    batch_mode = not _split_pids(values.get("pid", "")) and not (values.get("agent") or "").strip()
     try:
         min_size_managed = bool(config.is_managed("cleanup.min_process_memory_mb"))
     except Exception:  # noqa: BLE001 - 兼容 Config.__new__ 测试桩 / 策略缺失
@@ -987,32 +1009,36 @@ def run_trim(
     system_cache = bool(options.get("system_cache_enabled", True))
     if not pids and not system_cache:
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "trim",
-                "applied": False,
-                "layer": values.get("layer", "all"),
-                "pids": [],
-                "system_cache": False,
-                "notes": notes + ["没有可清理的进程，且系统缓存清理已关闭"],
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "trim",
+                    "applied": False,
+                    "layer": values.get("layer", "all"),
+                    "pids": [],
+                    "system_cache": False,
+                    "notes": notes + ["没有可清理的进程，且系统缓存清理已关闭"],
+                }
+            )
         else:
             _out("没有可清理的进程，且系统缓存清理已关闭 —— 无事可做。")
         return 0
 
     if not apply:
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "trim",
-                "applied": False,
-                "layer": values.get("layer", "all"),
-                "pids": pids,
-                "system_cache": system_cache,
-                "notes": notes,
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "trim",
+                    "applied": False,
+                    "layer": values.get("layer", "all"),
+                    "pids": pids,
+                    "system_cache": system_cache,
+                    "notes": notes,
+                }
+            )
             return 0
         _out(f"\n[dry-run] 将清理 {len(pids)} 个进程：")
         for pid in pids[:40]:
@@ -1026,31 +1052,33 @@ def run_trim(
 
     from .memory import cleanup
 
-    result = cleanup(pids, options, respect_min_size=respect_min_size)
+    result = cleanup(_attach_create_times(pids), options, respect_min_size=respect_min_size)
     if json_out:
-        _emit_json({
-            "app": APP_NAME,
-            "version": APP_VERSION,
-            "command": "trim",
-            "applied": True,
-            "layer": values.get("layer", "all"),
-            "requested_pids": pids,
-            "system_cache": system_cache,
-            "success": result.success,
-            "freed_mb": round(result.freed_mb, 2),
-            "reclaimed_mb": round(result.reclaimed_mb, 2),
-            "cache_freed_mb": round(result.cache_freed_mb, 2),
-            "cleaned_processes": result.cleaned_processes,
-            "skipped_processes": result.skipped_processes,
-            "system_actions": result.system_actions,
-            "notes": notes + result.notes,
-            "errors": result.errors,
-            "duration_ms": round(result.duration_ms, 1),
-            "refaults": result.refaults,
-            "io_read_mb": round(result.io_read_mb, 2),
-            "io_write_mb": round(result.io_write_mb, 2),
-            "cost_measured": result.cost_measured,
-        })
+        _emit_json(
+            {
+                "app": APP_NAME,
+                "version": APP_VERSION,
+                "command": "trim",
+                "applied": True,
+                "layer": values.get("layer", "all"),
+                "requested_pids": pids,
+                "system_cache": system_cache,
+                "success": result.success,
+                "freed_mb": round(result.freed_mb, 2),
+                "reclaimed_mb": round(result.reclaimed_mb, 2),
+                "cache_freed_mb": round(result.cache_freed_mb, 2),
+                "cleaned_processes": result.cleaned_processes,
+                "skipped_processes": result.skipped_processes,
+                "system_actions": result.system_actions,
+                "notes": notes + result.notes,
+                "errors": result.errors,
+                "duration_ms": round(result.duration_ms, 1),
+                "refaults": result.refaults,
+                "io_read_mb": round(result.io_read_mb, 2),
+                "io_write_mb": round(result.io_write_mb, 2),
+                "cost_measured": result.cost_measured,
+            }
+        )
         return 0 if result.success else 1
     _out("")
     _out(result.summary())
@@ -1154,7 +1182,10 @@ def run_scheduled_clean(config: Config, json_out: bool = False) -> int:
     ]
     if not pids:
         return _skip("没有达到清理条件的 Agent（保护名单 / 最小阈值）")
-    result = cleanup(pids, options)
+    schedule_targets = [
+        (pid, float(getattr(by_pid.get(pid), "create_time", 0.0) or 0.0)) for pid in pids
+    ]
+    result = cleanup(schedule_targets, options)
     timestamp = time.time()
     slot = slot_key(datetime.now())
     config.set("meta.schedule_last_ts", timestamp, autosave=False)
@@ -1238,34 +1269,36 @@ def run_export_scan(config: Config, path: Optional[str], json_out: bool = False)
     running = sum(1 for status in statuses if status.running)
     if saved is None:
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "export_scan",
-                "exported": 0,
-                "rows": 0,
-                "path": "",
-                "error": error,
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "export_scan",
+                    "exported": 0,
+                    "rows": 0,
+                    "path": "",
+                    "error": error,
+                }
+            )
         else:
             _out(f"导出扫描结果失败：{error}")
         return 1
     if json_out:
-        _emit_json({
-            "app": APP_NAME,
-            "version": APP_VERSION,
-            "command": "export_scan",
-            "exported": len(rows),
-            "rows": len(rows),
-            "running_agents": running,
-            "scan_ms": round(scanner.last_scan_ms, 1),
-            "path": str(saved),
-            "error": "",
-        })
-    else:
-        _out(
-            f"已导出 {len(rows)} 行扫描结果（{running} 个 Agent 在运行）→ {saved}"
+        _emit_json(
+            {
+                "app": APP_NAME,
+                "version": APP_VERSION,
+                "command": "export_scan",
+                "exported": len(rows),
+                "rows": len(rows),
+                "running_agents": running,
+                "scan_ms": round(scanner.last_scan_ms, 1),
+                "path": str(saved),
+                "error": "",
+            }
         )
+    else:
+        _out(f"已导出 {len(rows)} 行扫描结果（{running} 个 Agent 在运行）→ {saved}")
         _out(f"扫描耗时 {scanner.last_scan_ms:.0f} ms；CSV 用 UTF-8 带 BOM，Excel 可直接打开。")
     return 0
 
@@ -1282,27 +1315,31 @@ def run_diag_pack(config: Config, path: Optional[str], json_out: bool = False) -
         saved = build_pack(config, target)
     except DiagnosticError as exc:
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "diag_pack",
-                "path": "",
-                "members": [],
-                "error": str(exc),
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "diag_pack",
+                    "path": "",
+                    "members": [],
+                    "error": str(exc),
+                }
+            )
         else:
             _out(f"导出诊断包失败：{exc}")
         return 1
     members = pack_members(saved)
     if json_out:
-        _emit_json({
-            "app": APP_NAME,
-            "version": APP_VERSION,
-            "command": "diag_pack",
-            "path": str(saved),
-            "members": members,
-            "error": "",
-        })
+        _emit_json(
+            {
+                "app": APP_NAME,
+                "version": APP_VERSION,
+                "command": "diag_pack",
+                "path": str(saved),
+                "members": members,
+                "error": "",
+            }
+        )
     else:
         _out(f"已导出诊断包 → {saved}")
         _out("包含：" + "、".join(members))
@@ -1327,27 +1364,31 @@ def run_snapshot(
         saved = build_snapshot(config, target, scan=True, note=note)
     except SnapshotError as exc:
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "snapshot",
-                "path": "",
-                "members": [],
-                "error": str(exc),
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "snapshot",
+                    "path": "",
+                    "members": [],
+                    "error": str(exc),
+                }
+            )
         else:
             _out(f"导出问题现场快照失败：{exc}")
         return 1
     members = snapshot_members(saved)
     if json_out:
-        _emit_json({
-            "app": APP_NAME,
-            "version": APP_VERSION,
-            "command": "snapshot",
-            "path": str(saved),
-            "members": members,
-            "error": "",
-        })
+        _emit_json(
+            {
+                "app": APP_NAME,
+                "version": APP_VERSION,
+                "command": "snapshot",
+                "path": str(saved),
+                "members": members,
+                "error": "",
+            }
+        )
     else:
         _out(f"已导出问题现场快照 → {saved}")
         _out("包含：" + "、".join(members))
@@ -1373,13 +1414,15 @@ def run_compare_scan(
     diffs, error = diff_scans(Path(before), Path(after))
     if error:
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "compare_scan",
-                "error": error,
-                "agents": [],
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "compare_scan",
+                    "error": error,
+                    "agents": [],
+                }
+            )
         else:
             _out(f"无法对比：{error}")
         return 1
@@ -1387,46 +1430,47 @@ def run_compare_scan(
     kept = [item for item in diffs if abs(item.delta_mb) >= min_delta]
     summary = summarize(diffs, min_delta)
     if json_out:
-        _emit_json({
-            "app": APP_NAME,
-            "version": APP_VERSION,
-            "command": "compare_scan",
-            "before": str(before),
-            "after": str(after),
-            "min_delta": min_delta,
-            "summary": summary,
-            "agents": [
-                {
-                    "id": item.agent_id,
-                    "name": item.name,
-                    "before_mb": item.before_mb,
-                    "after_mb": item.after_mb,
-                    "delta_mb": item.delta_mb,
-                    "delta_private_mb": item.delta_private,
-                    "before_processes": item.before_processes,
-                    "after_processes": item.after_processes,
-                    "new": item.is_new,
-                    "gone": item.is_gone,
-                }
-                for item in kept
-            ],
-        })
+        _emit_json(
+            {
+                "app": APP_NAME,
+                "version": APP_VERSION,
+                "command": "compare_scan",
+                "before": str(before),
+                "after": str(after),
+                "min_delta": min_delta,
+                "summary": summary,
+                "agents": [
+                    {
+                        "id": item.agent_id,
+                        "name": item.name,
+                        "before_mb": item.before_mb,
+                        "after_mb": item.after_mb,
+                        "delta_mb": item.delta_mb,
+                        "delta_private_mb": item.delta_private,
+                        "before_processes": item.before_processes,
+                        "after_processes": item.after_processes,
+                        "new": item.is_new,
+                        "gone": item.is_gone,
+                    }
+                    for item in kept
+                ],
+            }
+        )
         return 0
 
     if min_delta <= 0:
         # 文本模式默认把「几乎没变」的 Agent 滤掉：19 条 0 MB 会把真正的变化埋掉
         kept = [item for item in diffs if abs(item.delta_mb) >= 0.1]
     if not kept:
-        _out(
-            f"两份文件的 Agent 合计变化都在 {min_delta:.0f} MB 以内"
-            f"（共 {len(diffs)} 个 Agent）。"
-        )
+        _out(f"两份文件的 Agent 合计变化都在 {min_delta:.0f} MB 以内（共 {len(diffs)} 个 Agent）。")
         return 0
     _out(
         f"合计 {fmt_mb(summary['before_mb'])} → {fmt_mb(summary['after_mb'])}"
         f"（{summary['delta_mb']:+.1f} MB）"
     )
-    _out(f"涨 {summary['grew']} · 降 {summary['shrunk']} · 新增 {summary['new']} · 退出 {summary['gone']}")
+    _out(
+        f"涨 {summary['grew']} · 降 {summary['shrunk']} · 新增 {summary['new']} · 退出 {summary['gone']}"
+    )
     _out("")
     header = ("Agent", "之前", "之后", "变化", "进程")
     rows = []
@@ -1529,15 +1573,17 @@ def run_import_template(
     imported, error = load_rules(Path(path))
     if error:
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "import_template",
-                "applied": False,
-                "added": 0,
-                "skipped": 0,
-                "error": error,
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "import_template",
+                    "applied": False,
+                    "added": 0,
+                    "skipped": 0,
+                    "error": error,
+                }
+            )
         else:
             _out(f"无法导入：{error}")
         return 1
@@ -1545,30 +1591,34 @@ def run_import_template(
     names = [str(rule.get("name") or rule.get("id")) for rule in fresh]
     if not fresh:
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "import_template",
-                "applied": False,
-                "added": 0,
-                "skipped": skipped,
-                "error": "",
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "import_template",
+                    "applied": False,
+                    "added": 0,
+                    "skipped": skipped,
+                    "error": "",
+                }
+            )
         else:
             _out(f"没有新规则：{len(imported)} 条模板都与现有条件重复或被跳过。")
         return 0
     if dry_run:
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "import_template",
-                "applied": False,
-                "added": 0,
-                "would_add": len(fresh),
-                "skipped": skipped,
-                "rules": names,
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "import_template",
+                    "applied": False,
+                    "added": 0,
+                    "would_add": len(fresh),
+                    "skipped": skipped,
+                    "rules": names,
+                }
+            )
         else:
             _out(f"[dry-run] 将新增 {len(fresh)} 条、跳过 {skipped} 条：")
             for name in names[:20]:
@@ -1581,28 +1631,32 @@ def run_import_template(
     added = config.add_rules(fresh)
     if added != len(fresh):
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "import_template",
-                "applied": False,
-                "added": added,
-                "skipped": skipped,
-                "error": "写入配置失败，已回滚本次新增",
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "import_template",
+                    "applied": False,
+                    "added": added,
+                    "skipped": skipped,
+                    "error": "写入配置失败，已回滚本次新增",
+                }
+            )
         else:
             _out("写入配置失败，已回滚本次新增，详见日志。")
         return 1
     if json_out:
-        _emit_json({
-            "app": APP_NAME,
-            "version": APP_VERSION,
-            "command": "import_template",
-            "applied": True,
-            "added": added,
-            "skipped": skipped,
-            "rules": names,
-        })
+        _emit_json(
+            {
+                "app": APP_NAME,
+                "version": APP_VERSION,
+                "command": "import_template",
+                "applied": True,
+                "added": added,
+                "skipped": skipped,
+                "rules": names,
+            }
+        )
     else:
         _out(f"已导入 {added} 条规则，跳过 {skipped} 条 → {config.path}")
         _out("重启程序后生效；重复导入不会产生重复规则。")
@@ -1668,7 +1722,9 @@ def _out_pack_preview(preview: Any, title: str = "规则包预览") -> None:
     if preview.deprecated:
         _out("  弃用状态：" + ("已过期" if preview.expired else "已弃用（未过期）"))
     _out(f"  签名：{preview.signature_detail}")
-    _out(f"  规则：共 {len(preview.rules)} 条，将新增 {len(preview.fresh)} 条，跳过 {preview.skipped} 条")
+    _out(
+        f"  规则：共 {len(preview.rules)} 条，将新增 {len(preview.fresh)} 条，跳过 {preview.skipped} 条"
+    )
     for warning in preview.warnings:
         _out(f"  ! {warning}")
     for rule in preview.fresh[:20]:
@@ -1677,9 +1733,7 @@ def _out_pack_preview(preview: Any, title: str = "规则包预览") -> None:
         _out(f"  …另有 {len(preview.fresh) - 20} 条")
 
 
-def run_export_pack(
-    config: Config, path: Optional[str], json_out: bool = False
-) -> int:
+def run_export_pack(config: Config, path: Optional[str], json_out: bool = False) -> int:
     """把自定义规则导出为未签名规则包（用户可再用签名工具追加签名）。"""
     from .rule_pack import RulePackError, build_pack, write_pack
 
@@ -1703,15 +1757,17 @@ def run_export_pack(
         _out(f"写入规则包失败：{error}")
         return 1
     if json_out:
-        _emit_json({
-            "app": APP_NAME,
-            "version": APP_VERSION,
-            "command": "export_pack",
-            "path": str(saved),
-            "rules": len(pack["rules"]),
-            "checksum": pack["checksum"]["value"],
-            "signed": False,
-        })
+        _emit_json(
+            {
+                "app": APP_NAME,
+                "version": APP_VERSION,
+                "command": "export_pack",
+                "path": str(saved),
+                "rules": len(pack["rules"]),
+                "checksum": pack["checksum"]["value"],
+                "signed": False,
+            }
+        )
     else:
         _out(f"已导出 {len(pack['rules'])} 条规则包 → {saved}")
         _out("当前为未签名规则包：对方导入前会看到「未签名」提示并需手动确认，不会自动更新。")
@@ -1900,7 +1956,9 @@ def run_protocol_command(action: str, json_out: bool = False) -> int:
     else:
         status = url_protocol.protocol_status()
         if json_out:
-            _emit_json({"app": APP_NAME, "version": APP_VERSION, "command": "protocol_status", **status})
+            _emit_json(
+                {"app": APP_NAME, "version": APP_VERSION, "command": "protocol_status", **status}
+            )
         else:
             _out(
                 f"ramc:// 协议：{'已注册' if status['registered'] else '未注册'}"
@@ -1910,14 +1968,16 @@ def run_protocol_command(action: str, json_out: bool = False) -> int:
                 _out(f"处理命令：{status['command']}")
         return 0
     if json_out:
-        _emit_json({
-            "app": APP_NAME,
-            "version": APP_VERSION,
-            "command": action,
-            "ok": ok,
-            "message": message,
-            **url_protocol.protocol_status(),
-        })
+        _emit_json(
+            {
+                "app": APP_NAME,
+                "version": APP_VERSION,
+                "command": action,
+                "ok": ok,
+                "message": message,
+                **url_protocol.protocol_status(),
+            }
+        )
     else:
         _out(message)
     return 0 if ok else 1
@@ -1937,11 +1997,7 @@ def run_rule_pack_report(
         config.rules,
         app_version=APP_VERSION,
     )
-    target = (
-        Path(path).expanduser()
-        if path
-        else Path.home() / "RamC-规则分发合规报告.json"
-    )
+    target = Path(path).expanduser() if path else Path.home() / "RamC-规则分发合规报告.json"
     written, error = write_compliance_report(target, report)
     ok = written is not None and bool(report["ok"])
     payload: Dict[str, Any] = {
@@ -1996,7 +2052,9 @@ def run_rule_pack_audit(json_out: bool = False) -> int:
         _out(f"最近 {len(recent)} 条规则包分发审计记录（共 {len(entries)} 条）：")
         for item in recent:
             action = item.get("action") or "-"
-            verdict = "成功" if item.get("applied") else ("拒绝" if item.get("ok") is False else "未导入")
+            verdict = (
+                "成功" if item.get("applied") else ("拒绝" if item.get("ok") is False else "未导入")
+            )
             name = item.get("name") or item.get("key_id") or item.get("label") or "-"
             version = item.get("version") or ""
             detail = item.get("error") or ""
@@ -2006,6 +2064,87 @@ def run_rule_pack_audit(json_out: bool = False) -> int:
                 f"{(' · ' + str(detail)) if detail else ''}"
             )
     return 0 if not error else 1
+
+
+def run_guard_status(config: Config, json_out: bool = False) -> int:
+    """查看性能守护配置与当前有效状态（只读，不扫描、不清理）。"""
+    from . import scene_policy
+    from .memory_guard import GuardConfig
+
+    try:
+        raw = config.section("guard")
+    except Exception:  # noqa: BLE001
+        raw = {}
+    cfg = GuardConfig.from_dict(raw if isinstance(raw, dict) else {})
+    armed = None
+    try:
+        armed = scene_policy.armed_state(config)
+    except Exception:  # noqa: BLE001
+        armed = None
+    scene_gaming = isinstance(armed, dict) and str(armed.get("kind", "")) == "gaming"
+    effective = bool(
+        cfg.enabled or (cfg.link_gaming_scene and cfg.target_rule_ids and scene_gaming)
+    )
+    rules_by_id = {}
+    try:
+        for rule in config.rules:
+            rules_by_id[str(rule.get("id", ""))] = rule
+    except Exception:  # noqa: BLE001
+        rules_by_id = {}
+    targets: List[Dict[str, Any]] = []
+    for rid in cfg.target_rule_ids:
+        rule = rules_by_id.get(rid) or {}
+        targets.append(
+            {
+                "id": rid,
+                "name": str(rule.get("name") or rid),
+                "enabled": bool(rule.get("enabled", True)),
+                "process_names": list(rule.get("process_names", []) or []),
+            }
+        )
+    payload: Dict[str, Any] = {
+        "app": APP_NAME,
+        "version": APP_VERSION,
+        "command": "guard_status",
+        "enabled": effective,
+        "enabled_in_config": bool(cfg.enabled),
+        "effective_from_scene": bool(effective and not cfg.enabled),
+        "mode": cfg.mode,
+        "targets": targets,
+        "per_app_cap_enabled": bool(cfg.per_app_cap_enabled),
+        "per_app_cap_mb": int(cfg.per_app_cap_mb),
+        "global_cap_enabled": bool(cfg.global_cap_enabled),
+        "global_cap_mb": int(cfg.global_cap_mb),
+        "link_gaming_scene": bool(cfg.link_gaming_scene),
+        "pause_on_meeting": bool(cfg.pause_on_meeting),
+    }
+    if json_out:
+        _emit_json(payload)
+        return 0
+    _out(f"{APP_NAME} 性能守护状态")
+    _out(
+        f"有效状态：{'启用' if effective else '未启用'}"
+        + ("（来自游戏场景联动）" if payload["effective_from_scene"] else "")
+    )
+    _out(
+        f"配置开关：{'开' if cfg.enabled else '关'} · 模式：{'全局压制' if cfg.mode == 'global' else '指定应用运行时'}"
+    )
+    if targets:
+        _out("守护目标：")
+        for item in targets:
+            mark = "" if item["enabled"] else "（规则未启用）"
+            procs = ", ".join(str(x) for x in item["process_names"]) or "-"
+            _out(f"  - {item['name']} [{item['id']}] {procs} {mark}")
+    else:
+        _out("守护目标：（未配置）")
+    _out(
+        f"单应用上限：{'开 ' + str(cfg.per_app_cap_mb) + ' MB' if cfg.per_app_cap_enabled else '关'} · "
+        f"全局压制上限：{'开 ' + str(cfg.global_cap_mb) + ' MB' if cfg.global_cap_enabled else '关'}"
+    )
+    _out(
+        f"游戏场景联动：{'开' if cfg.link_gaming_scene else '关'} · 会议暂停：{'开' if cfg.pause_on_meeting else '关'}"
+    )
+    return 0
 
 
 def run_policy_status(config: Config, json_out: bool = False) -> int:
@@ -2066,10 +2205,7 @@ def run_policy_status(config: Config, json_out: bool = False) -> int:
     if pol.trust_scope == "none":
         _out("信任表：未加载（未配置或未启用信任表）")
     else:
-        _out(
-            f"信任表：{pol.trust_path}（"
-            f"{policy_module.trust_scope_label(pol.trust_scope)}）"
-        )
+        _out(f"信任表：{pol.trust_path}（{policy_module.trust_scope_label(pol.trust_scope)}）")
     if pol.description:
         _out(f"说明：{pol.description}")
     for key in sorted(pol.settings):
@@ -2191,8 +2327,7 @@ def run_validate_policy(
             _out("信任表：未加载（未配置或未启用信任表）")
         else:
             _out(
-                f"信任表：{snapshot.trust_path}（"
-                f"{policy.trust_scope_label(snapshot.trust_scope)}）"
+                f"信任表：{snapshot.trust_path}（{policy.trust_scope_label(snapshot.trust_scope)}）"
             )
         for warning in snapshot.warnings:
             _out(f"警告：{warning}")
@@ -2203,8 +2338,7 @@ def run_validate_policy(
             _out("信任表：未加载（未配置或未启用信任表）")
         else:
             _out(
-                f"信任表：{snapshot.trust_path}（"
-                f"{policy.trust_scope_label(snapshot.trust_scope)}）"
+                f"信任表：{snapshot.trust_path}（{policy.trust_scope_label(snapshot.trust_scope)}）"
             )
     return 0 if ok else 1
 
@@ -2223,7 +2357,9 @@ def run_trust_policy_key(key_path: Optional[str], json_out: bool = False) -> int
         load_error = f"公钥文件不存在：{source}"
     else:
         raw, load_error = load_json_file(
-            source, max_bytes=policy.MAX_TRUST_BYTES, max_depth=8,
+            source,
+            max_bytes=policy.MAX_TRUST_BYTES,
+            max_depth=8,
             prefix="公钥文件读取失败：",
         )
     written: Optional[Path] = None
@@ -2254,9 +2390,7 @@ def run_trust_policy_key(key_path: Optional[str], json_out: bool = False) -> int
     return 0 if payload["ok"] else 1
 
 
-def run_policy_report(
-    config: Config, path: Optional[str], json_out: bool = False
-) -> int:
+def run_policy_report(config: Config, path: Optional[str], json_out: bool = False) -> int:
     """导出当前策略合规结论 JSON（并可在 stdout 输出同一报告）。"""
     from . import policy
 
@@ -2267,11 +2401,7 @@ def run_policy_report(
         app_version=APP_VERSION,
         pending_change=change if change.changed else None,
     )
-    target = (
-        Path(path).expanduser()
-        if path
-        else Path.home() / "RamC-策略合规报告.json"
-    )
+    target = Path(path).expanduser() if path else Path.home() / "RamC-策略合规报告.json"
     written, error = policy.write_compliance_report(target, report)
     ok = written is not None and bool(report["ok"])
     payload: Dict[str, Any] = {
@@ -2362,23 +2492,23 @@ def _current_ignore_entries(config: Config) -> List[str]:
     return normalize_entries(config.get("monitor.unmatched_ignore", []))
 
 
-def run_export_ignore(
-    config: Config, path: Optional[str], json_out: bool = False
-) -> int:
+def run_export_ignore(config: Config, path: Optional[str], json_out: bool = False) -> int:
     """导出未识别进程忽略名单；空名单不写空文件。"""
     from .ignore_template_io import export_entries
 
     entries = _current_ignore_entries(config)
     if not entries:
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "export_ignore",
-                "exported": 0,
-                "path": "",
-                "error": "",
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "export_ignore",
+                    "exported": 0,
+                    "path": "",
+                    "error": "",
+                }
+            )
         else:
             _out("当前没有忽略任何进程，无需导出。")
         return 0
@@ -2386,26 +2516,30 @@ def run_export_ignore(
     saved, error = export_entries(entries, target, title="RamC 忽略名单")
     if saved is None:
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "export_ignore",
-                "exported": 0,
-                "path": "",
-                "error": error,
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "export_ignore",
+                    "exported": 0,
+                    "path": "",
+                    "error": error,
+                }
+            )
         else:
             _out(f"导出失败：{error}")
         return 1
     if json_out:
-        _emit_json({
-            "app": APP_NAME,
-            "version": APP_VERSION,
-            "command": "export_ignore",
-            "exported": len(entries),
-            "path": str(saved),
-            "error": "",
-        })
+        _emit_json(
+            {
+                "app": APP_NAME,
+                "version": APP_VERSION,
+                "command": "export_ignore",
+                "exported": len(entries),
+                "path": str(saved),
+                "error": "",
+            }
+        )
     else:
         _out(f"已导出 {len(entries)} 条忽略规则 → {saved}")
         _out("路径级条目只对导出这台机器有效；跨机器分享建议只留进程名或命令行。")
@@ -2431,19 +2565,21 @@ def run_import_ignore(
     imported, error = load_entries(Path(path))
     if error:
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "import_ignore",
-                "applied": False,
-                "added": 0,
-                "skipped": 0,
-                "overflow": 0,
-                "total": len(_current_ignore_entries(config)),
-                "stale": [],
-                "stale_skipped": False,
-                "error": error,
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "import_ignore",
+                    "applied": False,
+                    "added": 0,
+                    "skipped": 0,
+                    "overflow": 0,
+                    "total": len(_current_ignore_entries(config)),
+                    "stale": [],
+                    "stale_skipped": False,
+                    "error": error,
+                }
+            )
         else:
             _out(f"无法导入：{error}")
         return 1
@@ -2483,21 +2619,23 @@ def run_import_ignore(
 
     if dry_run:
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "import_ignore",
-                "applied": False,
-                "added": 0,
-                "would_add": len(fresh),
-                "skipped": skipped,
-                "overflow": overflow,
-                "total": len(existing),
-                "entries": fresh,
-                "stale": stale_names,
-                "stale_skipped": stale_skipped,
-                "error": "",
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "import_ignore",
+                    "applied": False,
+                    "added": 0,
+                    "would_add": len(fresh),
+                    "skipped": skipped,
+                    "overflow": overflow,
+                    "total": len(existing),
+                    "entries": fresh,
+                    "stale": stale_names,
+                    "stale_skipped": stale_skipped,
+                    "error": "",
+                }
+            )
         elif not fresh:
             _out(f"没有新增条目：{len(imported)} 条都与现有名单重复，或已超出 100 条上限。")
         else:
@@ -2511,58 +2649,64 @@ def run_import_ignore(
 
     if not fresh:
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "import_ignore",
-                "applied": False,
-                "added": 0,
-                "skipped": skipped,
-                "overflow": overflow,
-                "total": len(existing),
-                "entries": [],
-                "stale": stale_names,
-                "stale_skipped": stale_skipped,
-                "error": "",
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "import_ignore",
+                    "applied": False,
+                    "added": 0,
+                    "skipped": skipped,
+                    "overflow": overflow,
+                    "total": len(existing),
+                    "entries": [],
+                    "stale": stale_names,
+                    "stale_skipped": stale_skipped,
+                    "error": "",
+                }
+            )
         else:
             _out(f"没有新增条目：{len(imported)} 条都与现有名单重复，或已超出 100 条上限。")
         return 0
 
     if not config.set("monitor.unmatched_ignore", merged):
         if json_out:
-            _emit_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "command": "import_ignore",
-                "applied": False,
-                "added": 0,
-                "skipped": skipped,
-                "overflow": overflow,
-                "total": len(existing),
-                "stale": stale_names,
-                "stale_skipped": stale_skipped,
-                "error": "写入配置失败",
-            })
+            _emit_json(
+                {
+                    "app": APP_NAME,
+                    "version": APP_VERSION,
+                    "command": "import_ignore",
+                    "applied": False,
+                    "added": 0,
+                    "skipped": skipped,
+                    "overflow": overflow,
+                    "total": len(existing),
+                    "stale": stale_names,
+                    "stale_skipped": stale_skipped,
+                    "error": "写入配置失败",
+                }
+            )
         else:
             _out("写入配置失败，详见日志。")
         return 1
 
     if json_out:
-        _emit_json({
-            "app": APP_NAME,
-            "version": APP_VERSION,
-            "command": "import_ignore",
-            "applied": True,
-            "added": added,
-            "skipped": skipped,
-            "overflow": overflow,
-            "total": len(merged),
-            "entries": fresh,
-            "stale": stale_names,
-            "stale_skipped": stale_skipped,
-            "error": "",
-        })
+        _emit_json(
+            {
+                "app": APP_NAME,
+                "version": APP_VERSION,
+                "command": "import_ignore",
+                "applied": True,
+                "added": added,
+                "skipped": skipped,
+                "overflow": overflow,
+                "total": len(merged),
+                "entries": fresh,
+                "stale": stale_names,
+                "stale_skipped": stale_skipped,
+                "error": "",
+            }
+        )
     else:
         _out(f"已导入 {added} 条忽略规则，跳过 {skipped} 条 → {config.path}")
         _out("下一轮扫描生效；重复导入不会产生重复条目。")
@@ -2640,23 +2784,24 @@ def _handle(argv: Sequence[str], config: Optional[Config] = None) -> Optional[in
         return 0
     if command == "paths":
         return run_paths(json_out="json" in parsed["flags"])
+    if command == "mcp":
+        # MCP 协议独占 stdout：跳过 setup_cli_logging，避免任何额外输出混入 JSON-RPC。
+        from .. import mcp_server
+
+        return mcp_server.serve(config or Config())
     # CLI 命令在读取策略/配置前先初始化受控日志，避免 logging.lastResort
     # 把带控制字符的策略错误原样写到 stderr。
     from ..log import setup_cli_logging
 
     setup_cli_logging()
     if command == "validate_policy":
-        return run_validate_policy(
-            parsed["values"].get("path"), json_out="json" in parsed["flags"]
-        )
+        return run_validate_policy(parsed["values"].get("path"), json_out="json" in parsed["flags"])
     if command == "export_policy_template":
         return run_export_policy_template(
             parsed["values"].get("path"), json_out="json" in parsed["flags"]
         )
     if command == "trust_policy_key":
-        return run_trust_policy_key(
-            parsed["values"].get("key"), json_out="json" in parsed["flags"]
-        )
+        return run_trust_policy_key(parsed["values"].get("key"), json_out="json" in parsed["flags"])
     if command in (
         "check_update",
         "verify_update",
@@ -2675,10 +2820,9 @@ def _handle(argv: Sequence[str], config: Optional[Config] = None) -> Optional[in
                 str(values.get("feed") or values.get("update_feed") or "").strip()
                 or str(cfg.get("update.feed_dir", "") or "").strip()
             )
-            channel = (
-                str(values.get("channel") or values.get("update_channel") or "").strip()
-                or str(cfg.get("update.channel", "stable") or "stable")
-            )
+            channel = str(
+                values.get("channel") or values.get("update_channel") or ""
+            ).strip() or str(cfg.get("update.channel", "stable") or "stable")
             return cli_update.run_check_update(feed, channel, json_out=json_flag)
         if command == "verify_update":
             return cli_update.run_verify_update(
@@ -2707,14 +2851,14 @@ def _handle(argv: Sequence[str], config: Optional[Config] = None) -> Optional[in
                 str(values.get("target_exe") or ""),
                 json_out=json_flag,
             )
-        return cli_update.run_trust_update_key(
-            str(values.get("key") or ""), json_out=json_flag
-        )
+        return cli_update.run_trust_update_key(str(values.get("key") or ""), json_out=json_flag)
 
     config = config or Config()
     if not requested_lang:
         with contextlib.suppress(Exception):
             i18n.set_language(str(config.get("ui.language", "system")))
+    if command == "guard_status":
+        return run_guard_status(config, json_out="json" in parsed["flags"])
     if command == "policy_status":
         return run_policy_status(config, json_out="json" in parsed["flags"])
     if command == "admin_view":
@@ -2870,4 +3014,3 @@ def _handle(argv: Sequence[str], config: Optional[Config] = None) -> Optional[in
         return run_clear(config, json_out="json" in parsed["flags"])
     _out(f"未知命令：{command}")
     return 2
-

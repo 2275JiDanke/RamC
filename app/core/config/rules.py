@@ -12,7 +12,10 @@
 
 from __future__ import annotations
 
+import copy
 from typing import Any, Dict, List
+
+from .app_profile_data import HEAVY_APP_RULES
 
 DEFAULT_RULES: List[Dict[str, Any]] = [
     {
@@ -302,4 +305,19 @@ DEFAULT_RULES: List[Dict[str, Any]] = [
         "builtin": True,
         "color": "#4E7CFF",
     },
+    *copy.deepcopy(HEAVY_APP_RULES),
 ]
+
+# 旧规则默认归为 AI Agent 分类、优先级 0；具体扩展宿主规则（Cline/Roo）需要
+# 排在通用 IDE 档案之前，否则 VS Code 的 code.exe 进程名会先把它吞掉。
+for _rule in DEFAULT_RULES:
+    _rule.setdefault("category", "agent")
+    _rule.setdefault("priority", 0)
+    _rule.setdefault("auto_trim", False)
+    _rule.setdefault("trim_skip_foreground", True)
+    _rule.setdefault("trim_idle_sustain_sec", 60)
+for _rule in DEFAULT_RULES:
+    if _rule.get("id") == "cline":
+        _rule["priority"] = 10
+        break
+del _rule

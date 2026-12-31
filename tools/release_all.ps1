@@ -43,12 +43,14 @@ if (Test-Path -LiteralPath $systemModules) {
 }
 
 $root = Split-Path $PSScriptRoot -Parent
+$systemRoot = [Environment]::GetFolderPath([Environment+SpecialFolder]::Windows)
+$trustedPowerShell = Join-Path $systemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $script:stepNo = 0
-# 环境自检 / 版本资源 / 单文件 / 目录版 / 安装器 / 归档 = 6 步，
-# 加上 ruff + mypy(app) + mypy(tools) + mypy(installer) + pytest 五项检查、
-# 安装器验收一项，全量 12 步。
-$script:total = 6
-if (-not $SkipTests) { $script:total += 5 }
+# 固定步骤：环境自检 / 版本资源 / 单文件 / 目录版 / 安装器 / 归档 /
+# 分发清单 / 信任中心截图 / 发布可信度 / 清洁检查 = 10 步；
+# 加上 preflight + pytest 两项检查、安装器验收一项。
+$script:total = 10
+if (-not $SkipTests) { $script:total += 2 }
 if (-not $SkipAcceptance) { $script:total += 1 }
 $script:timings = @()
 
@@ -66,14 +68,20 @@ function Get-PythonExe {
     }
     # 先认项目一贯使用的解释器：本机 PATH 上可能还有别的 python（例如
     # 沙箱自带、没装 PySide6），按 PATH 优先会挑错人。
-    foreach ($candidate in @('python', 'C:\Python313\python.exe')) {
+    $known = @(
+        'C:\Python313\python.exe',
+        'C:\Python312\python.exe',
+        'C:\Python311\python.exe'
+    )
+    if ($env:LOCALAPPDATA) {
+        $known += (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python313\python.exe')
+        $known += (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe')
+        $known += (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python311\python.exe')
+    }
+    foreach ($candidate in $known) {
         if (Test-Path -LiteralPath $candidate) { return $candidate }
     }
-    $cmd = Get-Command python -ErrorAction SilentlyContinue
-    if ($null -eq $cmd) {
-        throw "找不到 python：请用 -PythonExe 指定解释器路径"
-    }
-    return $cmd.Source
+    throw "找不到 python：请用 -PythonExe 指定解释器路径"
 }
 
 function Invoke-Step {
@@ -110,9 +118,13 @@ function Invoke-Step {
 Push-Location -LiteralPath $root
 try {
     $py = Get-PythonExe
+    $version = (& $py -c "from app.core.constants import APP_VERSION; print(APP_VERSION)").Trim()
+    if (-not $version) { throw "无法读取 APP_VERSION" }
+    $releaseDir = Join-Path $root ("release\v" + $version)
     Write-Head "RamC 发布链" 'White'
     Write-Host ("仓库：{0}" -f $root)
     Write-Host ("Python：{0}" -f $py)
+    Write-Host ("版本：{0}" -f $version)
 
     Invoke-Step "环境自检" {
         if (-not (Test-Path -LiteralPath (Join-Path $root 'main.py'))) { throw "不在仓库根：$root" }
@@ -121,12 +133,7 @@ try {
     }
 
     if (-not $SkipTests) {
-        Invoke-Step "静态检查 ruff" { & $py -m ruff check . }
-        Invoke-Step "类型检查 mypy app" { & $py -m mypy app }
-        # 工具脚本和入口也纳入：v0.29.0 起 tools/ 与 main.py 已清零，
-        # 不查就会在下次改打包脚本时悄悄退回去（QBuffer/QImage 这类 PySide 重载最容易踩）。
-        Invoke-Step "类型检查 mypy tools" { & $py -m mypy tools main.py }
-        Invoke-Step "类型检查 mypy installer" { & $py -m mypy installer\setup_app.py }
+        Invoke-Step "统一预检 preflight --fast" { & $py tools\preflight.py --fast }
         Invoke-Step "全量测试 pytest" {
             $previous = $env:QT_QPA_PLATFORM
             $env:QT_QPA_PLATFORM = 'offscreen'
@@ -146,7 +153,7 @@ try {
 
     if (-not $SkipAcceptance) {
         Invoke-Step "安装器四段验收" {
-            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\verify_setup_acceptance.ps1') -NoPause
+            & $trustedPowerShell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\verify_setup_acceptance.ps1') -NoPause
         }
     }
 
@@ -154,6 +161,26 @@ try {
         $releaseArgs = @('tools\make_release.py')
         if ($Force) { $releaseArgs += '--force' }
         & $py @releaseArgs
+    }
+    Invoke-Step "生成并校验分发清单" {
+        & $py tools\make_distribution.py --version $version --release-dir $releaseDir
+        & $py tools\verify_distribution.py --version $version --release-dir $releaseDir
+    }
+    Invoke-Step "信任中心截图走查" {
+        $previous = $env:QT_QPA_PLATFORM
+        $env:QT_QPA_PLATFORM = 'offscreen'
+        try {
+            & $py tools\trust_center_snapshot.py --out (Join-Path $root 'build\trust_center_snapshot.png')
+        }
+        finally {
+            $env:QT_QPA_PLATFORM = $previous
+        }
+    }
+    Invoke-Step "发布可信度检查" {
+        & $py tools\verify_release_trust.py --release-dir $releaseDir --version $version --snapshot (Join-Path $root 'build\trust_center_snapshot.png')
+    }
+    Invoke-Step "发布清洁检查" {
+        & $py tools\check_release_clean.py --release-dir $releaseDir
     }
 
     # 汇总：把归档目录里的清单原样打出来，CI 日志里能直接看到字节数与哈希

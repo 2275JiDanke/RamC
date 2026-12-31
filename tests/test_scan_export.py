@@ -63,7 +63,7 @@ def test_rows_expand_processes_and_keep_idle_agents() -> None:
         _status("cursor", "Cursor", []),
     ]
     rows = rows_from_statuses(statuses)
-    assert len(rows) == 3          # 两个进程 + 一个未运行 Agent
+    assert len(rows) == 3  # 两个进程 + 一个未运行 Agent
     assert rows[0]["agent_id"] == "doubao" and rows[0]["pid"] == 100
     assert rows[0]["total_mb"] == "576.5"
     assert rows[1]["can_clean"] == "否" and rows[1]["keep_hint"] == "WebView 宿主"
@@ -73,14 +73,20 @@ def test_rows_expand_processes_and_keep_idle_agents() -> None:
 
 def test_write_csv_is_excel_friendly(tmp_path) -> None:
     rows = rows_from_statuses(
-        [_status("doubao", "豆包", [ProcessMatch(pid=1, name="Doubao.exe", memory_mb=10.0, private_mb=5.0)])]
+        [
+            _status(
+                "doubao",
+                "豆包",
+                [ProcessMatch(pid=1, name="Doubao.exe", memory_mb=10.0, private_mb=5.0)],
+            )
+        ]
     )
     target = tmp_path / "scan.csv"
     saved, error = write_csv(rows, target)
     assert error == "" and saved == target
 
     raw = target.read_bytes()
-    assert raw.startswith(b"\xef\xbb\xbf")     # Excel 认这个 BOM
+    assert raw.startswith(b"\xef\xbb\xbf")  # Excel 认这个 BOM
 
     with target.open(encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)

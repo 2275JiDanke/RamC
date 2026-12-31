@@ -98,7 +98,9 @@ class TitleBar(QFrame):
         token = tk.current()
         self.setFixedHeight(token.sp(46))
         self._logo.setFixedSize(token.sp(22), token.sp(22))
-        self._logo.setPixmap(vector.brand_pixmap(token.sp(22), token.surface, token.accent, token.border))
+        self._logo.setPixmap(
+            vector.brand_pixmap(token.sp(22), token.surface, token.accent, token.border)
+        )
         for button in (self._min, self._max, self._close):
             button.setFixedSize(token.sp(46), token.sp(46))
         self._theme_button.set_dark(token.is_dark)

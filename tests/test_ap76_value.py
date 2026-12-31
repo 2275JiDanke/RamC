@@ -41,8 +41,13 @@ def _record(ts: float, settle: dict | None, *, agents=None, freed=1000.0, refaul
 # ---------------------------------------------------------------------------
 def test_measure_system_available_delta_and_missing_is_honest():
     result = measure(
-        100.0, {"a": 1000.0}, {"a": 350.0}, {"a": "A"}, 700.0,
-        system_avail_before_mb=12000.0, system_avail_after_mb=12345.0,
+        100.0,
+        {"a": 1000.0},
+        {"a": 350.0},
+        {"a": "A"},
+        700.0,
+        system_avail_before_mb=12000.0,
+        system_avail_after_mb=12345.0,
     )
     assert result.effective_mb == 650.0
     assert result.refill_mb == 50.0
@@ -54,12 +59,25 @@ def test_measure_system_available_delta_and_missing_is_honest():
     assert data["system_delta_mb"] == 345.0
     assert "系统可用 +345 MB" in result.summary
 
-    legacy = SettleResult(1.0, 700.0, 1000.0, 350.0, 650.0, 50.0, [], )
+    legacy = SettleResult(
+        1.0,
+        700.0,
+        1000.0,
+        350.0,
+        650.0,
+        50.0,
+        [],
+    )
     assert legacy.system_avail_before_mb is None
     assert legacy.to_dict()["system_delta_mb"] is None
     no_after = measure(
-        100.0, {"a": 1000.0}, {"a": 350.0}, {"a": "A"}, 700.0,
-        system_avail_before_mb=12000.0, system_avail_after_mb=float("nan"),
+        100.0,
+        {"a": 1000.0},
+        {"a": 350.0},
+        {"a": "A"},
+        700.0,
+        system_avail_before_mb=12000.0,
+        system_avail_after_mb=float("nan"),
     )
     assert no_after.system_delta_mb is None
     assert "系统可用" not in no_after.summary
@@ -69,13 +87,22 @@ def test_outcome_breakdown_contains_value_cost_and_system_delta():
     record = _record(
         100.0,
         {
-            "ref_ts": 100.0, "freed_mb": 1000.0, "before_mb": 1000.0,
-            "after_mb": 150.0, "dropped_mb": 850.0, "rebound_mb": 150.0,
-            "refaults": 120, "io_mb": 4.0,
-            "system_avail_before_mb": 10000.0, "system_avail_after_mb": 10300.0,
-            "system_delta_mb": 300.0, "agents": [],
+            "ref_ts": 100.0,
+            "freed_mb": 1000.0,
+            "before_mb": 1000.0,
+            "after_mb": 150.0,
+            "dropped_mb": 850.0,
+            "rebound_mb": 150.0,
+            "refaults": 120,
+            "io_mb": 4.0,
+            "system_avail_before_mb": 10000.0,
+            "system_avail_after_mb": 10300.0,
+            "system_delta_mb": 300.0,
+            "agents": [],
         },
-        freed=1000.0, refaults=120, io=4.0,
+        freed=1000.0,
+        refaults=120,
+        io=4.0,
     )
     outcome = build_outcome(record)
     assert outcome.verdict == VERDICT_GOOD
@@ -94,11 +121,19 @@ def test_outcome_legacy_record_missing_settle_and_missing_system_are_none():
     assert pending.drop_pct is None
     assert pending.system_delta_mb is None
     assert pending.breakdown["system_delta_mb"] is None
-    legacy = build_outcome(_record(
-        100.0,
-        {"ref_ts": 100.0, "freed_mb": 500.0, "dropped_mb": 400.0,
-         "before_mb": 900.0, "after_mb": 500.0, "rebound_mb": 100.0},
-    ))
+    legacy = build_outcome(
+        _record(
+            100.0,
+            {
+                "ref_ts": 100.0,
+                "freed_mb": 500.0,
+                "dropped_mb": 400.0,
+                "before_mb": 900.0,
+                "after_mb": 500.0,
+                "rebound_mb": 100.0,
+            },
+        )
+    )
     assert legacy.refill_mb == 100.0
     assert legacy.system_avail_before_mb is None
     assert legacy.system_delta_mb is None
@@ -111,13 +146,22 @@ def test_outcome_card_shows_breakdown_and_marks_missing_sampling():
     record = _record(
         100.0,
         {
-            "ref_ts": 100.0, "freed_mb": 1000.0, "before_mb": 1000.0,
-            "after_mb": 150.0, "dropped_mb": 850.0, "rebound_mb": 150.0,
-            "refaults": 120, "io_mb": 4.0,
-            "system_avail_before_mb": 10000.0, "system_avail_after_mb": 10300.0,
-            "system_delta_mb": 300.0, "agents": [],
+            "ref_ts": 100.0,
+            "freed_mb": 1000.0,
+            "before_mb": 1000.0,
+            "after_mb": 150.0,
+            "dropped_mb": 850.0,
+            "rebound_mb": 150.0,
+            "refaults": 120,
+            "io_mb": 4.0,
+            "system_avail_before_mb": 10000.0,
+            "system_avail_after_mb": 10300.0,
+            "system_delta_mb": 300.0,
+            "agents": [],
         },
-        freed=1000.0, refaults=120, io=4.0,
+        freed=1000.0,
+        refaults=120,
+        io=4.0,
     )
     outcome = build_outcome(record)
     card.set_outcome(outcome, [])
@@ -128,11 +172,19 @@ def test_outcome_card_shows_breakdown_and_marks_missing_sampling():
     assert "10000 → 10300 MB（+300 MB）" in text
     assert breakdown_text(outcome) == text
 
-    legacy = build_outcome(_record(
-        100.0,
-        {"ref_ts": 100.0, "freed_mb": 500.0, "dropped_mb": 400.0,
-         "before_mb": 900.0, "after_mb": 500.0, "rebound_mb": 100.0},
-    ))
+    legacy = build_outcome(
+        _record(
+            100.0,
+            {
+                "ref_ts": 100.0,
+                "freed_mb": 500.0,
+                "dropped_mb": 400.0,
+                "before_mb": 900.0,
+                "after_mb": 500.0,
+                "rebound_mb": 100.0,
+            },
+        )
+    )
     card.set_outcome(legacy, [])
     assert "系统可用内存 未采样" in card.lbl_breakdown.text()
     assert "代价 未采样" in card.lbl_breakdown.text()
@@ -144,19 +196,34 @@ def test_outcome_card_shows_breakdown_and_marks_missing_sampling():
 def _advice_records():
     # 热 Agent：3 次里前两次 0 回落、最近一次 100% 回落 → 平均 33%（hot），最近有效（可能误报）
     hot = [
-        _record(1.0, {"ref_ts": 1.0, "freed_mb": 400.0, "dropped_mb": 0.0},
-                agents=[{"id": "doubao", "name": "豆包", "mb": 400.0}]),
-        _record(2.0, {"ref_ts": 2.0, "freed_mb": 400.0, "dropped_mb": 0.0},
-                agents=[{"id": "doubao", "name": "豆包", "mb": 400.0}]),
-        _record(3.0, {"ref_ts": 3.0, "freed_mb": 400.0, "dropped_mb": 400.0},
-                agents=[{"id": "doubao", "name": "豆包", "mb": 400.0}]),
+        _record(
+            1.0,
+            {"ref_ts": 1.0, "freed_mb": 400.0, "dropped_mb": 0.0},
+            agents=[{"id": "doubao", "name": "豆包", "mb": 400.0}],
+        ),
+        _record(
+            2.0,
+            {"ref_ts": 2.0, "freed_mb": 400.0, "dropped_mb": 0.0},
+            agents=[{"id": "doubao", "name": "豆包", "mb": 400.0}],
+        ),
+        _record(
+            3.0,
+            {"ref_ts": 3.0, "freed_mb": 400.0, "dropped_mb": 400.0},
+            agents=[{"id": "doubao", "name": "豆包", "mb": 400.0}],
+        ),
     ]
     # 温 Agent：两次都是 50% → warm，最近一次未达到 70%（不算误报）
     warm = [
-        _record(4.0, {"ref_ts": 4.0, "freed_mb": 400.0, "dropped_mb": 200.0},
-                agents=[{"id": "cursor", "name": "Cursor", "mb": 400.0}]),
-        _record(5.0, {"ref_ts": 5.0, "freed_mb": 400.0, "dropped_mb": 200.0},
-                agents=[{"id": "cursor", "name": "Cursor", "mb": 400.0}]),
+        _record(
+            4.0,
+            {"ref_ts": 4.0, "freed_mb": 400.0, "dropped_mb": 200.0},
+            agents=[{"id": "cursor", "name": "Cursor", "mb": 400.0}],
+        ),
+        _record(
+            5.0,
+            {"ref_ts": 5.0, "freed_mb": 400.0, "dropped_mb": 200.0},
+            agents=[{"id": "cursor", "name": "Cursor", "mb": 400.0}],
+        ),
     ]
     return hot + warm
 
@@ -187,12 +254,17 @@ def test_evaluate_advice_reports_measurable_false_positive_rate():
 
 def test_new_strings_have_four_language_translations():
     for locale, marker in (
-        ("zh-TW", "價值分解"), ("en", "Value breakdown"), ("ja", "価値内訳"),
+        ("zh-TW", "價值分解"),
+        ("en", "Value breakdown"),
+        ("ja", "価値内訳"),
     ):
         i18n.set_language(locale, system_locale="zh-CN")
         text = i18n.tr(
             "价值分解：有效回落 {eff} MB · 回填 {refill} MB · 代价 {cost} · 系统可用内存 {system}",
-            eff="850", refill="150", cost=i18n.tr("未采样"), system=i18n.tr("未采样"),
+            eff="850",
+            refill="150",
+            cost=i18n.tr("未采样"),
+            system=i18n.tr("未采样"),
         )
         assert marker in text
     i18n.set_language("en", system_locale="zh-CN")
@@ -216,8 +288,13 @@ def _seed_config(config):
         if ts == 5.0:
             # 给一条记录带系统可用内存与代价，供历史详情明细验证
             result = measure(
-                5.0, before, after, names, 400.0,
-                system_avail_before_mb=10000.0, system_avail_after_mb=10200.0,
+                5.0,
+                before,
+                after,
+                names,
+                400.0,
+                system_avail_before_mb=10000.0,
+                system_avail_after_mb=10200.0,
             )
             result.refaults = 30  # type: ignore[attr-defined]
             result.io_mb = 1.5  # type: ignore[attr-defined]
@@ -306,7 +383,8 @@ def test_history_advice_eco_confirm_restore_and_disabled_guidance(config, monkey
 def test_main_window_complete_settle_passes_system_available(main_window, monkeypatch):
     captured = {}
     monkeypatch.setattr(
-        main_window.config.settle_store, "put",
+        main_window.config.settle_store,
+        "put",
         lambda result: captured.setdefault("result", result) is not None or True,
     )
     monkeypatch.setattr(
@@ -315,8 +393,11 @@ def test_main_window_complete_settle_passes_system_available(main_window, monkey
     )
     monkeypatch.setattr(main_window, "_record_settle_attribution_events", lambda *a, **k: False)
     pending = {
-        "ref_ts": 100.0, "before": {"doubao": 1000.0}, "names": {"doubao": "豆包"},
-        "freed": 400.0, "system_before": 12000.0,
+        "ref_ts": 100.0,
+        "before": {"doubao": 1000.0},
+        "names": {"doubao": "豆包"},
+        "freed": 400.0,
+        "system_before": 12000.0,
     }
     assert main_window._complete_settle(pending) is True
     result = captured["result"]

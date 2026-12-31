@@ -90,19 +90,44 @@ def test_glass_card_hover_is_immediate_without_animation(qt_application):
 
 
 def test_console_backdrop_caches_render_and_invalidates_on_theme(qt_application):
+    from app.ui import tokens as tk
+
+    class _StyleConfig:
+        def __init__(self, style: str) -> None:
+            self._values = {
+                "ui.theme_mode": "light",
+                "ui.theme_style": style,
+                "ui.high_contrast": "off",
+            }
+
+        def get(self, key, default=None):
+            return self._values.get(key, default)
+
     backdrop = ConsoleBackdrop()
     backdrop.resize(320, 220)
-    backdrop.grab()
-    first = backdrop._cache_pixmap
-    assert first is not None
-    first_key = backdrop._cache_key
-    backdrop.grab()
-    assert backdrop._cache_pixmap is first
-    assert backdrop._cache_key == first_key
-    backdrop.apply_theme()
-    assert backdrop._cache_pixmap is None
-    backdrop.grab()
-    assert backdrop._cache_pixmap is not None
+    previous = tk.current()
+    try:
+        tk.set_current(tk.Tokens(_StyleConfig("classic")))
+        backdrop.apply_theme()
+        backdrop.grab()
+        first = backdrop._cache_pixmap
+        assert first is not None
+        first_key = backdrop._cache_key
+        backdrop.grab()
+        assert backdrop._cache_pixmap is first
+        assert backdrop._cache_key == first_key
+        backdrop.apply_theme()
+        assert backdrop._cache_pixmap is None
+        backdrop.grab()
+        assert backdrop._cache_pixmap is not None
+
+        # beta0.0.20 简约风：不缓存整页背景位图，直接平铺纯色
+        tk.set_current(tk.Tokens(_StyleConfig("minimal")))
+        backdrop.apply_theme()
+        backdrop.grab()
+        assert backdrop._cache_pixmap is None
+    finally:
+        tk.set_current(previous)
 
 
 def test_dashboard_periodic_memory_refresh_does_not_tween_numbers(main_window):
@@ -110,7 +135,4 @@ def test_dashboard_periodic_memory_refresh_does_not_tween_numbers(main_window):
     dashboard.update_memory(MemorySnapshot.capture())
     assert dashboard.gauge._anim.state() != QVariantAnimation.State.Running
     assert dashboard.lbl_used._anim.state() != QVariantAnimation.State.Running
-    assert (
-        dashboard.stat_avail.value._anim.state()
-        != QVariantAnimation.State.Running
-    )
+    assert dashboard.stat_avail.value._anim.state() != QVariantAnimation.State.Running

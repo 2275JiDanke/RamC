@@ -33,8 +33,8 @@ from .format import fmt_mb
 @dataclass(frozen=True)
 class RangeSpec:
     key: str
-    label: str          # 分段按钮上的短标签
-    window_label: str   # 句子里的说法
+    label: str  # 分段按钮上的短标签
+    window_label: str  # 句子里的说法
     span_sec: int
     bucket_sec: int
 
@@ -50,7 +50,7 @@ DEFAULT_RANGE_INDEX = 1
 # ---- 泄漏嫌疑阈值 ----
 LEAK_WINDOW_HOURS = 24.0
 LEAK_WINDOW_SEC = int(LEAK_WINDOW_HOURS * 3600)
-LEAK_BUCKET_SEC = 300      # 24 小时按 5 分钟一桶判定：288 个点，够稳也够快
+LEAK_BUCKET_SEC = 300  # 24 小时按 5 分钟一桶判定：288 个点，够稳也够快
 LEAK_MIN_PEAK_MB = 500.0
 LEAK_RETAINED_RATIO = 0.85
 LEAK_MIN_PEAK_AGE_H = 0.5
@@ -80,10 +80,10 @@ MAX_SUSPECTS_SHOWN = 3
 @dataclass(frozen=True)
 class ChartPoint:
     ts: int
-    used_mb: float                       # 系统已用（无 Agent 时整块都是「系统与其他」）
-    system_other_mb: float               # 已用里不属于任何 Agent 的部分
-    agent_mb: Tuple[Tuple[str, float], ...]   # 与 ChartData.agent_ids 一一对应，缺失记 0
-    other_agents_mb: float               # Top N 之外的 Agent 合计
+    used_mb: float  # 系统已用（无 Agent 时整块都是「系统与其他」）
+    system_other_mb: float  # 已用里不属于任何 Agent 的部分
+    agent_mb: Tuple[Tuple[str, float], ...]  # 与 ChartData.agent_ids 一一对应，缺失记 0
+    other_agents_mb: float  # Top N 之外的 Agent 合计
 
 
 @dataclass(frozen=True)
@@ -91,7 +91,7 @@ class ChartData:
     start_ts: int
     end_ts: int
     points: Tuple[ChartPoint, ...]
-    agent_ids: Tuple[str, ...]      # 展示的 Agent，自下而上（大块在底）
+    agent_ids: Tuple[str, ...]  # 展示的 Agent，自下而上（大块在底）
     agent_names: Tuple[str, ...]
     max_mb: float
 

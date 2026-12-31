@@ -46,7 +46,9 @@ class SidebarResizeHandle(QWidget):
         self.setFocusPolicy(Qt.StrongFocus)
         self.setMouseTracking(True)
         self.setAccessibleName("调整侧边栏宽度")
-        self.setAccessibleDescription("左右拖动调整侧边栏宽度，双击复位；获得焦点后可用左右方向键微调")
+        self.setAccessibleDescription(
+            "左右拖动调整侧边栏宽度，双击复位；获得焦点后可用左右方向键微调"
+        )
         self.setToolTip("左右拖动调整侧边栏宽度，双击复位")
 
         self._anim = QVariantAnimation(self)
@@ -92,6 +94,10 @@ class SidebarResizeHandle(QWidget):
 
     def leaveEvent(self, event) -> None:  # noqa: N802
         super().leaveEvent(event)
+        if not self._dragging:
+            self._animate_to(0.0)
+
+    def clear_hover(self) -> None:
         if not self._dragging:
             self._animate_to(0.0)
 

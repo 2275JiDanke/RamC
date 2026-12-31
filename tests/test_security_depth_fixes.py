@@ -47,9 +47,7 @@ def _status(name: str, cmdline: str) -> AgentStatus:
 
 # ---------- SEC-1 / B8 诊断包脱敏 ----------
 def test_redact_replaces_command_line_secrets() -> None:
-    out = diagnostic.redact(
-        "node x --token=SUPERSECRET --password 'p w' --api-key=K123 --key=abc"
-    )
+    out = diagnostic.redact("node x --token=SUPERSECRET --password 'p w' --api-key=K123 --key=abc")
     assert "SUPERSECRET" not in out
     assert "p w" not in out
     assert "K123" not in out
@@ -97,7 +95,9 @@ def test_diagnostic_pack_redacts_scan_history_and_settles(tmp_path, monkeypatch)
     )
     pack = diagnostic.build_pack(config, tmp_path / "diag.zip", scan=True)
     with zipfile.ZipFile(pack) as bundle:
-        members = {name: bundle.read(name).decode("utf-8", errors="replace") for name in bundle.namelist()}
+        members = {
+            name: bundle.read(name).decode("utf-8", errors="replace") for name in bundle.namelist()
+        }
 
     assert "scan.csv" in members and "history.csv" in members and "settles.json" in members
     for name, text in members.items():
@@ -166,7 +166,9 @@ def test_history_and_weekly_csv_neutralize_formula_cells(tmp_path) -> None:
     assert row[1] == "'=HYPERLINK(1)"
     assert row[-1].startswith("'@a")
 
-    target = write_csv_rows(tmp_path / "weekly.csv", ["日期", "备注"], [["2026-01-01", "=1+1"], ["x", 2]])
+    target = write_csv_rows(
+        tmp_path / "weekly.csv", ["日期", "备注"], [["2026-01-01", "=1+1"], ["x", 2]]
+    )
     rows = list(csv.reader(io.StringIO(target.read_text(encoding="utf-8-sig"))))
     assert rows[1][1] == "'=1+1"
     assert rows[2][1] == "2"
@@ -193,9 +195,7 @@ def test_portable_data_dir_is_propagated_to_autostart_watchdog_and_restart(
         ns = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
         args = root.find("t:Actions/t:Exec/t:Arguments", ns)
         assert args is not None
-        assert args.text == subprocess.list2cmdline(
-            ["--recover", "--data-dir", str(portable)]
-        )
+        assert args.text == subprocess.list2cmdline(["--recover", "--data-dir", str(portable)])
 
         captured: List[str] = []
 
@@ -342,7 +342,9 @@ def test_reorder_and_move_with_external_rule(tmp_path) -> None:
     assert config.move_rule("extra", -1) is False
     assert "rules.json" in config.last_rule_error
     # 普通规则不能下移跨进外部规则区域
-    last_normal = [rule["id"] for rule in config.rules if not config.is_external_rule(rule["id"])][-1]
+    last_normal = [rule["id"] for rule in config.rules if not config.is_external_rule(rule["id"])][
+        -1
+    ]
     assert config.move_rule(last_normal, 1) is False
     assert "rules.json" in config.last_rule_error
     # 普通规则之间仍可移动

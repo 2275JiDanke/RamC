@@ -84,7 +84,10 @@ def test_write_bucket_is_idempotent_and_aggregates(tmp_path):
         base = 1_800_000_000 - (1_800_000_000 % 300)
         for i in range(3):
             store.write_bucket(
-                base + i * 60, 1000.0 + i * 100, 5000.0, 20.0 + i,
+                base + i * 60,
+                1000.0 + i * 100,
+                5000.0,
+                20.0 + i,
                 [("a", "A", 200.0 + i * 50, 250.0)],
             )
         # 同一桶重写不增加行数（INSERT OR REPLACE），Agent 行先删后插也不重复
@@ -226,7 +229,8 @@ def test_detect_leaks_flags_stuck_agent():
                 return 2280.0 + rng.uniform(-30, 30)
             return 2500.0 + rng.uniform(-30, 30)
         return (
-            1400.0 - 240.0 * (minute + 1440) / 1260.0
+            1400.0
+            - 240.0 * (minute + 1440) / 1260.0
             + 110.0 * math.sin(2 * math.pi * minute / 780.0)
             + rng.uniform(-60, 60)
         )
@@ -241,9 +245,7 @@ def test_detect_leaks_flags_stuck_agent():
 
 def test_detect_leaks_ignores_normal_fluctuation():
     """在基线附近正常波动的 Agent 不能报「高位未回落」（24h 最大值本就是噪声上沿）。"""
-    rows = _rows_24h(
-        lambda minute: 900.0 + 120.0 * math.sin(2 * math.pi * minute / 540.0)
-    )
+    rows = _rows_24h(lambda minute: 900.0 + 120.0 * math.sin(2 * math.pi * minute / 540.0))
     assert detect_leaks(rows, now=NOW) == []
 
 
@@ -264,7 +266,9 @@ def test_chart_summary_and_format_suspects():
     base = int(NOW) - 300
     chart = build_chart(
         [(base, 1000.0, 20.0), (base + 60, 1100.0, 22.0)],
-        [], spec, now=NOW,
+        [],
+        spec,
+        now=NOW,
     )
     text = chart_summary(chart, spec)
     assert "近 1 小时" in text and "峰值" in text and "Agent 合计" in text
@@ -296,7 +300,9 @@ def test_trend_chart_layers_and_colors():
             (base, "cline", "Cline", 40.0),
             (base + 60, "claude-code", "Claude Code", 320.0),
         ],
-        spec, now=NOW, top_n=2,
+        spec,
+        now=NOW,
+        top_n=2,
     )
     widget = TrendChart()
     try:

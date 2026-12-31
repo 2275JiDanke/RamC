@@ -86,9 +86,7 @@ def test_describe_time_buckets():
 def test_scene_presets_are_complete_and_apply(tmp_path):
     config = Config(str(tmp_path / "config.json"))
     assert scene_presets.PRESET_ORDER[-1] == scene_presets.CUSTOM_KEY
-    assert {item.key for item in scene_presets.PRESETS} == {
-        "balanced", "focus", "gaming", "saver"
-    }
+    assert {item.key for item in scene_presets.PRESETS} == {"balanced", "focus", "gaming", "saver"}
     for preset in scene_presets.PRESETS:
         assert preset.name and preset.summary and preset.values
 
@@ -125,7 +123,9 @@ def test_matcher_parent_and_publisher_channels():
         "parent_names": ["cursor.exe"],
         "publishers": ["Microsoft"],
     }
-    assert match_reason(rule, "python.exe", "", parent_name_lower="cursor.exe") == "父进程 cursor.exe"
+    assert (
+        match_reason(rule, "python.exe", "", parent_name_lower="cursor.exe") == "父进程 cursor.exe"
+    )
     assert "父进程" in (match_reason(rule, "python.exe", "", parent_name_lower="cursor") or "")
     assert match_reason(rule, "python.exe", "", parent_name_lower="code.exe") is None
     assert "发布者" in (match_reason(rule, "app.exe", "", publisher="Microsoft Corporation") or "")
@@ -134,18 +134,25 @@ def test_matcher_parent_and_publisher_channels():
 
 def test_matcher_mcp_and_patterns_and_exclude_priority():
     mcp_rule = {"id": "m", "name": "MCP", "mcp": True}
-    assert match_reason(mcp_rule, "node.exe", "node c:/npm/@modelcontextprotocol/server-filesystem") == "MCP 服务器命令行"
+    assert (
+        match_reason(mcp_rule, "node.exe", "node c:/npm/@modelcontextprotocol/server-filesystem")
+        == "MCP 服务器命令行"
+    )
     assert match_reason(mcp_rule, "python.exe", "python -m mcp_server") == "MCP 服务器命令行"
     assert match_reason(mcp_rule, "node.exe", "node c:/work/my-script.js") is None
     assert match_reason(mcp_rule, "node.exe", "") is None
     assert is_mcp_cmdline("npx fastmcp run")
 
     pattern_rule = {
-        "id": "p", "name": "P",
+        "id": "p",
+        "name": "P",
         "cmdline_patterns": ["*mcp-server*", "*webui-forge*launch.py*"],
         "exclude_keywords": ["--help"],
     }
-    assert match_reason(pattern_rule, "node.exe", "node c:/bin/mcp-server/index.js") == "通配符 *mcp-server*"
+    assert (
+        match_reason(pattern_rule, "node.exe", "node c:/bin/mcp-server/index.js")
+        == "通配符 *mcp-server*"
+    )
     assert match_reason(pattern_rule, "node.exe", "node c:/bin/mcp-server/index.js --help") is None
     # 通配符按整条命令行匹配：缺前导 * 时前部多出内容就不命中
     strict = {"id": "s", "name": "S", "cmdline_patterns": ["mcp-server*"]}
@@ -153,8 +160,14 @@ def test_matcher_mcp_and_patterns_and_exclude_priority():
     assert match_reason(strict, "node.exe", "mcp-server --stdio") is not None
 
     # 只有通配符没有 cmdline_keywords 时不再提前返回 None
-    assert match_reason({"id": "x", "name": "X", "cmdline_patterns": ["*forge*"]},
-                        "python.exe", "python launch.py --forge") is not None
+    assert (
+        match_reason(
+            {"id": "x", "name": "X", "cmdline_patterns": ["*forge*"]},
+            "python.exe",
+            "python launch.py --forge",
+        )
+        is not None
+    )
 
 
 def test_rule_check_passes_parent_and_publisher():
@@ -189,6 +202,7 @@ def test_rules_store_normalizes_new_fields(tmp_path):
         encoding="utf-8",
     )
     from app.core.config import rules_store
+
     rules, error = rules_store.load(store_file)
     assert error == ""
     rule = rules[0]
@@ -199,13 +213,22 @@ def test_rules_store_normalizes_new_fields(tmp_path):
 
 
 def test_template_io_roundtrip_new_fields_and_mcp_only(tmp_path):
-    rules = [{
-        "id": "m", "name": "MCP", "vendor": "自定义", "mcp": True,
-        "parent_names": ["code.exe"], "publishers": ["Acme"],
-        "cmdline_patterns": ["*mcp*"], "cmdline_keywords": [],
-        "exclude_keywords": [], "process_names": [], "exe_keywords": [],
-        "include_children": True,
-    }]
+    rules = [
+        {
+            "id": "m",
+            "name": "MCP",
+            "vendor": "自定义",
+            "mcp": True,
+            "parent_names": ["code.exe"],
+            "publishers": ["Acme"],
+            "cmdline_patterns": ["*mcp*"],
+            "cmdline_keywords": [],
+            "exclude_keywords": [],
+            "process_names": [],
+            "exe_keywords": [],
+            "include_children": True,
+        }
+    ]
     path = tmp_path / "t.json"
     out, error = export_rules(rules, path)
     assert out is not None and error == ""
@@ -222,12 +245,20 @@ def test_template_io_roundtrip_new_fields_and_mcp_only(tmp_path):
 
 def test_conflict_detection_new_channels():
     candidate = {
-        "id": "new", "name": "新", "parent_names": ["code.exe"],
-        "publishers": ["Acme"], "cmdline_patterns": ["*mcp*"], "mcp": True,
+        "id": "new",
+        "name": "新",
+        "parent_names": ["code.exe"],
+        "publishers": ["Acme"],
+        "cmdline_patterns": ["*mcp*"],
+        "mcp": True,
     }
     existing = {
-        "id": "old", "name": "旧", "parent_names": ["code.exe"],
-        "publishers": ["Acme"], "cmdline_patterns": ["*mcp*"], "mcp": True,
+        "id": "old",
+        "name": "旧",
+        "parent_names": ["code.exe"],
+        "publishers": ["Acme"],
+        "cmdline_patterns": ["*mcp*"],
+        "mcp": True,
     }
     kinds = {item.kind for item in find_conflicts(candidate, [existing])}
     assert {"父进程重叠", "发布者重叠", "命令行通配符重叠", "MCP 通道重叠"} <= kinds
@@ -236,9 +267,14 @@ def test_conflict_detection_new_channels():
 # ---------- 模板扩充 ----------
 def test_new_templates_exist_and_match_typical_cmdlines():
     for tpl_id in (
-        "tpl-vllm", "tpl-llama-cpp", "tpl-sd-webui-forge",
-        "tpl-continue", "tpl-litellm", "tpl-localai",
-        "tpl-text-generation-webui", "tpl-tabbyapi",
+        "tpl-vllm",
+        "tpl-llama-cpp",
+        "tpl-sd-webui-forge",
+        "tpl-continue",
+        "tpl-litellm",
+        "tpl-localai",
+        "tpl-text-generation-webui",
+        "tpl-tabbyapi",
     ):
         assert get_template(tpl_id) is not None
     assert len(TEMPLATES) >= 22
@@ -246,13 +282,26 @@ def test_new_templates_exist_and_match_typical_cmdlines():
     cases = [
         ("tpl-vllm", "python.exe", "python -m vllm.entrypoints.openai.api_server --model qwen", ""),
         ("tpl-llama-cpp", "llama-server.exe", "llama-server.exe -m model.gguf", ""),
-        ("tpl-sd-webui-forge", "python.exe", "python launch.py --forge --xformers",
-         "d:/stable-diffusion-webui-forge/venv/python.exe"),
-        ("tpl-continue", "node.exe", "node c:/vscode/extensions/continue.continue/dist/extension.js", ""),
+        (
+            "tpl-sd-webui-forge",
+            "python.exe",
+            "python launch.py --forge --xformers",
+            "d:/stable-diffusion-webui-forge/venv/python.exe",
+        ),
+        (
+            "tpl-continue",
+            "node.exe",
+            "node c:/vscode/extensions/continue.continue/dist/extension.js",
+            "",
+        ),
         ("tpl-litellm", "python.exe", "python -m litellm --port 4000", ""),
         ("tpl-localai", "local-ai.exe", "", ""),
-        ("tpl-text-generation-webui", "python.exe", "python server.py --model x",
-         "d:/text-generation-webui/python.exe"),
+        (
+            "tpl-text-generation-webui",
+            "python.exe",
+            "python server.py --model x",
+            "d:/text-generation-webui/python.exe",
+        ),
         ("tpl-tabbyapi", "python.exe", "python -m tabbyapi", ""),
     ]
     for tpl_id, proc, cmd, exe in cases:

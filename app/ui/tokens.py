@@ -24,21 +24,179 @@ from ..core import a11y_prefs
 
 # ---------------------------------------------------------------------------
 # 主色预设
-# v0.63.0 起默认「墨白」黑白灰：界面以中性色为主，主色只落在关键控件；
-# 其余低饱和颜色保留给需要个人化配色的用户。
+# beta0.0.22：恢复黑白为主的默认主色「墨白」#18181B；简约主题另设一枚
+# 取色自用户参考图的紫色高亮点（spot），只用于仪表/软底标签/卡片图标等
+# 点缀，不改变主按钮与选中态的黑白基调。「电光蓝」已从预设移除。
 # ---------------------------------------------------------------------------
+DEFAULT_ACCENT = "#18181B"
 MONO_ACCENT = "#18181B"
+SPOT_LIGHT = "#7C3AED"
+SPOT_DARK = "#C4B5FD"
 
-ACCENT_PRESETS: List[Dict[str, str]] = [
-    {"id": "ink", "name": "墨白", "hex": MONO_ACCENT},
-    {"id": "aurora", "name": "极光青", "hex": "#22D3EE"},
-    {"id": "azure", "name": "电光蓝", "hex": "#3B82F6"},
-    {"id": "violet", "name": "霓虹紫", "hex": "#8B5CF6"},
-    {"id": "emerald", "name": "薄荷绿", "hex": "#10B981"},
-    {"id": "amber", "name": "琥珀金", "hex": "#F59E0B"},
-    {"id": "rose", "name": "蔷薇粉", "hex": "#F43F5E"},
-    {"id": "graphite", "name": "石墨灰", "hex": "#94A3B8"},
+# beta0.0.23：精选配色主题。
+# 默认「墨白」保持黑白主色 + 紫系高亮点；其余主题各自带一套高亮点与表面微染色，
+# 让主题切换不仅有主按钮变色，也有完整的背景 / 卡片 / 边框层次变化。
+# 明确不包含电光蓝，避免回到 beta0.0.21 被否决的默认方案。
+THEME_PALETTES: List[Dict[str, str]] = [
+    {
+        "id": "ink",
+        "name": "墨白",
+        "accent": MONO_ACCENT,
+        "spot_light": SPOT_LIGHT,
+        "spot_dark": SPOT_DARK,
+        "tint": "",
+    },
+    {
+        "id": "violet",
+        "name": "霓虹紫",
+        "accent": "#7C3AED",
+        "spot_light": "#A855F7",
+        "spot_dark": "#C4B5FD",
+        "tint": "#7C3AED",
+    },
+    {
+        "id": "rose",
+        "name": "蔷薇粉",
+        "accent": "#BE123C",
+        "spot_light": "#F43F5E",
+        "spot_dark": "#FB7185",
+        "tint": "#F43F5E",
+    },
+    {
+        "id": "coral",
+        "name": "珊瑚橙",
+        "accent": "#C2410C",
+        "spot_light": "#F97316",
+        "spot_dark": "#FB923C",
+        "tint": "#F97316",
+    },
+    {
+        "id": "amber",
+        "name": "琥珀金",
+        "accent": "#B45309",
+        "spot_light": "#F59E0B",
+        "spot_dark": "#FBBF24",
+        "tint": "#F59E0B",
+    },
+    {
+        "id": "lime",
+        "name": "青柠绿",
+        "accent": "#4D7C0F",
+        "spot_light": "#84CC16",
+        "spot_dark": "#A3E635",
+        "tint": "#84CC16",
+    },
+    {
+        "id": "emerald",
+        "name": "薄荷绿",
+        "accent": "#047857",
+        "spot_light": "#10B981",
+        "spot_dark": "#34D399",
+        "tint": "#10B981",
+    },
+    {
+        "id": "aurora",
+        "name": "极光青",
+        "accent": "#0E7490",
+        "spot_light": "#06B6D4",
+        "spot_dark": "#22D3EE",
+        "tint": "#06B6D4",
+    },
 ]
+
+_PALETTE_BY_ID: Dict[str, Dict[str, str]] = {str(item["id"]): item for item in THEME_PALETTES}
+
+# 面板表面基准色（beta0.0.22 暖调黑白）：墨白主题与自定义色都以此为准；
+# 彩色主题按 tint 色做极轻量混色，保留黑白层次但带一点主题氛围。
+MINIMAL_SURFACES: Dict[str, Dict[str, str]] = {
+    "light": {
+        "bg": "#F6F5F4",
+        "sidebar": "#FFFFFF",
+        "surface": "#FFFFFF",
+        "surface_alt": "#F1F0EE",
+        "surface_hover": "#E8E6E3",
+        "input": "#FFFFFF",
+        "border": "#DCD9D5",
+        "border_strong": "#86827C",
+        "text": "#141414",
+        "text_dim": "#4F4B46",
+        "text_faint": "#6A655F",
+        "shadow": "#000000",
+    },
+    "dark": {
+        "bg": "#0E0D0C",
+        "sidebar": "#131211",
+        "surface": "#191817",
+        "surface_alt": "#232120",
+        "surface_hover": "#2D2B29",
+        "input": "#141312",
+        "border": "#36332F",
+        "border_strong": "#827D75",
+        "text": "#F6F3EF",
+        "text_dim": "#C9C4BC",
+        "text_faint": "#9C968E",
+        "shadow": "#000000",
+    },
+}
+
+_PALETTE_TINT_RATIOS: Dict[str, Dict[str, float]] = {
+    "light": {
+        "bg": 0.055,
+        "sidebar": 0.045,
+        "surface": 0.018,
+        "surface_alt": 0.070,
+        "surface_hover": 0.100,
+        "input": 0.030,
+        "border": 0.120,
+        "border_strong": 0.140,
+        "shadow": 0.0,
+        "text": 0.0,
+        "text_dim": 0.0,
+        "text_faint": 0.0,
+    },
+    "dark": {
+        "bg": 0.070,
+        "sidebar": 0.060,
+        "surface": 0.055,
+        "surface_alt": 0.090,
+        "surface_hover": 0.110,
+        "input": 0.050,
+        "border": 0.140,
+        "border_strong": 0.120,
+        "shadow": 0.0,
+        "text": 0.0,
+        "text_dim": 0.0,
+        "text_faint": 0.0,
+    },
+}
+
+# 兼容既有调用方与 CLI 调色板枚举：主色预设由精选配色主题派生。
+ACCENT_PRESETS: List[Dict[str, str]] = [
+    {"id": item["id"], "name": item["name"], "hex": item["accent"]} for item in THEME_PALETTES
+]
+
+
+def palette_by_id(palette_id: object) -> Optional[Dict[str, str]]:
+    """按 id 取配色主题元数据；未知值返回 None（按自定义主色处理）。"""
+    key = str(palette_id or "").strip().lower()
+    if key in ("", "auto", "custom"):
+        return None
+    return _PALETTE_BY_ID.get(key)
+
+
+def palette_tinted_surfaces(palette: Dict[str, str], dark: bool) -> Dict[str, str]:
+    """返回某配色主题在指定明暗模式下的表面色；墨白或空 tint 返回基准暖调黑白。"""
+    mode = "dark" if dark else "light"
+    base = dict(MINIMAL_SURFACES[mode])
+    tint = str(palette.get("tint") or "")
+    if not tint or str(palette.get("id") or "") == "ink":
+        return base
+    ratios = _PALETTE_TINT_RATIOS[mode]
+    for key, ratio in ratios.items():
+        if ratio > 0.0 and key in base:
+            base[key] = mix(base[key], tint, ratio)
+    return base
+
 
 # 密度：只缩放间距与控件内边距，不缩放字号（字号由 font_scale 独立控制）
 DENSITY_FACTORS: Dict[str, float] = {
@@ -57,6 +215,12 @@ THEME_MODE_LABELS: Dict[str, str] = {
     "dark": "深色",
     "light": "浅色",
     "system": "跟随系统",
+}
+
+# 界面视觉风格：minimal 为默认的扁平原生风，classic 保留此前的微渐变玻璃风
+THEME_STYLE_LABELS: Dict[str, str] = {
+    "minimal": "简约",
+    "classic": "经典微光",
 }
 
 UI_FONT_FALLBACKS = [
@@ -141,7 +305,11 @@ def ensure_contrast_multi(color: str, backgrounds: Sequence[str], target: float 
     """确保 color 与所有给定背景的对比度都达到 target（用于焦点环）。"""
     if all(contrast_ratio(color, bg) >= target for bg in backgrounds):
         return color
-    toward = "#FFFFFF" if sum(relative_luminance(bg) for bg in backgrounds) / max(1, len(backgrounds)) < 0.5 else "#000000"
+    toward = (
+        "#FFFFFF"
+        if sum(relative_luminance(bg) for bg in backgrounds) / max(1, len(backgrounds)) < 0.5
+        else "#000000"
+    )
     value = color
     for step in range(1, 21):
         value = mix(color, toward, step * 0.05)
@@ -166,10 +334,14 @@ def ensure_contrast(color: str, background: str, target: float = 4.6) -> str:
         if contrast_ratio(value, background) >= target:
             return value
     # 极端情况下返回与背景对比度更高的极端色
-    return "#FFFFFF" if contrast_ratio("#FFFFFF", background) >= contrast_ratio("#000000", background) else "#000000"
+    return (
+        "#FFFFFF"
+        if contrast_ratio("#FFFFFF", background) >= contrast_ratio("#000000", background)
+        else "#000000"
+    )
 
 
-def normalize_hex(value: Optional[str], fallback: str = "#18181B") -> str:
+def normalize_hex(value: Optional[str], fallback: str = DEFAULT_ACCENT) -> str:
     """把用户输入归一成 #RRGGBB。
 
     接受 #RRGGBB / RRGGBB / #RGB / RGB：以前只认带 # 的 7 位，
@@ -245,7 +417,13 @@ class Tokens:
 
     def __init__(self, config) -> None:
         self.mode = self._resolve_mode(str(config.get("ui.theme_mode", "light")))
-        accent_raw = normalize_hex(config.get("ui.accent", MONO_ACCENT))
+        accent_raw = normalize_hex(config.get("ui.accent", DEFAULT_ACCENT))
+        style_raw = str(config.get("ui.theme_style", "minimal") or "minimal").lower()
+        self.theme_style = style_raw if style_raw in ("minimal", "classic") else "minimal"
+        # beta0.0.23：可选配色主题。旧配置 / 测试未带该键时按 auto 处理，保持原派生行为。
+        palette_raw = str(config.get("ui.theme_palette", "auto") or "auto").strip().lower()
+        self.palette = palette_by_id(palette_raw)
+        self.theme_palette = str(self.palette["id"]) if self.palette else "auto"
         self.density = str(config.get("ui.density", "standard"))
         if self.density not in DENSITY_FACTORS:
             self.density = "standard"
@@ -270,8 +448,12 @@ class Tokens:
             self.motion_level = "off"
         self.motion_low = self.motion_level == "low"
         self.animations = self.motion_level != "off"
+        # 扁平模式：不绘制渐变、玻璃高光与大块背景缓存；高对比模式同样走扁平绘制
+        self.flat = self.theme_style == "minimal" or self.high_contrast
 
-        self.font_ui = resolve_family(str(config.get("ui.font_family", "") or ""), UI_FONT_FALLBACKS)
+        self.font_ui = resolve_family(
+            str(config.get("ui.font_family", "") or ""), UI_FONT_FALLBACKS
+        )
         self.font_mono = resolve_family(
             str(config.get("ui.mono_family", "") or ""), MONO_FONT_FALLBACKS, monospace=True
         )
@@ -286,18 +468,26 @@ class Tokens:
         return "light" if value == "light" else "dark"
 
     def _build_palette(self, accent: str) -> None:
-        """黑白灰高级白配色（v0.63.0 起，对齐组件库 affectUI clean 体系）。
+        """简约主题使用暖调黑白表面：黑白负责主基调，紫色高亮点负责视觉重心。
 
-        浅色：暖白页面底 + 纯白卡片 + 发丝级灰边；
-        深色：近黑页面底 + 炭黑卡片 + 极淡白边；
-        层次依靠中性明度差与细线，不靠彩色光晕。彩色只留给告警 / 成功状态，
-        以及用户主动选择的非默认主色。
+        主色仍以墨白（浅色黑 / 深色白）负责主按钮、导航选中胶囊、页签与开关；
+        参考用户截图取色的紫色高亮点只落在仪表弧线、软底标签、卡片图标、
+        焦点环与实时状态上，避免整屏发灰，也避免再次变成电光蓝默认。
         """
         dark = self.mode == "dark"
         if self.high_contrast:
             self._build_high_contrast_palette()
             return
-        if dark:
+        if self.theme_style == "minimal":
+            # beta0.0.23：彩色配色主题在基准暖调黑白表面叠加极轻的主题色染色；
+            # 默认墨白 / 自定义主色仍使用原基准表面，保持 beta0.0.22 的观感与测试值。
+            surfaces = MINIMAL_SURFACES["dark" if dark else "light"]
+            if self.palette is not None and str(self.palette.get("id")) != "ink":
+                surfaces = palette_tinted_surfaces(self.palette, dark)
+            for _field, _value in surfaces.items():
+                setattr(self, _field, _value)
+            accent_soft_ratio = 0.20 if dark else 0.12
+        elif dark:
             self.bg = "#111113"
             self.sidebar = "#151517"
             self.surface = "#1C1C1F"
@@ -353,16 +543,51 @@ class Tokens:
             )
             self.accent_glow = mix(self.sidebar, accent, 0.10 if dark else 0.07)
 
-        # 语义色：只用于状态，不参与装饰
-        self.success = "#4ADE80" if dark else "#15803D"
+        # 高亮点 spot：默认墨白取参考图紫系；彩色配色主题取主题自带高亮点；
+        # 其余情况（经典微光 / 自定义主色）跟随 accent，保持兼容原行为。
+        colored_palette = (
+            self.palette
+            if self.theme_style == "minimal"
+            and self.palette is not None
+            and str(self.palette.get("id")) != "ink"
+            else None
+        )
+        if colored_palette is not None:
+            spot = str(colored_palette["spot_dark" if dark else "spot_light"])
+            self.spot = spot
+            self.spot_soft = mix(self.surface, spot, 0.20 if dark else 0.11)
+            self.spot_soft_hover = mix(self.surface, spot, 0.27 if dark else 0.17)
+            self.spot_line = mix(self.border, spot, 0.50 if dark else 0.40)
+            self.spot_text = ensure_contrast_multi(spot, (self.surface, self.spot_soft), target=4.6)
+            self.spot_glow = mix(self.sidebar, spot, 0.10 if dark else 0.055)
+        elif self.theme_style == "minimal" and accent.upper() == MONO_ACCENT:
+            spot = SPOT_DARK if dark else SPOT_LIGHT
+            self.spot = spot
+            self.spot_soft = mix(self.surface, spot, 0.20 if dark else 0.11)
+            self.spot_soft_hover = mix(self.surface, spot, 0.27 if dark else 0.17)
+            self.spot_line = mix(self.border, spot, 0.50 if dark else 0.40)
+            self.spot_text = ensure_contrast_multi(spot, (self.surface, self.spot_soft), target=4.6)
+            self.spot_glow = mix(self.sidebar, spot, 0.10 if dark else 0.055)
+        else:
+            self.spot = self.accent
+            self.spot_soft = self.accent_soft
+            self.spot_soft_hover = self.accent_soft_hover
+            self.spot_line = self.accent_line
+            self.spot_text = self.accent_text
+            self.spot_glow = self.accent_glow
+
+        # 语义色：只用于状态，不参与装饰；青绿/琥珀/玫红取自参考图辅助色
+        self.success = "#2DD4BF" if dark else "#0F766E"
         self.warning = "#FBBF24" if dark else "#B45309"
-        self.danger = "#F87171" if dark else "#DC2626"
+        self.danger = "#FB7185" if dark else "#DC2626"
         self.success_soft = mix(self.surface, self.success, 0.14)
         self.warning_soft = mix(self.surface, self.warning, 0.14)
         self.danger_soft = mix(self.surface, self.danger, 0.14)
-        # AP92：焦点环必须与页面底 / 卡片 / 次级面板都至少 3:1（WCAG 1.4.11）
+        # AP92：焦点环必须与页面底 / 卡片 / 次级面板都至少 3:1（WCAG 1.4.11）；
+        # 简约墨白用紫色高亮点做焦点环，输入控件聚焦时更醒目。
+        focus_source = self.spot if self.flat else self.accent
         self.focus = ensure_contrast_multi(
-            self.accent, (self.bg, self.surface, self.surface_alt), target=3.2
+            focus_source, (self.bg, self.surface, self.surface_alt), target=3.2
         )
 
     def _build_high_contrast_palette(self) -> None:
@@ -392,6 +617,12 @@ class Tokens:
         self.on_accent = "#000000"
         self.accent_text = "#FFFF00"
         self.accent_glow = "#000000"
+        self.spot = "#FFFF00"
+        self.spot_soft = "#1A1A00"
+        self.spot_soft_hover = "#333300"
+        self.spot_line = "#FFFF00"
+        self.spot_text = "#FFFF00"
+        self.spot_glow = "#000000"
         self.focus = "#FFFF00"
         self.success = "#00FF7F"
         self.warning = "#FFFF00"

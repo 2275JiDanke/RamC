@@ -69,15 +69,31 @@ def test_doctor_conclusions_translated_to_english():
     from app.core import doctor
 
     i18n.set_language("en")
-    checks = doctor.diagnose(doctor.Inputs(
-        is_admin=False, scan_ok=True, scan_ms=12.0, agent_count=2,
-        reclaimable_mb=120.0, memory_percent=91.0, total_mb=16000.0,
-        available_mb=1440.0, working_total_mb=300.0, private_total_mb=500.0,
-        rules_total=5, rules_enabled=5, skip_count=1, protected_extra=2,
-        schedule_enabled=True, history_count=3, median_drop_pct=30.0,
-    ))
-    text = doctor.summary_text(checks) + "\n" + "\n".join(
-        f"{c.title} {c.why} {c.next_step}" for c in checks
+    checks = doctor.diagnose(
+        doctor.Inputs(
+            is_admin=False,
+            scan_ok=True,
+            scan_ms=12.0,
+            agent_count=2,
+            reclaimable_mb=120.0,
+            memory_percent=91.0,
+            total_mb=16000.0,
+            available_mb=1440.0,
+            working_total_mb=300.0,
+            private_total_mb=500.0,
+            rules_total=5,
+            rules_enabled=5,
+            skip_count=1,
+            protected_extra=2,
+            schedule_enabled=True,
+            history_count=3,
+            median_drop_pct=30.0,
+        )
+    )
+    text = (
+        doctor.summary_text(checks)
+        + "\n"
+        + "\n".join(f"{c.title} {c.why} {c.next_step}" for c in checks)
     )
     assert not _CJK.search(text)
     assert "Administrator privileges" in text or "Standard privileges" in text

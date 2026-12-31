@@ -1,4 +1,3 @@
-
 """
 settings_dialogs.py - 设置页里的独立对话框
 
@@ -17,6 +16,7 @@ from typing import Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
 from ..core import i18n
 from ..core.config import Config
 from .error_guidance import with_next_step
-from .safe_text import escape_qt_text
+from .safe_text import button_text, escape_qt_text
 
 
 class CleanupSkipDialog(QDialog):
@@ -84,9 +84,7 @@ class CleanupSkipDialog(QDialog):
         row.addWidget(self.btn_clear)
         self.btn_expire = QPushButton(i18n.tr("恢复已到期"))
         self.btn_expire.setObjectName("Soft")
-        self.btn_expire.setToolTip(
-            i18n.tr("按时间恢复：把已经到期的限时跳过移出名单并落盘")
-        )
+        self.btn_expire.setToolTip(i18n.tr("按时间恢复：把已经到期的限时跳过移出名单并落盘"))
         self.btn_expire.clicked.connect(self._restore_expired)
         row.addWidget(self.btn_expire)
         row.addStretch(1)
@@ -109,7 +107,11 @@ class CleanupSkipDialog(QDialog):
             name = str(rule.get("name") or rule_id)
             vendor = str(rule.get("vendor") or "")
             process_names = rule.get("process_names", [])
-            process = ", ".join(str(name) for name in process_names) if isinstance(process_names, list) else ""
+            process = (
+                ", ".join(str(name) for name in process_names)
+                if isinstance(process_names, list)
+                else ""
+            )
             detail = " · ".join(part for part in (vendor, process) if part)
             label = f"{name}  ({rule_id})"
             if detail:
@@ -127,7 +129,9 @@ class CleanupSkipDialog(QDialog):
             item.setData(Qt.UserRole, rule_id)
             item.setData(Qt.UserRole + 1, f"{name} {vendor} {process} {rule_id}".lower())
             item.setToolTip(
-                escape_qt_text(f"规则 id：{rule_id}\n厂商：{vendor or '—'}\n进程名：{process or '—'}\n{expiry_tip}")
+                escape_qt_text(
+                    f"规则 id：{rule_id}\n厂商：{vendor or '—'}\n进程名：{process or '—'}\n{expiry_tip}"
+                )
             )
             self.list_items.addItem(item)
         self._apply_filter()
@@ -155,15 +159,17 @@ class CleanupSkipDialog(QDialog):
         if total:
             text = i18n.tr("共 {total} 个", total=total)
             if query:
-                text += i18n.tr("，按「{query}」显示 {n} 个", query=self.edt_search.text().strip(), n=visible)
+                text += i18n.tr(
+                    "，按「{query}」显示 {n} 个", query=self.edt_search.text().strip(), n=visible
+                )
             self.lbl_status.setText(text)
         else:
-            self.lbl_status.setText(i18n.tr("当前没有跳过任何 Agent；可在记录页的清理建议里加入。"))
+            self.lbl_status.setText(i18n.tr("当前没有跳过任何应用；可在记录页的清理建议里加入。"))
 
     def _remove_selected(self) -> None:
         selected = self.list_items.selectedItems()
         if not selected:
-            QMessageBox.information(self, i18n.tr("提示"), i18n.tr("请先选择要移出名单的 Agent。"))
+            QMessageBox.information(self, i18n.tr("提示"), i18n.tr("请先选择要移出名单的应用。"))
             return
         removed = 0
         failures: list[str] = []
@@ -177,16 +183,23 @@ class CleanupSkipDialog(QDialog):
         if removed:
             self.changed.emit()
             self.lbl_status.setText(
-                i18n.tr("已移出 {removed} 个；其余 {rest} 个仍跳过一键优化。", removed=removed, rest=self.list_items.count())
+                i18n.tr(
+                    "已移出 {removed} 个；其余 {rest} 个仍跳过一键优化。",
+                    removed=removed,
+                    rest=self.list_items.count(),
+                )
             )
         if failures:
             QMessageBox.warning(
                 self,
                 i18n.tr("部分未移出"),
-                escape_qt_text(with_next_step(
-                    i18n.tr("以下规则移出失败（可能已被删除或写盘失败）：\n") + "\n".join(failures),
-                    "save_failed",
-                )),
+                escape_qt_text(
+                    with_next_step(
+                        i18n.tr("以下规则移出失败（可能已被删除或写盘失败）：\n")
+                        + "\n".join(failures),
+                        "save_failed",
+                    )
+                ),
             )
 
     def _restore_expired(self) -> None:
@@ -199,26 +212,31 @@ class CleanupSkipDialog(QDialog):
             return
         self._reload()
         self.changed.emit()
-        self.lbl_status.setText(
-            i18n.tr("已按时间恢复 {n} 个到期的跳过项", n=len(expired))
-        )
+        self.lbl_status.setText(i18n.tr("已按时间恢复 {n} 个到期的跳过项", n=len(expired)))
 
     def _clear_all(self) -> None:
         ids = self.config.cleanup_skip_ids()
         if not ids:
             return
-        if QMessageBox.question(
-            self,
-            "全部恢复",
-            escape_qt_text(i18n.tr("确定恢复全部 {n} 个 Agent 的一键优化清理？", n=len(ids))),
-        ) != QMessageBox.Yes:
+        if (
+            QMessageBox.question(
+                self,
+                "全部恢复",
+                escape_qt_text(i18n.tr("确定恢复全部 {n} 个应用的一键优化清理？", n=len(ids))),
+            )
+            != QMessageBox.Yes
+        ):
             return
         if self.config.clear_cleanup_skips():
             self._reload()
             self.changed.emit()
-            self.lbl_status.setText(i18n.tr("已恢复全部 Agent 的一键优化清理。"))
+            self.lbl_status.setText(i18n.tr("已恢复全部应用的一键优化清理。"))
         else:
-            QMessageBox.warning(self, i18n.tr("失败"), with_next_step(i18n.tr("清空跳过名单失败，请稍后重试。"), "save_failed"))
+            QMessageBox.warning(
+                self,
+                i18n.tr("失败"),
+                with_next_step(i18n.tr("清空跳过名单失败，请稍后重试。"), "save_failed"),
+            )
 
 
 class ProtectListDialog(QDialog):
@@ -300,9 +318,9 @@ class ProtectListDialog(QDialog):
             item = QListWidgetItem(name)
             item.setData(Qt.UserRole, name)
             self.list_items.addItem(item)
-        self.lbl_status.setText(i18n.tr(
-            "自定义保护 {n} 个；为空时只按内置保护名单跳过。", n=len(names)
-        ))
+        self.lbl_status.setText(
+            i18n.tr("自定义保护 {n} 个；为空时只按内置保护名单跳过。", n=len(names))
+        )
 
     def _add_name(self) -> None:
         name = self.edt_name.text().strip().lower()
@@ -312,7 +330,9 @@ class ProtectListDialog(QDialog):
 
         names = self.config.protected_process_names()
         if name in HARD_PROTECTED_NAMES:
-            self.lbl_status.setText(i18n.tr("「{name}」已在硬保护名单里，无需重复添加。", name=name))
+            self.lbl_status.setText(
+                i18n.tr("「{name}」已在硬保护名单里，无需重复添加。", name=name)
+            )
             self.edt_name.clear()
             return
         if name in names:
@@ -324,7 +344,11 @@ class ProtectListDialog(QDialog):
             self._reload()
             self.changed.emit()
         else:
-            QMessageBox.warning(self, i18n.tr("保存失败"), with_next_step(i18n.tr("保护名单写盘失败，请稍后重试。"), "save_failed"))
+            QMessageBox.warning(
+                self,
+                i18n.tr("保存失败"),
+                with_next_step(i18n.tr("保护名单写盘失败，请稍后重试。"), "save_failed"),
+            )
 
     def _remove_selected(self) -> None:
         selected = self.list_items.selectedItems()
@@ -337,4 +361,88 @@ class ProtectListDialog(QDialog):
             self._reload()
             self.changed.emit()
         else:
-            QMessageBox.warning(self, i18n.tr("保存失败"), with_next_step(i18n.tr("保护名单写盘失败，请稍后重试。"), "save_failed"))
+            QMessageBox.warning(
+                self,
+                i18n.tr("保存失败"),
+                with_next_step(i18n.tr("保护名单写盘失败，请稍后重试。"), "save_failed"),
+            )
+
+
+class DiagnosticPreviewDialog(QDialog):
+    """beta0.0.9（AP158）：诊断包导出前预览，允许取消不需要的成员。"""
+
+    def __init__(self, items, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(i18n.tr("导出前预览诊断包"))
+        self.setObjectName("AuiDialog")
+        self.resize(620, 520)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 16, 18, 14)
+        layout.setSpacing(10)
+
+        title = QLabel(i18n.tr("即将包含的内容"))
+        title.setTextFormat(Qt.PlainText)
+        title.setObjectName("ConsoleTitle")
+        layout.addWidget(title)
+        hint = QLabel(
+            i18n.tr(
+                "路径、用户名、主机名与密钥参数会默认脱敏。取消勾选的条目不会写入 zip；"
+                "敏感内容仍可能出现在命令行特殊格式中，外发前请自行检查。"
+            )
+        )
+        hint.setTextFormat(Qt.PlainText)
+        hint.setWordWrap(True)
+        hint.setObjectName("Hint")
+        layout.addWidget(hint)
+
+        self._checks: list[tuple[str, QCheckBox]] = []
+        for item in items:
+            flag = i18n.tr(" · 含路径 / 用户名（已脱敏）") if item.contains_paths else ""
+            box = QCheckBox(
+                f"{button_text(item.title)} ({button_text(item.name)}){button_text(flag)}"
+            )
+            box.setChecked(bool(item.default_include))
+            box.setToolTip(escape_qt_text(item.description))
+            box.toggled.connect(self._update_ok)
+            self._checks.append((item.name, box))
+            layout.addWidget(box)
+            desc = QLabel(escape_qt_text(item.description))
+            desc.setTextFormat(Qt.PlainText)
+            desc.setWordWrap(True)
+            desc.setObjectName("FieldDesc")
+            layout.addWidget(desc)
+
+        buttons = QHBoxLayout()
+        self.btn_all = QPushButton(i18n.tr("全选"))
+        self.btn_all.clicked.connect(lambda: self._set_all(True))
+        self.btn_none = QPushButton(i18n.tr("全不选"))
+        self.btn_none.clicked.connect(lambda: self._set_all(False))
+        self.btn_cancel = QPushButton(i18n.tr("取消"))
+        self.btn_cancel.clicked.connect(self.reject)
+        self.btn_ok = QPushButton(i18n.tr("导出所选内容"))
+        self.btn_ok.setObjectName("Primary")
+        self.btn_ok.clicked.connect(self._accept)
+        buttons.addWidget(self.btn_all)
+        buttons.addWidget(self.btn_none)
+        buttons.addStretch(1)
+        buttons.addWidget(self.btn_cancel)
+        buttons.addWidget(self.btn_ok)
+        layout.addLayout(buttons)
+        self._update_ok()
+
+    def _set_all(self, checked: bool) -> None:
+        for _name, box in self._checks:
+            box.setChecked(checked)
+        self._update_ok()
+
+    def _update_ok(self, *_args) -> None:
+        if hasattr(self, "btn_ok"):
+            self.btn_ok.setEnabled(any(box.isChecked() for _name, box in self._checks))
+
+    def _accept(self) -> None:
+        if not self.selected_names():
+            return
+        self.accept()
+
+    def selected_names(self) -> list[str]:
+        return [name for name, box in self._checks if box.isChecked()]

@@ -95,7 +95,7 @@ def analyze_image(image: QImage) -> ImageStats:
         width=image.width(),
         height=image.height(),
         mean_rgb=mean_rgb,
-        luma_std=variance ** 0.5,
+        luma_std=variance**0.5,
         color_count=len(colors),
         cells=cells,
     )
@@ -124,9 +124,7 @@ def compare_images(
     reasons: List[str] = []
     if cur.luma_std < MIN_LUMA_STD:
         reasons.append(f"当前截图近似空白（亮度标准差 {cur.luma_std:.2f}）")
-    mean_delta = max(
-        abs(base.mean_rgb[i] - cur.mean_rgb[i]) for i in range(3)
-    )
+    mean_delta = max(abs(base.mean_rgb[i] - cur.mean_rgb[i]) for i in range(3))
     if mean_delta > max_mean_delta:
         reasons.append(f"整体平均色差 {mean_delta:.1f} > {max_mean_delta:.1f}")
     cell_delta = 0.0

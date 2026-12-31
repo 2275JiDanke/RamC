@@ -29,9 +29,7 @@ def test_measure_counts_drop_per_agent() -> None:
 
 def test_measure_ignores_growth_and_exit() -> None:
     """A 涨了、B 退出：A 的增长不能抵消 B 的回落，退出按 0 计。"""
-    result = measure(
-        1.0, {"a": 100.0, "b": 200.0}, {"a": 300.0}, freed_mb=150.0
-    )
+    result = measure(1.0, {"a": 100.0, "b": 200.0}, {"a": 300.0}, freed_mb=150.0)
     assert result.dropped_mb == 200
     assert result.rebound_mb == 0
     assert result.summary.startswith("60 秒后实测回落 200 MB")

@@ -115,7 +115,12 @@ def is_under_user_profile(path: Optional[Path] = None) -> bool:
     for env_name in ("USERPROFILE", "APPDATA", "LOCALAPPDATA"):
         value = os.environ.get(env_name)
         if value:
-            candidates.append(Path(value))
+            try:
+                from . import safe_fs
+
+                candidates.append(safe_fs.absolute_local_path(value))
+            except (OSError, ValueError, safe_fs.SafePathError):
+                continue
     norm_target = os.path.normcase(os.path.normpath(os.path.abspath(str(target))))
     for base in candidates:
         try:
@@ -251,9 +256,7 @@ def roaming_root() -> Path:
     custom = override()
     if custom is not None:
         return custom
-    fallback = _known_folder_text(
-        "RoamingAppData", str(Path.home() / "AppData" / "Roaming")
-    )
+    fallback = _known_folder_text("RoamingAppData", str(Path.home() / "AppData" / "Roaming"))
     base = _validated_env_root("APPDATA", fallback)
     return base / APP_FOLDER
 
@@ -263,9 +266,7 @@ def local_root() -> Path:
     custom = override()
     if custom is not None:
         return custom
-    fallback = _known_folder_text(
-        "LocalAppData", str(Path.home() / "AppData" / "Local")
-    )
+    fallback = _known_folder_text("LocalAppData", str(Path.home() / "AppData" / "Local"))
     base = _validated_env_root("LOCALAPPDATA", fallback)
     return base / APP_FOLDER
 

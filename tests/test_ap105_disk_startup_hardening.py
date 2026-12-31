@@ -292,9 +292,7 @@ def test_walk_files_streams_and_caps_directory_entries(
     monkeypatch.setattr(disk_clean.os, "scandir", fake_scandir)
     scanner = DiskCleanScanner(root_overrides={"user_temp": [root]})
     warnings: List[str] = []
-    found, visited, truncated = scanner._walk_files(
-        [root], warnings, 1000, max_dir_entries=3
-    )
+    found, visited, truncated = scanner._walk_files([root], warnings, 1000, max_dir_entries=3)
     assert truncated is True
     assert len(found) == 3
     # 流式读取到第 4 项就停，不会把 12 项整目录物化
@@ -313,9 +311,7 @@ def test_walk_files_counts_dirs_and_enforces_depth_and_pending_budgets(tmp_path:
     _touch(deep / "deep.tmp", b"x", 1_700_000_000.0)
     scanner = DiskCleanScanner(root_overrides={"user_temp": [root]})
     warnings: List[str] = []
-    found, _visited, truncated = scanner._walk_files(
-        [root], warnings, 1000, max_depth=3
-    )
+    found, _visited, truncated = scanner._walk_files([root], warnings, 1000, max_depth=3)
     assert truncated is True and found == []
 
     # 目录也计入 visited 预算
@@ -448,9 +444,7 @@ def test_manifest_binds_name_size_hash_and_rejects_tampering(tmp_path: Path):
     assert not shortcut.exists()
 
     # 大小被篡改也拒绝
-    manifest["disabled"] = {
-        next(iter(manifest["disabled"])): {**record, "size": 999}
-    }
+    manifest["disabled"] = {next(iter(manifest["disabled"])): {**record, "size": 999}}
     manager.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     ok, message = manager.set_enabled(_item(manager, "Bound.lnk"), True)
     assert ok is False and "拒绝恢复" in message
@@ -514,9 +508,7 @@ def test_elevated_scanner_accepts_administrators_owned_user_temp(
     from app.core import safe_fs
 
     scanner = DiskCleanScanner(root_overrides={"user_temp": [tmp_path]})
-    monkeypatch.setattr(
-        safe_fs, "query_windows_dacl", lambda _path: ("S-1-5-32-544", True, [])
-    )
+    monkeypatch.setattr(safe_fs, "query_windows_dacl", lambda _path: ("S-1-5-32-544", True, []))
     monkeypatch.setattr(safe_fs, "current_user_sid", lambda: "S-1-5-21-1-1001")
     monkeypatch.setattr(DiskCleanScanner, "_is_elevated", lambda self: True)
     assert scanner._root_owned_by_current_user(tmp_path) is True

@@ -68,6 +68,7 @@ POLICY_SECTIONS: Tuple[str, ...] = (
     "eco",
     "llm",
     "scene",
+    "guard",
 )
 
 _TOP_LEVEL_KEYS = frozenset(
@@ -125,9 +126,7 @@ REGISTRY_SETTINGS: Tuple[RegistryPolicySpec, ...] = (
     RegistryPolicySpec("scene.notifications_enabled", "NotificationsEnabled", "bool"),
 )
 
-REGISTRY_BY_KEY: Dict[str, RegistryPolicySpec] = {
-    spec.key: spec for spec in REGISTRY_SETTINGS
-}
+REGISTRY_BY_KEY: Dict[str, RegistryPolicySpec] = {spec.key: spec for spec in REGISTRY_SETTINGS}
 
 
 @dataclass(frozen=True)
@@ -513,9 +512,7 @@ def _normalize_policy_key(raw: Any) -> Dict[str, Any]:
         raise PolicyError(str(exc)) from exc
 
 
-def sign_policy_data(
-    payload: Mapping[str, Any], private_key: Mapping[str, Any]
-) -> Dict[str, Any]:
+def sign_policy_data(payload: Mapping[str, Any], private_key: Mapping[str, Any]) -> Dict[str, Any]:
     """用管理员 RSA 私钥为策略内容追加 signature（供 tools/policy_sign.py 与测试使用）。"""
     signed = copy.deepcopy(dict(payload))
     signed.pop("signature", None)
@@ -614,9 +611,7 @@ def load_trusted_policy_keys(
             raw_bytes = stream.read(MAX_TRUST_BYTES + 1)
         if len(raw_bytes) > MAX_TRUST_BYTES:
             raise PolicyError(f"信任表超过 {MAX_TRUST_BYTES // 1024} KB 上限")
-        raw = json.loads(
-            raw_bytes.decode("utf-8-sig"), parse_constant=_reject_non_finite_json
-        )
+        raw = json.loads(raw_bytes.decode("utf-8-sig"), parse_constant=_reject_non_finite_json)
         if not isinstance(raw, dict):
             raise PolicyError("信任表根节点必须是 JSON 对象")
         if raw.get("schema") != POLICY_TRUST_SCHEMA:
@@ -640,10 +635,7 @@ def load_trusted_policy_keys(
         return keys, ""
     except OSError as exc:
         if _is_access_denied_error(exc):
-            return [], (
-                "策略信任表无效：无权限访问策略信任表（Access Denied）："
-                f"{target}（{exc}）"
-            )
+            return [], (f"策略信任表无效：无权限访问策略信任表（Access Denied）：{target}（{exc}）")
         return [], f"策略信任表无效：{exc}"
     except (UnicodeDecodeError, ValueError, RecursionError, PolicyError) as exc:
         return [], f"策略信任表无效：{exc}"
@@ -708,9 +700,7 @@ def harden_machine_temp(path: Path, final_target: Path) -> None:
         )
         if result.returncode != 0:
             detail = (result.stderr or result.stdout or "").strip()
-            raise OSError(
-                f"加固机器级文件权限失败（退出码 {result.returncode}）：{detail}"
-            )
+            raise OSError(f"加固机器级文件权限失败（退出码 {result.returncode}）：{detail}")
     owner, aces = _query_security(path)
     error = validate_policy_security_snapshot(
         path=path,
@@ -744,9 +734,7 @@ def trust_policy_key(
             if os.path.normcase(os.path.abspath(str(target))) == os.path.normcase(
                 os.path.abspath(str(machine_trust))
             ):
-                raise PolicyError(
-                    f"策略目录不存在：{target.parent}；请先由管理员部署策略目录"
-                )
+                raise PolicyError(f"策略目录不存在：{target.parent}；请先由管理员部署策略目录")
             target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         _verify_machine_policy_path(target, allow_missing=True, require_users_read=True)
         existing: List[Dict[str, Any]] = []
@@ -785,9 +773,7 @@ def trust_policy_key(
                 os.fsync(stream.fileno())
             harden_machine_temp(Path(tmp), target)
             os.replace(tmp, target)
-            verify_machine_file(
-                target, label="策略信任表", require_users_read=True
-            )
+            verify_machine_file(target, label="策略信任表", require_users_read=True)
         except Exception:
             with contextlib.suppress(OSError):
                 os.remove(tmp)
@@ -871,10 +857,7 @@ def compare_policy_snapshots(applied: Policy, fresh: Policy) -> PolicyChange:
     elif not applied.active and fresh.active:
         message = f"检测到新的企业策略（版本 {fresh.revision}），重启 RamC 后生效"
     elif applied.revision != fresh.revision:
-        message = (
-            f"企业策略已更新（版本 {applied.revision} → {fresh.revision}），"
-            "重启 RamC 后生效"
-        )
+        message = f"企业策略已更新（版本 {applied.revision} → {fresh.revision}），重启 RamC 后生效"
     else:
         message = f"企业策略内容已变更（版本 {fresh.revision}），重启 RamC 后生效"
     return PolicyChange(
@@ -921,9 +904,13 @@ def compliance_report(
     checks = [
         {
             "id": "policy_file_valid",
-            "ok": bool(snapshot.ok and (snapshot.file_ok or snapshot.source in ("missing", "registry"))),
-            "detail": i18n.translate_text(snapshot.error) or (
-                i18n.tr("策略文件已通过校验") if snapshot.file_ok
+            "ok": bool(
+                snapshot.ok and (snapshot.file_ok or snapshot.source in ("missing", "registry"))
+            ),
+            "detail": i18n.translate_text(snapshot.error)
+            or (
+                i18n.tr("策略文件已通过校验")
+                if snapshot.file_ok
                 else (
                     i18n.tr("使用组策略注册表")
                     if snapshot.source == "registry"
@@ -934,8 +921,7 @@ def compliance_report(
         {
             "id": "signature",
             "ok": bool((not signature_required) or snapshot.signature_trusted),
-            "detail": i18n.translate_text(snapshot.signature_detail)
-            or i18n.tr("未配置管理员公钥"),
+            "detail": i18n.translate_text(snapshot.signature_detail) or i18n.tr("未配置管理员公钥"),
         },
         {
             "id": "registry",
@@ -982,15 +968,11 @@ def compliance_report(
         "policy": snapshot.public_dict(),
         "effective": values,
         "checks": checks,
-        "pending_change": (
-            pending_change.public_dict() if pending_change is not None else None
-        ),
+        "pending_change": (pending_change.public_dict() if pending_change is not None else None),
     }
 
 
-def write_compliance_report(
-    path: Path, report: Mapping[str, Any]
-) -> Tuple[Optional[Path], str]:
+def write_compliance_report(path: Path, report: Mapping[str, Any]) -> Tuple[Optional[Path], str]:
     """原子导出合规报告 JSON；拒绝覆盖符号链接 / 重解析点。"""
     try:
         target = Path(path).expanduser()
@@ -1116,9 +1098,7 @@ def validate_policy_security_snapshot(
     if require_users_read:
         required = _DIR_READ_EXECUTE_MASK if is_dir else _FILE_READ_MASK
         if (users_read_mask & required) != required:
-            return (
-                f"{label}未授予 Users 只读{'/遍历' if is_dir else ''}权限，已拒绝：{path}"
-            )
+            return f"{label}未授予 Users 只读{'/遍历' if is_dir else ''}权限，已拒绝：{path}"
     return ""
 
 
@@ -1549,15 +1529,25 @@ def _read_registry_values() -> Dict[str, Any]:
     import winreg
 
     values: Dict[str, Any] = {}
-    with contextlib.suppress(FileNotFoundError, OSError), winreg.OpenKey(
-        winreg.HKEY_LOCAL_MACHINE, REGISTRY_POLICY_PATH
-    ) as key:
+    try:
+        key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, REGISTRY_POLICY_PATH)
+    except FileNotFoundError:
+        # 企业尚未配置 GPO 是正常状态
+        return values
+    except OSError as exc:
+        # AP136（L-3）：权限拒绝 / 注册表损坏必须显式失败，不能当成“未配置”
+        raise OSError(f"打开组策略注册表键失败：{exc}") from exc
+    with key:
         index = 0
         while True:
             try:
                 name, value, _kind = winreg.EnumValue(key, index)
-            except OSError:
-                break
+            except OSError as exc:
+                if getattr(exc, "winerror", None) == 259:
+                    break
+                if isinstance(exc, FileNotFoundError):
+                    break
+                raise OSError(f"读取组策略注册表值失败：{exc}") from exc
             values[str(name)] = value
             index += 1
     return values
@@ -1615,9 +1605,7 @@ def load_policy(
     """读取并校验策略文件 + GPO 注册表，返回不可变快照。只读，不写任何文件。"""
     target = Path(path).expanduser() if path is not None else datadir.runtime_policy_path()
     resolved_trust = (
-        Path(trust_path).expanduser()
-        if trust_path is not None
-        else default_trust_path(target)
+        Path(trust_path).expanduser() if trust_path is not None else default_trust_path(target)
     )
     trust_scope = resolve_trust_scope(
         target,
@@ -1676,14 +1664,12 @@ def load_policy(
                 trust_access_denied = True
         if trust_present and not trust_error:
             trusted, trust_error = load_trusted_policy_keys(resolved_trust)
-            if trust_error and (
-                "Access Denied" in trust_error or "无权限访问" in trust_error
-            ):
+            if trust_error and ("Access Denied" in trust_error or "无权限访问" in trust_error):
                 trust_access_denied = True
     access_denied = access_denied or trust_access_denied
     trusted_ids = tuple(item["key_id"] for item in trusted)
-    trust_required = bool(trusted_ids) or bool(trust_error) or (
-        trusted_keys is None and trust_present
+    trust_required = (
+        bool(trusted_ids) or bool(trust_error) or (trusted_keys is None and trust_present)
     )
 
     if access_error:
@@ -1734,17 +1720,13 @@ def load_policy(
                 if trust_scope == "machine":
                     signature_detail = f"签名有效，管理员公钥已受信任（{sig_key_id}）"
                 elif trust_scope == "local":
-                    signature_detail = (
-                        f"签名有效，使用本地同目录信任表（非机器信任）：{sig_key_id}"
-                    )
+                    signature_detail = f"签名有效，使用本地同目录信任表（非机器信任）：{sig_key_id}"
                     warnings.append(
                         "策略签名使用本地同目录信任表（非机器信任表），仅适用于本地校验，"
                         "不可视为企业管理员信任"
                     )
                 else:
-                    signature_detail = (
-                        f"签名有效，使用显式指定信任表：{sig_key_id}"
-                    )
+                    signature_detail = f"签名有效，使用显式指定信任表：{sig_key_id}"
                 signer_key_id = sig_key_id
             else:
                 if trust_required:
@@ -1823,7 +1805,9 @@ def load_policy(
 
 
 def validate_policy_file(
-    path: Path, *, registry_reader: Optional[Callable[[], Mapping[str, Any]]] = None,
+    path: Path,
+    *,
+    registry_reader: Optional[Callable[[], Mapping[str, Any]]] = None,
     use_registry: bool = False,
     trust_path: Optional[Path] = None,
     trusted_keys: Optional[List[Mapping[str, Any]]] = None,
@@ -1837,7 +1821,9 @@ def validate_policy_file(
         if _is_access_denied_error(exc):
             message = f"无权限访问策略文件（Access Denied）：{target}（{exc}）"
             return Policy(path=target, exists=False, error=message, access_denied=True), False
-        return Policy(path=target, exists=False, error=f"无法访问策略文件：{target}（{exc}）"), False
+        return Policy(
+            path=target, exists=False, error=f"无法访问策略文件：{target}（{exc}）"
+        ), False
     if not exists:
         try:
             probe_path_access(target)

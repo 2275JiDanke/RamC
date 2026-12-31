@@ -10,16 +10,18 @@
 from __future__ import annotations
 
 import os
+import threading
 from pathlib import Path
 from typing import Any, Optional, cast
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QLabel, QPushButton
 
 from ..core import datadir, github_update, i18n, install_info, project_links
 from ..core.constants import APP_VERSION
-from .components import SettingRow, divider
+from . import tokens as tk
+from .components import SettingRow, divider, make_flow_host
 from .update_check_async import (
     OnlineUpdateBridge,
     start_online_check,
@@ -56,6 +58,7 @@ class SettingsOnlineMixin:
         self._online_check_running = False
         self._online_prepare_running = False
         self._online_closed = False
+        self._online_cancel_event = threading.Event()
         self._online_generation = 0
 
         self.lbl_online_build = QLabel("")
@@ -88,10 +91,6 @@ class SettingsOnlineMixin:
             )
         )
 
-        actions = QWidget()
-        action_layout = QHBoxLayout(actions)
-        action_layout.setContentsMargins(0, 0, 0, 0)
-        action_layout.setSpacing(8)
         self.btn_online_update_install = QPushButton(i18n.tr("下载并安装更新…"))
         self.btn_online_update_install.setObjectName("Primary")
         self.btn_online_update_install.setCursor(Qt.PointingHandCursor)
@@ -102,9 +101,11 @@ class SettingsOnlineMixin:
         self.btn_online_update_page.setCursor(Qt.PointingHandCursor)
         self.btn_online_update_page.setAccessibleName(i18n.tr("打开 GitHub 发布页"))
         self.btn_online_update_page.clicked.connect(self._on_open_release_page_clicked)
-        action_layout.addWidget(self.btn_online_update_install)
-        action_layout.addWidget(self.btn_online_update_page)
-        action_layout.addStretch(1)
+        actions = make_flow_host(
+            [self.btn_online_update_install, self.btn_online_update_page],
+            h_spacing=tk.current().sp(8),
+            v_spacing=tk.current().sp(8),
+        )
         card.body.addWidget(
             SettingRow(
                 i18n.tr("获取更新"),
@@ -137,28 +138,25 @@ class SettingsOnlineMixin:
         hint.setWordWrap(True)
         card.body.addWidget(hint)
 
-        row1 = QWidget()
-        layout1 = QHBoxLayout(row1)
-        layout1.setContentsMargins(0, 0, 0, 0)
-        layout1.setSpacing(8)
         self.btn_project_github = self._make_link_button("GitHub 项目主页", self._open_project_home)
         self.btn_project_feedback = self._make_link_button("问题反馈", self._open_project_feedback)
         self.btn_project_donate = self._make_link_button("打赏支持", self._open_project_donate)
-        layout1.addWidget(self.btn_project_github)
-        layout1.addWidget(self.btn_project_feedback)
-        layout1.addWidget(self.btn_project_donate)
-        layout1.addStretch(1)
+        row1 = make_flow_host(
+            [self.btn_project_github, self.btn_project_feedback, self.btn_project_donate],
+            h_spacing=tk.current().sp(8),
+            v_spacing=tk.current().sp(8),
+        )
         card.body.addWidget(row1)
 
-        row2 = QWidget()
-        layout2 = QHBoxLayout(row2)
-        layout2.setContentsMargins(0, 0, 0, 0)
-        layout2.setSpacing(8)
         self.btn_project_qq = self._make_link_button("QQ 群", self._open_project_qq)
-        self.btn_project_telegram = self._make_link_button("Telegram 群", self._open_project_telegram)
-        layout2.addWidget(self.btn_project_qq)
-        layout2.addWidget(self.btn_project_telegram)
-        layout2.addStretch(1)
+        self.btn_project_telegram = self._make_link_button(
+            "Telegram 群", self._open_project_telegram
+        )
+        row2 = make_flow_host(
+            [self.btn_project_qq, self.btn_project_telegram],
+            h_spacing=tk.current().sp(8),
+            v_spacing=tk.current().sp(8),
+        )
         card.body.addWidget(row2)
 
     # ------------------------------------------------------------------
@@ -166,7 +164,14 @@ class SettingsOnlineMixin:
     # ------------------------------------------------------------------
     def _open_external_url(self, url: str) -> bool:
         qurl = QUrl(str(url or ""))
-        if not qurl.isValid() or not qurl.scheme():
+        host = (qurl.host() or "").lower()
+        allowed_hosts = {"github.com", "t.me", "qm.qq.com"}
+        if (
+            not qurl.isValid()
+            or qurl.scheme().lower() != "https"
+            or host not in allowed_hosts
+            or bool(qurl.userInfo())
+        ):
             self._show_update_warning(
                 i18n.tr("无法打开链接"), i18n.tr("链接地址无效：{url}", url=str(url or ""))
             )
@@ -302,6 +307,7 @@ class SettingsOnlineMixin:
         )
         can_install = bool(
             kind == install_info.BUILD_INSTALLED
+            and github_update.online_updates_allowed()
             and not busy
             and (prepared_ready or (info is not None and info.update_available))
         )
@@ -332,6 +338,7 @@ class SettingsOnlineMixin:
         if getattr(self, "_online_closed", False) or getattr(self, "_online_check_running", False):
             return
         self._online_generation += 1
+        self._online_cancel_event.clear()
         self._online_check_running = True
         self._online_prepared = None
         self.lbl_online_update_progress.setText("")
@@ -340,6 +347,7 @@ class SettingsOnlineMixin:
             self._online_bridge,
             self._online_generation,
             str(self.config.get("update.channel", "stable") or "stable"),
+            cancel_event=self._online_cancel_event,
         )
 
     def _apply_external_online_result(self, info: Any) -> None:
@@ -353,23 +361,27 @@ class SettingsOnlineMixin:
     def _on_online_check_done(self, generation: int, info: Any) -> None:
         if getattr(self, "_online_closed", False) or generation != self._online_generation:
             return
-        self._online_check_running = False
-        if isinstance(info, github_update.OnlineUpdateInfo):
-            self._last_online_result = info
-        self._refresh_online_state()
+        try:
+            if isinstance(info, github_update.OnlineUpdateInfo):
+                self._last_online_result = info
+        finally:
+            self._online_check_running = False
+            self._refresh_online_state()
 
     def _on_online_check_failed(self, generation: int, message: str) -> None:
         if getattr(self, "_online_closed", False) or generation != self._online_generation:
             return
-        self._online_check_running = False
-        self._last_online_result = github_update.OnlineUpdateInfo(
-            ok=False,
-            status="network_error",
-            channel=str(self.config.get("update.channel", "stable") or "stable"),
-            current_version=APP_VERSION,
-            error=message or "在线检查失败",
-        )
-        self._refresh_online_state()
+        try:
+            self._last_online_result = github_update.OnlineUpdateInfo(
+                ok=False,
+                status="network_error",
+                channel=str(self.config.get("update.channel", "stable") or "stable"),
+                current_version=APP_VERSION,
+                error=message or "在线检查失败",
+            )
+        finally:
+            self._online_check_running = False
+            self._refresh_online_state()
 
     # ------------------------------------------------------------------
     # 下载、校验与安装
@@ -398,6 +410,13 @@ class SettingsOnlineMixin:
     def _on_online_install_clicked(self) -> None:
         if getattr(self, "_online_closed", False):
             return
+        if not github_update.online_updates_allowed():
+            self._show_update_warning(
+                i18n.tr("仅安装版支持软件内更新"),
+                github_update.ELEVATED_UPDATE_ERROR,
+            )
+            self._refresh_online_state()
+            return
         kind = getattr(self, "_online_build_kind", install_info.BUILD_SOURCE)
         info = getattr(self, "_last_online_result", None)
         if info is None or not info.update_available:
@@ -408,9 +427,7 @@ class SettingsOnlineMixin:
         if kind != install_info.BUILD_INSTALLED:
             self._show_update_info(
                 i18n.tr("仅安装版支持软件内更新"),
-                i18n.tr(
-                    "便携版 / 单文件版只能在 GitHub 发布页下载新版本；即将为你打开项目发布页"
-                ),
+                i18n.tr("便携版 / 单文件版只能在 GitHub 发布页下载新版本；即将为你打开项目发布页"),
             )
             self._on_open_release_page_clicked()
             return
@@ -424,14 +441,22 @@ class SettingsOnlineMixin:
         body = "\n".join(
             (
                 i18n.tr("将下载 {asset}（{size}）", asset=info.asset_name, size=size_text),
-                i18n.tr("下载后会按发布页 SHA256SUMS.txt 校验安装包完整性，校验不通过将自动删除。"),
-                i18n.tr("更新版本：v{version}（当前 v{current}）", version=info.version, current=APP_VERSION),
+                i18n.tr(
+                    "下载后会按发布页 SHA256SUMS.txt 校验安装包完整性；"
+                    "若发布页提供签名更新清单，还会校验发布者签名，校验不通过将自动删除。"
+                ),
+                i18n.tr(
+                    "更新版本：v{version}（当前 v{current}）",
+                    version=info.version,
+                    current=APP_VERSION,
+                ),
                 i18n.tr("是否继续下载？"),
             )
         )
         if not self._confirm_update_action(i18n.tr("确认下载更新"), body):
             return
         self._online_generation += 1
+        self._online_cancel_event.clear()
         self._online_prepare_running = True
         self.lbl_online_update_progress.setText("")
         self._refresh_online_state()
@@ -440,6 +465,7 @@ class SettingsOnlineMixin:
             self._online_generation,
             info,
             self._online_updates_dir(),
+            cancel_event=self._online_cancel_event,
         )
 
     def _on_online_prepare_done(self, generation: int, prepared: Any) -> None:
@@ -453,9 +479,22 @@ class SettingsOnlineMixin:
             self._refresh_online_state()
             return
         self._online_prepared = prepared
-        self.lbl_online_update_progress.setText(
-            i18n.tr("安装包已通过 SHA-256 校验：{sha256}", sha256=prepared.sha256[:16] + "…")
-        )
+        short_sha = prepared.sha256[:16] + "…"
+        if getattr(prepared, "manifest_status", "missing") == "verified":
+            self.lbl_online_update_progress.setText(
+                i18n.tr(
+                    "安装包已通过 SHA-256 与签名更新清单校验（key_id：{key}）：{sha256}",
+                    key=getattr(prepared, "signer_key_id", "") or "?",
+                    sha256=short_sha,
+                )
+            )
+        else:
+            self.lbl_online_update_progress.setText(
+                i18n.tr(
+                    "安装包已通过 SHA-256 校验（发布页未提供签名更新清单，仅完成哈希校验）：{sha256}",
+                    sha256=short_sha,
+                )
+            )
         self._refresh_online_state()
         self._confirm_apply_prepared(prepared)
 
@@ -468,13 +507,21 @@ class SettingsOnlineMixin:
         self._refresh_online_state()
 
     def _confirm_apply_prepared(self, prepared: github_update.PreparedUpdate) -> None:
+        if getattr(prepared, "manifest_status", "missing") == "verified":
+            first_line = i18n.tr(
+                "更新 v{version} 已下载并通过 SHA-256 与签名更新清单校验。",
+                version=prepared.version or "?",
+            )
+        else:
+            first_line = i18n.tr(
+                "更新 v{version} 已下载并通过 SHA-256 校验（发布页未提供签名更新清单，未能做发布者签名验证）。",
+                version=prepared.version or "?",
+            )
         body = "\n".join(
             (
-                i18n.tr(
-                    "更新 v{version} 已下载并通过 SHA-256 校验。",
-                    version=prepared.version or "?",
-                ),
+                first_line,
                 i18n.tr("确认后将退出 RamC，由独立安装脚本静默覆盖安装并重新启动。"),
+                i18n.tr("安装脚本启动安装器前会再次复算安装包 SHA-256，不一致将中止安装。"),
                 i18n.tr("安装期间请不要手动移动安装目录；是否现在安装？"),
             )
         )
@@ -489,9 +536,7 @@ class SettingsOnlineMixin:
             launch=True,
         )
         if pid is None:
-            self._show_update_warning(
-                i18n.tr("无法启动更新安装"), error or "无法启动安装脚本"
-            )
+            self._show_update_warning(i18n.tr("无法启动更新安装"), error or "无法启动安装脚本")
             return
         self.lbl_online_update_progress.setText(
             i18n.tr(
@@ -506,6 +551,9 @@ class SettingsOnlineMixin:
     def _cancel_online_update(self) -> None:
         self._online_closed = True
         self._online_generation = (getattr(self, "_online_generation", 0) or 0) + 1
+        cancel_event = getattr(self, "_online_cancel_event", None)
+        if cancel_event is not None:
+            cancel_event.set()
         self._online_check_running = False
         self._online_prepare_running = False
 

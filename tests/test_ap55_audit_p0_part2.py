@@ -19,7 +19,9 @@ from app.services import cleanup_service as cs
 
 
 def _snapshot():
-    return types.SimpleNamespace(percent=40.0, total_mb=16000.0, available_mb=9000.0, cached_mb=1000.0)
+    return types.SimpleNamespace(
+        percent=40.0, total_mb=16000.0, available_mb=9000.0, cached_mb=1000.0
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -255,7 +257,9 @@ def test_registry_setting_unexpected_exception_only_skips_item(monkeypatch):
     )
     assert snapshot.settings["monitor.auto_scan"] is True
     assert "monitor.scan_interval_sec" not in snapshot.settings
-    assert any("ScanIntervalSec" in warning and "值无法解析" in warning for warning in snapshot.warnings)
+    assert any(
+        "ScanIntervalSec" in warning and "值无法解析" in warning for warning in snapshot.warnings
+    )
 
 
 def test_malformed_gpo_registry_value_does_not_break_startup(tmp_path):

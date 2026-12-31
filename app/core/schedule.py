@@ -65,9 +65,9 @@ class ScheduleDecision:
     """一次判定的结果：跑不跑、为什么、由哪个条件触发。"""
 
     should_run: bool
-    trigger: str = ""          # "time" / "idle"；不跑时为空
-    reason: str = ""           # 直接展示给用户/写日志的一句话
-    slot: str = ""             # 时刻触发时命中哪个时段（"2026-12-14 09:00"），用于记账
+    trigger: str = ""  # "time" / "idle"；不跑时为空
+    reason: str = ""  # 直接展示给用户/写日志的一句话
+    slot: str = ""  # 时刻触发时命中哪个时段（"2026-12-14 09:00"），用于记账
 
 
 def parse_hhmm(text: str) -> Optional[Tuple[int, int]]:
@@ -184,8 +184,7 @@ def is_on_battery() -> bool:
 def _today_slots(now: datetime, parsed: Sequence[Tuple[int, int]]) -> List[datetime]:
     """今天的各个时段（按时间升序），秒与微秒归零便于直接比较。"""
     return [
-        now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-        for hour, minute in parsed
+        now.replace(hour=hour, minute=minute, second=0, microsecond=0) for hour, minute in parsed
     ]
 
 
@@ -224,7 +223,9 @@ def evaluate(
     if idle_min > 0 and idle_sec >= idle_min * 60:
         if not cooling:
             return ScheduleDecision(
-                True, trigger="idle", reason=f"已空闲 {idle_sec / 60:.0f} 分钟（阈值 {idle_min} 分钟）"
+                True,
+                trigger="idle",
+                reason=f"已空闲 {idle_sec / 60:.0f} 分钟（阈值 {idle_min} 分钟）",
             )
         # 冷却中：这次空闲先压住，但时刻触发照旧要判（冷却只约束空闲）
         remaining = int((cooldown - (now.timestamp() - last_ts)) / 60) + 1
@@ -243,9 +244,7 @@ def evaluate(
         )
 
     if skip_date and skip_date == now.strftime("%Y-%m-%d"):
-        return ScheduleDecision(
-            False, reason="今天已手动跳过按点清理（托盘菜单里可以恢复）"
-        )
+        return ScheduleDecision(False, reason="今天已手动跳过按点清理（托盘菜单里可以恢复）")
 
     grace = max(0, int(grace_min))
     slots = _today_slots(now, parsed)
@@ -262,7 +261,7 @@ def evaluate(
         and last_ts < slot.timestamp()
     ]
     if due:
-        slot = due[-1]     # 多个都到点时，只跑最近那个
+        slot = due[-1]  # 多个都到点时，只跑最近那个
         return ScheduleDecision(
             True,
             trigger="time",
@@ -322,7 +321,9 @@ def next_run_hint(
     grace = max(0, int(grace_min))
     last_dt = parse_slot_key(last_slot)
     today = now.date()
-    idle_note = i18n.tr("；空闲满 {idle_min} 分钟会提前触发", idle_min=idle_min) if idle_min > 0 else ""
+    idle_note = (
+        i18n.tr("；空闲满 {idle_min} 分钟会提前触发", idle_min=idle_min) if idle_min > 0 else ""
+    )
     today_skipped = bool(skip_date) and skip_date == today.strftime("%Y-%m-%d")
     prefix = i18n.tr("今天已手动跳过按点清理；") if today_skipped else ""
 
@@ -351,7 +352,9 @@ def next_run_hint(
             later = upcoming[1:]
             tail = ""
             if later:
-                tail = i18n.tr("；之后 {times}", times="、".join(slot.strftime("%H:%M") for slot in later[:3]))
+                tail = i18n.tr(
+                    "；之后 {times}", times="、".join(slot.strftime("%H:%M") for slot in later[:3])
+                )
             return i18n.tr(
                 "下次预计 今天 {time}（约 {minutes} 分钟后{tail}）{idle_note}{cool_note}",
                 time=upcoming[0].strftime("%H:%M"),
@@ -370,7 +373,16 @@ def next_run_hint(
         when = i18n.tr("明天") if offset == 1 else i18n.tr("{offset} 天后", offset=offset)
         tail = i18n.tr("（周{weekday}）", weekday=_WEEKDAY_CN[first.weekday()])
         extra = i18n.tr("，当天共 {n} 个时段", n=len(parsed)) if len(parsed) > 1 else ""
-        return i18n.tr("{prefix}下次预计 {when} {time}{tail}{extra}{idle_note}{cool_note}", prefix=prefix, when=when, time=first.strftime("%H:%M"), tail=tail, extra=extra, idle_note=idle_note, cool_note=cool_note)
+        return i18n.tr(
+            "{prefix}下次预计 {when} {time}{tail}{extra}{idle_note}{cool_note}",
+            prefix=prefix,
+            when=when,
+            time=first.strftime("%H:%M"),
+            tail=tail,
+            extra=extra,
+            idle_note=idle_note,
+            cool_note=cool_note,
+        )
     return i18n.tr("下次触发时间无法推算（请检查时间与工作日设置）")
 
 

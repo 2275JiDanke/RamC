@@ -194,7 +194,9 @@ class ModelWheel(QWidget):
 
     def focusInEvent(self, event) -> None:  # noqa: N802
         self._focus_visible = event.reason() in (
-            Qt.TabFocusReason, Qt.BacktabFocusReason, Qt.ShortcutFocusReason,
+            Qt.TabFocusReason,
+            Qt.BacktabFocusReason,
+            Qt.ShortcutFocusReason,
         )
         super().focusInEvent(event)
         self.update()

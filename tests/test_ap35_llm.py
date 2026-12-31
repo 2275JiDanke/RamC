@@ -425,7 +425,9 @@ def test_scan_respects_provider_toggles_ports_and_gpu_flag():
         "timeout_sec": 0.5,
     }
     gpu_called: List[bool] = []
-    snap = llm.scan_llm(section, fetcher=fetcher, gpu_reader=lambda: gpu_called.append(True) or None)
+    snap = llm.scan_llm(
+        section, fetcher=fetcher, gpu_reader=lambda: gpu_called.append(True) or None
+    )
     assert seen == [("ollama", 11500, 0.5), ("comfyui", 9999, 0.5)]
     assert not gpu_called and snap.gpu is None
     states = {p.provider: p for p in snap.providers}

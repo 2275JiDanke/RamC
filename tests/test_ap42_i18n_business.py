@@ -49,12 +49,14 @@ def test_catalog_merges_ui_shard_without_overwriting_first_batch():
 
 
 def test_catalog_covers_missing_ui_strings_inventory():
-    """D:\\WinTemp 清单存在时，核对高置信静态文案是否已全部入库。"""
+    """设置 RAMC_MISSING_UI_STRINGS 清单路径时，核对高置信静态文案是否已全部入库。"""
+    import os
     from pathlib import Path
 
-    path = Path(r"D:\WinTemp\missing_ui_strings.txt")
-    if not path.exists():
-        pytest.skip("本机无 missing_ui_strings.txt 清单")
+    configured = os.environ.get("RAMC_MISSING_UI_STRINGS", "").strip()
+    path = Path(configured) if configured else None
+    if path is None or not path.exists():
+        pytest.skip("未提供 missing_ui_strings.txt 清单（RAMC_MISSING_UI_STRINGS）")
     missing = []
     for raw in path.read_text(encoding="utf-8").splitlines():
         text = raw.strip()

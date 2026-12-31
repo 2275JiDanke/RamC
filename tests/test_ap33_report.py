@@ -74,9 +74,7 @@ def test_period_for_week_and_month():
     assert week.start == datetime(2026, 12, 14).timestamp()
     assert week.end == NOW
     assert week.start_date == "2026-12-14" and week.end_date == "2026-12-18"
-    assert week.days == (
-        "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"
-    )
+    assert week.days == ("2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18")
     assert "周一" in week.label and "周五" in week.label
 
     month = period_for(REPORT_MONTH, NOW)
@@ -121,7 +119,9 @@ def test_build_report_empty():
 def test_build_report_filters_period_and_aggregates():
     last_week = datetime(2026, 12, 10, 9, 0).timestamp()
     records = [
-        _record(DAY0, "一键优化", 800.0, 700.0, [{"id": "cursor", "name": "Cursor IDE", "mb": 800.0}]),
+        _record(
+            DAY0, "一键优化", 800.0, 700.0, [{"id": "cursor", "name": "Cursor IDE", "mb": 800.0}]
+        ),
         _record(DAY0 + 3600, "定时清理（计划任务兜底）", 200.0, None),
         _record(last_week, "一键优化", 999.0, 999.0),
     ]
@@ -143,15 +143,11 @@ def test_build_report_filters_period_and_aggregates():
 
 
 def test_build_report_verdict_partial_rebound_pending():
-    partial = build_report(
-        [_record(DAY0, freed=1000.0, dropped=500.0)], kind=REPORT_WEEK, now=NOW
-    )
+    partial = build_report([_record(DAY0, freed=1000.0, dropped=500.0)], kind=REPORT_WEEK, now=NOW)
     assert partial.effective_pct == 50.0 and partial.verdict == "partial"
     assert "部分有效" in conclusion_text(partial)
 
-    rebound = build_report(
-        [_record(DAY0, freed=800.0, dropped=200.0)], kind=REPORT_WEEK, now=NOW
-    )
+    rebound = build_report([_record(DAY0, freed=800.0, dropped=200.0)], kind=REPORT_WEEK, now=NOW)
     assert rebound.effective_pct == 25.0 and rebound.verdict == "rebound"
     assert "回弹偏高" in conclusion_text(rebound)
 
@@ -179,7 +175,13 @@ def test_build_report_top_agents_allocates_dropped_by_ratio():
     ]
     records = [
         _record(DAY0, freed=1000.0, dropped=500.0, agents=agents),
-        _record(DAY0 + 3600, "选中清理", freed=200.0, dropped=None, agents=[{"id": "doubao", "name": "豆包桌面端", "mb": 200.0}]),
+        _record(
+            DAY0 + 3600,
+            "选中清理",
+            freed=200.0,
+            dropped=None,
+            agents=[{"id": "doubao", "name": "豆包桌面端", "mb": 200.0}],
+        ),
     ]
     report = build_report(records, kind=REPORT_WEEK, now=NOW, top_n=5)
     assert [row.name for row in report.top_agents] == ["Cursor IDE", "豆包桌面端"]
@@ -282,10 +284,12 @@ def test_saved_mb_min_stops_when_working_set_recovers(tmp_path):
         freed=800.0,
         dropped=800.0,
         agents=[{"id": "cursor", "name": "Cursor IDE", "mb": 800.0}],
-        settle_agents=[{"id": "cursor", "name": "Cursor IDE", "before_mb": 1000.0, "dropped_mb": 800.0}],
+        settle_agents=[
+            {"id": "cursor", "name": "Cursor IDE", "before_mb": 1000.0, "dropped_mb": 800.0}
+        ],
     )
     report = build_report([record], kind=REPORT_WEEK, now=NOW, trend_store=store)
-    assert report.saved_mb_min == 2400.0   # 800 MB × 3 分钟
+    assert report.saved_mb_min == 2400.0  # 800 MB × 3 分钟
     assert "40.0 MB·h" in report.saved_text
     store.close()
 
@@ -302,10 +306,12 @@ def test_saved_mb_min_stops_on_sampling_gap(tmp_path):
         ts + 10,
         freed=800.0,
         dropped=800.0,
-        settle_agents=[{"id": "cursor", "name": "Cursor IDE", "before_mb": 1000.0, "dropped_mb": 800.0}],
+        settle_agents=[
+            {"id": "cursor", "name": "Cursor IDE", "before_mb": 1000.0, "dropped_mb": 800.0}
+        ],
     )
     report = build_report([record], kind=REPORT_WEEK, now=NOW, trend_store=store)
-    assert report.saved_mb_min == 1600.0   # 800 × 2 分钟
+    assert report.saved_mb_min == 1600.0  # 800 × 2 分钟
     store.close()
 
 
@@ -314,21 +320,28 @@ def test_saved_mb_min_none_and_zero_cases(tmp_path):
         DAY0,
         freed=800.0,
         dropped=800.0,
-        settle_agents=[{"id": "cursor", "name": "Cursor IDE", "before_mb": 1000.0, "dropped_mb": 800.0}],
+        settle_agents=[
+            {"id": "cursor", "name": "Cursor IDE", "before_mb": 1000.0, "dropped_mb": 800.0}
+        ],
     )
     assert build_report([record], kind=REPORT_WEEK, now=NOW).saved_mb_min is None
 
     store = TrendStore(str(tmp_path / "trend.db"))
     base = _bucket(DAY0)
     for step in (1, 2):
-        store.write_bucket(base + step * 60, 10000.0, 20000.0, 30.0, [("cursor", "Cursor IDE", 990.0, 900.0)])
+        store.write_bucket(
+            base + step * 60, 10000.0, 20000.0, 30.0, [("cursor", "Cursor IDE", 990.0, 900.0)]
+        )
     report = build_report([record], kind=REPORT_WEEK, now=NOW, trend_store=store)
     assert report.saved_mb_min == 0.0
     assert "≈ 0 MB·min" in report.saved_text
     # 没有带回读的记录：即使库里有数据也不估
-    assert build_report(
-        [_record(DAY0, freed=800.0)], kind=REPORT_WEEK, now=NOW, trend_store=store
-    ).saved_mb_min is None
+    assert (
+        build_report(
+            [_record(DAY0, freed=800.0)], kind=REPORT_WEEK, now=NOW, trend_store=store
+        ).saved_mb_min
+        is None
+    )
     store.close()
 
 
@@ -386,10 +399,10 @@ def test_export_names_and_writers(tmp_path):
 
     html_path = write_html(report, tmp_path / "r.html")
     md_path = write_markdown(report, tmp_path / "r.md")
-    assert html_path.exists() and html_path.read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
-    assert md_path.exists() and md_path.read_text(encoding="utf-8").startswith(
-        "# RamC 本周周报"
+    assert html_path.exists() and html_path.read_text(encoding="utf-8").startswith(
+        "<!DOCTYPE html>"
     )
+    assert md_path.exists() and md_path.read_text(encoding="utf-8").startswith("# RamC 本周周报")
 
 
 # ---------------------------------------------------------------------------

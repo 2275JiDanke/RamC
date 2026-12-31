@@ -41,7 +41,9 @@ def _snapshot() -> LlmSnapshot:
                 reachable=True,
                 models=[LoadedModel("lmstudio", "qwen/qwen3-8b", display_name="Qwen3 8B")],
             ),
-            ProviderState("comfyui", "ComfyUI", port=8188, reachable=True, note="ComfyUI 不提供清单"),
+            ProviderState(
+                "comfyui", "ComfyUI", port=8188, reachable=True, note="ComfyUI 不提供清单"
+            ),
         ],
     )
 
@@ -113,8 +115,12 @@ def test_llm_card_disabled_and_unreachable_states(qtbot):
         enabled=False,
         providers=[
             ProviderState("ollama", "Ollama", enabled=False, port=11434, note="本地模型管理已关闭"),
-            ProviderState("lmstudio", "LM Studio", enabled=False, port=1234, note="本地模型管理已关闭"),
-            ProviderState("comfyui", "ComfyUI", enabled=False, port=8188, note="本地模型管理已关闭"),
+            ProviderState(
+                "lmstudio", "LM Studio", enabled=False, port=1234, note="本地模型管理已关闭"
+            ),
+            ProviderState(
+                "comfyui", "ComfyUI", enabled=False, port=8188, note="本地模型管理已关闭"
+            ),
         ],
     )
     card.set_snapshot(snap)
@@ -309,7 +315,9 @@ def test_main_window_unload_done_ok_and_failed(main_window):
     assert "已卸载 / 释放 1 项" in w.dashboard.llm_card.lbl_message.text()
     assert "Ollama" in w.status_strip.message.text()
 
-    w._on_llm_unload_done(UnloadResult("lmstudio", requested=1, ok=0, failed=1, messages=["HTTP 500"]))
+    w._on_llm_unload_done(
+        UnloadResult("lmstudio", requested=1, ok=0, failed=1, messages=["HTTP 500"])
+    )
     assert "卸载失败" in w.dashboard.llm_card.lbl_message.text()
     assert w.dashboard.llm_card.btn_refresh.isEnabled()
 

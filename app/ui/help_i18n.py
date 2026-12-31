@@ -12,14 +12,38 @@ _NOTICES: Dict[str, Dict[str, object]] = {
         "title": "RamC Quick Guide",
         "intro": "These topics summarize the main workflows in English; illustrated step-by-step guides are available alongside the Help page.",
         "items": [
-            ("Console", "Agents are listed by rule order; click the triangle to expand processes. Select processes and click Clean selected, or run One-click optimize to reclaim idle working sets and system cache (L2 needs administrator)."),
-            ("What cleanup does", "Only reclaimable working sets (L1) and system cache (L2) are released. Processes are never terminated, so conversations and task state are kept. Cleanup yields during fullscreen, meetings, lock screen, and battery use where configured."),
-            ("Alerts", "Set default per-Agent and system memory limits in Settings → Monitoring & alerts. Right-click an Agent in Console to override its own threshold; the alert card shows the effective limit."),
-            ("History & reports", "History records each cleanup with scope, freed memory, and cost. Filter by source, export CSV, or open Weekly / monthly report from Console."),
-            ("Startup & disk", "Startup lists registry Run keys, Startup folders, and logon tasks read-only; disabling keeps the original entry. Disk Cleanup scans allowlisted folders for large or duplicate files read-only and moves confirmed files to the Recycle Bin."),
-            ("Rules & language", "Rules can be reordered, tested, exported as signed rule packs, or created with the wizard. Choose the UI language in Settings → Appearance and click Apply to switch immediately; no restart is required."),
-            ("Security & permissions", "Cleanup never terminates processes. Disk Cleanup only touches allowlisted cache folders and moves confirmed files to the Recycle Bin. Rule packs and updates verify SHA-256 and optional RSA signatures. Data stays local; diagnostic packs are redacted. Release packages are NotSigned, so verify SHA256SUMS.txt on the official release page before running."),
-            ("Updates & rollback", "Updates are manual and offline-only: verify a signed manifest with --verify-update, trust the signer with --trust-update-key, then confirm with --apply-update. The helper script waits for exit, keeps a backup, restores on failure, and --rollback-update restores the previous build."),
+            (
+                "Console",
+                "Managed apps are listed by rule order; click the triangle to expand processes. Select processes and click Clean selected, or run One-click optimize to reclaim idle working sets and system cache (L2 needs administrator).",
+            ),
+            (
+                "What cleanup does",
+                "Only reclaimable working sets (L1) and system cache (L2) are released. Processes are never terminated, so conversations and task state are kept. Cleanup yields during fullscreen, meetings, lock screen, and battery use where configured.",
+            ),
+            (
+                "Alerts",
+                "Set default per-app and system memory limits in Settings → Monitoring & alerts. Right-click an app in Console to override its own threshold; the alert card shows the effective limit.",
+            ),
+            (
+                "History & reports",
+                "History records each cleanup with scope, freed memory, and cost. Filter by source, export CSV, or open Weekly / monthly report from Console.",
+            ),
+            (
+                "Startup & disk",
+                "Startup lists registry Run keys, Startup folders, and logon tasks read-only; disabling keeps the original entry. Disk Cleanup scans allowlisted folders for large or duplicate files read-only and moves confirmed files to the Recycle Bin.",
+            ),
+            (
+                "Rules & language",
+                "Rules can be reordered, tested, exported as signed rule packs, or created with the wizard. Choose the UI language in Settings → Appearance and click Apply to switch immediately; no restart is required.",
+            ),
+            (
+                "Security & permissions",
+                "Cleanup never terminates processes. Disk Cleanup only touches allowlisted cache folders and moves confirmed files to the Recycle Bin. Rule packs and updates verify SHA-256 and optional RSA signatures. Data stays local; diagnostic packs are redacted. Release packages are NotSigned, so verify SHA256SUMS.txt on the official release page before running.",
+            ),
+            (
+                "Updates & rollback",
+                "Updates are manual and offline-only: verify a signed manifest with --verify-update, trust the signer with --trust-update-key, then confirm with --apply-update. The helper script waits for exit, keeps a backup, restores on failure, and --rollback-update restores the previous build.",
+            ),
         ],
     },
     "ja": {
@@ -27,14 +51,38 @@ _NOTICES: Dict[str, Dict[str, object]] = {
         "title": "RamC クイックガイド",
         "intro": "下のトピックは主な操作を日本語で簡潔にまとめています。図付きの手順は「主な流れ」で確認できます。",
         "items": [
-            ("コンソール", "Agent はルール順に並びます。三角をクリックするとプロセスを展開できます。プロセスを選んで「選択項目をクリーン」、または「ワンクリック最適化」でアイドル ワーキングセットとシステム キャッシュを回収します（L2 は管理者権限が必要）。"),
-            ("クリーンの仕組み", "解放するのは回収可能なワーキングセット（L1）とシステム キャッシュ（L2）のみです。プロセスは終了しないため、会話やタスクの状態は保持されます。全画面・会議・ロック・バッテリー駆動時は設定に従って回避します。"),
-            ("アラート", "既定の Agent 別・システム メモリしきい値は「設定 → 監視とアラート」で設定します。コンソールで Agent を右クリックすると個別しきい値を上書きでき、アラートカードに有効値が表示されます。"),
-            ("履歴とレポート", "履歴には各クリーンの範囲・解放量・コストが記録されます。発生元で絞り込み、CSV 書き出し、コンソールから週報 / 月報を開けます。"),
-            ("スタートアップとディスク", "スタートアップはレジストリ Run・スタートアップ フォルダー・ログオン タスクを読み取り専用で一覧表示し、無効化しても元項目を残します。ディスク クリーンはホワイトリスト フォルダーを読み取り専用でスキャンし、確認後にごみ箱へ移動します。"),
-            ("ルールと言語", "ルールは並び替え・試算・署名付きルールパックとして書き出し・ウィザードでの作成が可能です。表示言語は「設定 → 外観」で選択し、右側の「適用」をクリックすると再起動なしですぐ切り替わります。"),
-            ("セキュリティと権限", "クリーンはプロセスを終了しません。ディスク クリーンは許可されたキャッシュ フォルダーのみを対象にし、確認したファイルをごみ箱へ移動します。ルールパックと更新は SHA-256 と任意の RSA 署名を検証し、データはローカルに保存されます。配布パッケージは NotSigned のため、公式リリース ページの SHA256SUMS.txt を確認してください。"),
-            ("更新とロールバック", "更新は手動かつオフラインのみです。--verify-update で署名付きマニフェストを検証し、--trust-update-key で公開鍵を信頼してから --apply-update で確定します。補助スクリプトは終了を待ってバックアップを取り、失敗時は自動復元します。--rollback-update で前のビルドに戻せます。"),
+            (
+                "コンソール",
+                "管理対象アプリはルール順に並びます。三角をクリックするとプロセスを展開できます。プロセスを選んで「選択項目をクリーン」、または「ワンクリック最適化」でアイドル ワーキングセットとシステム キャッシュを回収します（L2 は管理者権限が必要）。",
+            ),
+            (
+                "クリーンの仕組み",
+                "解放するのは回収可能なワーキングセット（L1）とシステム キャッシュ（L2）のみです。プロセスは終了しないため、会話やタスクの状態は保持されます。全画面・会議・ロック・バッテリー駆動時は設定に従って回避します。",
+            ),
+            (
+                "アラート",
+                "既定のアプリ別・システム メモリしきい値は「設定 → 監視とアラート」で設定します。コンソールでアプリを右クリックすると個別しきい値を上書きでき、アラートカードに有効値が表示されます。",
+            ),
+            (
+                "履歴とレポート",
+                "履歴には各クリーンの範囲・解放量・コストが記録されます。発生元で絞り込み、CSV 書き出し、コンソールから週報 / 月報を開けます。",
+            ),
+            (
+                "スタートアップとディスク",
+                "スタートアップはレジストリ Run・スタートアップ フォルダー・ログオン タスクを読み取り専用で一覧表示し、無効化しても元項目を残します。ディスク クリーンはホワイトリスト フォルダーを読み取り専用でスキャンし、確認後にごみ箱へ移動します。",
+            ),
+            (
+                "ルールと言語",
+                "ルールは並び替え・試算・署名付きルールパックとして書き出し・ウィザードでの作成が可能です。表示言語は「設定 → 外観」で選択し、右側の「適用」をクリックすると再起動なしですぐ切り替わります。",
+            ),
+            (
+                "セキュリティと権限",
+                "クリーンはプロセスを終了しません。ディスク クリーンは許可されたキャッシュ フォルダーのみを対象にし、確認したファイルをごみ箱へ移動します。ルールパックと更新は SHA-256 と任意の RSA 署名を検証し、データはローカルに保存されます。配布パッケージは NotSigned のため、公式リリース ページの SHA256SUMS.txt を確認してください。",
+            ),
+            (
+                "更新とロールバック",
+                "更新は手動かつオフラインのみです。--verify-update で署名付きマニフェストを検証し、--trust-update-key で公開鍵を信頼してから --apply-update で確定します。補助スクリプトは終了を待ってバックアップを取り、失敗時は自動復元します。--rollback-update で前のビルドに戻せます。",
+            ),
         ],
     },
     "zh-TW": {
@@ -42,14 +90,38 @@ _NOTICES: Dict[str, Dict[str, object]] = {
         "title": "RamC 快速指南",
         "intro": "下方各主題以繁體中文重點說明；主要操作也可在「關鍵流程」中逐步查看。",
         "items": [
-            ("控制台", "Agent 依規則順序排列，點擊三角可展開處理程序。勾選後按「清理選取」，或直接按「一鍵最佳化」回收閒置工作集與系統快取（L2 需管理員權限）。"),
-            ("清理範圍", "只釋放可回收工作集（L1）與系統快取（L2），不會終止處理程序，對話與任務狀態都會保留。全螢幕、會議、鎖屏與電池供電時會依設定自動讓路。"),
-            ("告警", "預設的單 Agent 與系統記憶體限值在「設定 → 監控與告警」調整；在控制台右鍵 Agent 可單獨覆寫限值，告警卡會顯示實際生效的閾值。"),
-            ("記錄與報告", "記錄頁保存每次清理的範圍、釋放量與代價，可按來源篩選、匯出 CSV，也可從控制台開啟週報 / 月報。"),
-            ("啟動項與磁碟清理", "啟動項以唯讀方式列出登錄檔 Run、啟動資料夾與登入工作，停用不刪原項。磁碟清理以唯讀方式掃描白名單目錄的大檔案與重複檔案，確認後優先移入資源回收筒。"),
-            ("規則與語言", "規則可排序、試算、匯出為簽章規則包，也可用精靈建立。介面語言在「設定 → 外觀」選擇，點右側「套用」即可立即切換，無需重新啟動程式。"),
-            ("安全與權限", "清理不會終止處理程序。磁碟清理只掃描白名單快取目錄，確認後優先移入資源回收筒。規則包與離線更新會驗證 SHA-256 及可選的 RSA 簽章，資料只留在本機。發布包目前為 NotSigned，Windows SmartScreen 可能提示未知發行者；執行前請先核對官方發布頁的 SHA256SUMS.txt。"),
-            ("更新與回滾", "更新採手動、離線方式：先用 --verify-update 驗證簽章清單，以 --trust-update-key 信任公鑰，再用 --apply-update 確認套用。輔助腳本會等待程式結束、保留備份並在失敗時自動還原；--rollback-update 可回到上一版。"),
+            (
+                "控制台",
+                "受管應用依規則順序排列，點擊三角可展開處理程序。勾選後按「清理選取」，或直接按「一鍵最佳化」回收閒置工作集與系統快取（L2 需管理員權限）。",
+            ),
+            (
+                "清理範圍",
+                "只釋放可回收工作集（L1）與系統快取（L2），不會終止處理程序，對話與任務狀態都會保留。全螢幕、會議、鎖屏與電池供電時會依設定自動讓路。",
+            ),
+            (
+                "告警",
+                "預設的單一應用與系統記憶體限值在「設定 → 監控與告警」調整；在控制台右鍵應用可單獨覆寫限值，告警卡會顯示實際生效的閾值。",
+            ),
+            (
+                "記錄與報告",
+                "記錄頁保存每次清理的範圍、釋放量與代價，可按來源篩選、匯出 CSV，也可從控制台開啟週報 / 月報。",
+            ),
+            (
+                "啟動項與磁碟清理",
+                "啟動項以唯讀方式列出登錄檔 Run、啟動資料夾與登入工作，停用不刪原項。磁碟清理以唯讀方式掃描白名單目錄的大檔案與重複檔案，確認後優先移入資源回收筒。",
+            ),
+            (
+                "規則與語言",
+                "規則可排序、試算、匯出為簽章規則包，也可用精靈建立。介面語言在「設定 → 外觀」選擇，點右側「套用」即可立即切換，無需重新啟動程式。",
+            ),
+            (
+                "安全與權限",
+                "清理不會終止處理程序。磁碟清理只掃描白名單快取目錄，確認後優先移入資源回收筒。規則包與離線更新會驗證 SHA-256 及可選的 RSA 簽章，資料只留在本機。發布包目前為 NotSigned，Windows SmartScreen 可能提示未知發行者；執行前請先核對官方發布頁的 SHA256SUMS.txt。",
+            ),
+            (
+                "更新與回滾",
+                "更新採手動、離線方式：先用 --verify-update 驗證簽章清單，以 --trust-update-key 信任公鑰，再用 --apply-update 確認套用。輔助腳本會等待程式結束、保留備份並在失敗時自動還原；--rollback-update 可回到上一版。",
+            ),
         ],
     },
 }
@@ -89,6 +161,7 @@ def guide_notice(locale: str, tokens: tk.Tokens) -> str:
         f'<ul style="margin:0; padding-left:20px;">{rows}</ul>'
         f"</div>"
     )
+
 
 def build_help_html_en(tokens: tk.Tokens) -> str:
     """Build the complete English user guide using the active theme tokens."""
@@ -156,21 +229,21 @@ def build_help_html_en(tokens: tk.Tokens) -> str:
 <div style="font-family:{ui}; color:{text}; font-size:14px; line-height:1.9;">
   <div style="color:{faint}; font-size:12px; letter-spacing:0.6px;">USER GUIDE</div>
   <h1 style="font-size:30px; font-weight:600; color:{text}; margin:4px 0 6px 0;">RamC User Guide</h1>
-  <p style="color:{dim}; margin:0 0 4px 0; font-size:14px;">Memory optimizer for AI Agents</p>
+  <p style="color:{dim}; margin:0 0 4px 0; font-size:14px;">Memory optimizer for managed applications</p>
   <p style="margin:10px 0 0 0;">{toc}</p>
   <p style="color:{dim}; margin-top:16px;">
-    Long-running AI Agents (Claude Code, Cursor, VS Code extensions, local LLM servers and similar tools)
-    accumulate inactive working sets over time. RamC identifies those processes and returns idle
-    physical pages to Windows <b style="color:{text};">without terminating processes or losing conversation state</b>.
+    Long-running AI tools (Claude Code, Cursor, local LLM servers and similar tools), IDEs and engineering or
+    design software accumulate inactive working sets over time. RamC identifies those managed applications
+    and returns idle physical pages to Windows <b style="color:{text};">without terminating processes or losing conversation state</b>.
   </p>
 
   {h2("01", "Quick start")}
   <a name="start"></a>
   <ol style="margin:6px 0 0 0; padding-left:20px;">
-    <li>Open <b>Console</b>. Agents are listed in rule order by default; use the sort selector next to the search box to sort by memory metrics (running Agents always stay on top). <span style="color:{accent};">&#9679;</span> means running, <span style="color:{faint};">&#9675;</span> means idle.</li>
-    <li>Expand an Agent to see each process and its memory levels.</li>
+    <li>Open <b>Console</b>. Managed applications are listed in rule order by default; use the sort selector next to the search box to sort by memory metrics (running apps always stay on top). <span style="color:{accent};">&#9679;</span> means running, <span style="color:{faint};">&#9675;</span> means idle.</li>
+    <li>Expand a managed application to see each process and its memory levels.</li>
     <li>Select targets and click <b>Clean selected</b>, or click <b>One-click optimize</b> to reclaim all eligible processes and system cache.</li>
-    <li>Open <b>History</b> to review cleanups. Filter by source (one-click, scheduled, alert-triggered, selected) together with the time range; the By Agent / By Week views follow the same filters, and CSV export is available from the header.</li>
+    <li>Open <b>History</b> to review cleanups. Filter by source (one-click, scheduled, alert-triggered, selected) together with the time range; the By app / By Week views follow the same filters, and CSV export is available from the header.</li>
     <li>The <b>Auto scan</b> switch in the header controls background polling. Turn it off for the lowest idle footprint and scan manually when needed.</li>
     <li>Closing the window keeps RamC in the system tray. Click or double-click the tray icon to restore it; the right-click menu also supports keyboard mnemonics.</li>
     <li>Keyboard: <code>F5</code> or <code>Ctrl+R</code> rescans, <code>Ctrl+1</code>&ndash;<code>Ctrl+6</code> switches pages and focuses the page's search box, list or primary action, <code>F1</code> opens Help, <code>Ctrl+Tab</code> / <code>Ctrl+Shift+Tab</code> cycles pages in sidebar order, <code>Ctrl+F</code> focuses Console search, <code>Ctrl+,</code> opens Settings, and <code>Ctrl+Shift+M</code> opens the tray menu. Sidebar buttons support Up/Down/Home/End, Help detail returns with <code>Esc</code>, and alert cards use <code>Esc</code> to dismiss and <code>Enter</code> to reclaim.</li>
@@ -178,7 +251,7 @@ def build_help_html_en(tokens: tk.Tokens) -> str:
 
   {h2("02", "Understanding memory levels")}
   <a name="levels"></a>
-  <p style="color:{dim}; margin-top:4px;">Expanding an Agent shows two memory columns. Knowing the difference avoids surprises:</p>
+  <p style="color:{dim}; margin-top:4px;">Expanding a managed application shows two memory columns. Knowing the difference avoids surprises:</p>
   <table width="100%" cellspacing="0" cellpadding="0">
     <tr>{head_cell("Column")}{head_cell("Meaning")}{head_cell("Changed by cleanup")}</tr>
     <tr>{cell(f'<span style="color:{accent};">Private</span>', accent, "22%")}
@@ -188,7 +261,7 @@ def build_help_html_en(tokens: tk.Tokens) -> str:
         {cell("The process working set, i.e. physical pages currently resident in RAM")}
         {cell("Yes &mdash; this is what cleanup releases")}</tr>
   </table>
-  <p style="color:{dim};">Processes marked <b>Reserved</b> (WebView hosts, cmd / PowerShell interpreters and similar) should not be cleaned; they are unchecked by default so an Agent's active task is not interrupted.</p>
+  <p style="color:{dim};">Processes marked <b>Reserved</b> (WebView hosts, cmd / PowerShell interpreters and similar) should not be cleaned; they are unchecked by default so an app's active task is not interrupted.</p>
 
   {h2("03", "Cleanup tiers")}
   <a name="clean"></a>
@@ -213,7 +286,7 @@ def build_help_html_en(tokens: tk.Tokens) -> str:
 
   {h2("05", "Rules, unmatched processes and rule packs")}
   <a name="detect"></a>
-  <p style="color:{dim};">Each Agent is defined by one or more rules containing process names, path fragments, command-line keywords, parent process names, publisher names, command-line wildcards or MCP server markers. Open <b>Settings &rarr; Rules</b> to add, edit, reorder, test or disable rules. Per-Agent warning thresholds can be set directly in the rule table (0 means follow the global default) or from the Console context menu.</p>
+  <p style="color:{dim};">Each app is defined by one or more rules containing process names, path fragments, command-line keywords, parent process names, publisher names, command-line wildcards or MCP server markers. Open <b>Settings &rarr; Rules</b> to add, edit, reorder, test or disable rules. Per-app warning thresholds can be set directly in the rule table (0 means follow the global default) or from the Console context menu.</p>
   <ul style="margin:6px 0 0 0; padding-left:20px; color:{dim};">
     <li><b>Unmatched processes:</b> a large process that no rule matches is listed in Settings &rarr; Monitoring so it does not silently disappear. You can add a rule from there or add the process to the ignore list.</li>
     <li><b>Rule wizard:</b> pick a template or a blank rule, fill in conditions, test against a hypothetical process with conflict pre-checks, then save.</li>
@@ -223,7 +296,8 @@ def build_help_html_en(tokens: tk.Tokens) -> str:
   {h2("06", "Tray, alerts, automation and privacy")}
   <a name="tray"></a>
   <ul style="margin:6px 0 0 0; padding-left:20px; color:{dim};">
-    <li><b>Alerts:</b> set the system memory threshold, per-Agent limit and alert cooldown in Settings &rarr; Monitoring &amp; alerts. Right-click an Agent in Console to override its threshold; alerts can be dismissed, postponed for 10 minutes, or trigger automatic reclaim when enabled.</li>
+    <li><b>Alerts:</b> set the system memory threshold, per-app limit and alert cooldown in Settings &rarr; Monitoring &amp; alerts. Right-click an app in Console to override its threshold; alerts can be dismissed, postponed for 10 minutes, or trigger automatic reclaim when enabled.</li>
+    <li><b>Plain-language wording:</b> When to alert about idle app memory (legacy field monitor.alert_threshold_mb) · Maximum memory per app (legacy field monitor.agent_limit_mb) · Idle time before auto cleanup (legacy field cleanup.schedule_idle_min) · How often to check (legacy field monitor.scan_interval_sec). Config files keep the old field names; behavior is unchanged.</li>
     <li><b>Do Not Disturb and scenes:</b> fullscreen games / video, presentations, camera or microphone use, lock screen and battery mode can defer scheduled cleanup and alert reclaim. Manual cleanup always works.</li>
     <li><b>Scheduled cleanup:</b> configure multiple daily time slots with weekday filters. A Windows Task Scheduler fallback can run a hidden cleanup when RamC is not open, guarded by the same skip conditions.</li>
     <li><b>Startup page:</b> read-only view of registry Run keys, Startup folders and logon tasks. Disabling writes the system StartupApproved state or moves the shortcut into the app data folder; nothing is deleted and every item can be restored.</li>
@@ -237,7 +311,7 @@ def build_help_html_en(tokens: tk.Tokens) -> str:
   <p style="color:{dim}; margin-top:4px;">RamC works locally: it does not upload telemetry, download updates in the background or require a cloud account. The following boundaries apply to cleanup, updates and maintenance.</p>
   <ul style="margin:6px 0 0 0; padding-left:20px; color:{dim};">
     <li><b>Least privilege:</b> scanning and L1 cleanup run without administrator rights. Only L2 system cache, installation under Program Files and machine-wide policy deployment request elevation; no background Windows service is installed.</li>
-    <li><b>No process termination:</b> cleanup only returns idle working-set pages. It never ends processes, edits Agent configuration or reads conversation content. Protected entries, critical system processes and RamC itself are always skipped.</li>
+    <li><b>No process termination:</b> cleanup only returns idle working-set pages. It never ends processes, edits app configuration or reads conversation content. Protected entries, critical system processes and RamC itself are always skipped.</li>
     <li><b>Cleanup boundaries:</b> only enabled cleanup tiers run. Disk Cleanup scans six allowlisted cache folders, rejects junction / reparse-point escapes, moves confirmed files to the Recycle Bin by default and never permanently deletes without explicit confirmation.</li>
     <li><b>Rule packs, updates and links:</b> rule packs and offline updates read local files, verify SHA-256 and support optional RSA-SHA256 signatures. Unsigned packs or untrusted keys are clearly flagged and never applied automatically. <code>ramc://</code> links only open a local read-only preview and reject network shares and path traversal.</li>
     <li><b>Enterprise policy:</b> policy files are read-only, validated for owner, ACL and absence of reparse points, and runtime environment overrides are ignored. Policy never locks appearance, rules or cleanup history.</li>

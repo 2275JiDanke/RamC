@@ -14,12 +14,20 @@ class FakeScanner:
         self.last_scan_ms = 1.5
         self.last_timings = "timing-snapshot"
 
-    def scan(self, rules, idle_cpu_max=None, collect_unmatched=False, unmatched_ignore=None):
+    def scan(
+        self,
+        rules,
+        idle_cpu_max=None,
+        collect_unmatched=False,
+        unmatched_ignore=None,
+        collect_all_processes=False,
+    ):
         self.kwargs = {
             "rules": rules,
             "idle_cpu_max": idle_cpu_max,
             "collect_unmatched": collect_unmatched,
             "unmatched_ignore": unmatched_ignore,
+            "collect_all_processes": collect_all_processes,
         }
         return []
 

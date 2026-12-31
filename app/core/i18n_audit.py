@@ -110,7 +110,9 @@ def audit_catalog(catalog: Optional[Mapping[str, Mapping[str, object]]] = None) 
     return issues
 
 
-def audit_ui_shard_conflicts(rows: Optional[Iterable[Tuple[str, str, str, str]]] = None) -> List[AuditIssue]:
+def audit_ui_shard_conflicts(
+    rows: Optional[Iterable[Tuple[str, str, str, str]]] = None,
+) -> List[AuditIssue]:
     """检查 UI 分片聚合中同一 key 是否存在冲突译文。"""
     if rows is None:
         from . import i18n_catalog_ui as ui_catalog
@@ -183,7 +185,9 @@ def audit_source_calls(
             continue
         placeholders = extract_placeholders(key)
         if placeholders is None:
-            issues.append(AuditIssue(surface, key, "zh-CN", "format_syntax", "key 的格式串语法非法"))
+            issues.append(
+                AuditIssue(surface, key, "zh-CN", "format_syntax", "key 的格式串语法非法")
+            )
             continue
         for keyword in kwargs:
             if keyword not in placeholders:
@@ -199,7 +203,9 @@ def audit_source_calls(
     return issues, len(calls)
 
 
-def _audit_locale_mapping(surface: str, key: str, entry: Mapping[str, object], issues: List[AuditIssue]) -> None:
+def _audit_locale_mapping(
+    surface: str, key: str, entry: Mapping[str, object], issues: List[AuditIssue]
+) -> None:
     for locale in _ALL_LOCALES:
         value = entry.get(locale)
         if locale not in entry:
@@ -224,11 +230,21 @@ def audit_embedded_surfaces() -> List[AuditIssue]:
         flows = flows_by_locale.get(locale, ())
         if len(flows) != 4:
             issues.append(
-                AuditIssue("help_guides.flows", locale, locale, "locale_flow_count", f"流程数量为 {len(flows)}")
+                AuditIssue(
+                    "help_guides.flows",
+                    locale,
+                    locale,
+                    "locale_flow_count",
+                    f"流程数量为 {len(flows)}",
+                )
             )
         for flow in flows:
             if _is_empty(flow.title) or _is_empty(flow.summary):
-                issues.append(AuditIssue("help_guides.flows", flow.key, locale, "empty_value", "流程标题或摘要为空"))
+                issues.append(
+                    AuditIssue(
+                        "help_guides.flows", flow.key, locale, "empty_value", "流程标题或摘要为空"
+                    )
+                )
             if len(flow.steps) != 4:
                 issues.append(
                     AuditIssue(
@@ -242,18 +258,30 @@ def audit_embedded_surfaces() -> List[AuditIssue]:
             for step in flow.steps:
                 if _is_empty(step.title) or _is_empty(step.detail):
                     issues.append(
-                        AuditIssue("help_guides.steps", flow.key, locale, "empty_value", "步骤标题或说明为空")
+                        AuditIssue(
+                            "help_guides.steps",
+                            flow.key,
+                            locale,
+                            "empty_value",
+                            "步骤标题或说明为空",
+                        )
                     )
 
     notices = getattr(help_i18n, "_NOTICES", {})
     for locale in ("zh-TW", "en", "ja"):
         data = notices.get(locale)
         if not isinstance(data, dict):
-            issues.append(AuditIssue("help_i18n.notices", locale, locale, "missing_locale", "缺少通知摘要"))
+            issues.append(
+                AuditIssue("help_i18n.notices", locale, locale, "missing_locale", "缺少通知摘要")
+            )
             continue
         for field in ("label", "title", "intro"):
             if _is_empty(data.get(field)):
-                issues.append(AuditIssue("help_i18n.notices", f"{locale}.{field}", locale, "empty_value", "字段为空"))
+                issues.append(
+                    AuditIssue(
+                        "help_i18n.notices", f"{locale}.{field}", locale, "empty_value", "字段为空"
+                    )
+                )
         items = data.get("items")
         if not isinstance(items, list) or len(items) != 8:
             issues.append(
@@ -269,13 +297,25 @@ def audit_embedded_surfaces() -> List[AuditIssue]:
         for index, item in enumerate(items):
             if not isinstance(item, (tuple, list)) or len(item) != 2:
                 issues.append(
-                    AuditIssue("help_i18n.notices", f"{locale}.items[{index}]", locale, "bad_item", "条目格式错误")
+                    AuditIssue(
+                        "help_i18n.notices",
+                        f"{locale}.items[{index}]",
+                        locale,
+                        "bad_item",
+                        "条目格式错误",
+                    )
                 )
                 continue
             title, body = item
             if _is_empty(title) or _is_empty(body):
                 issues.append(
-                    AuditIssue("help_i18n.notices", f"{locale}.items[{index}]", locale, "empty_value", "标题或正文为空")
+                    AuditIssue(
+                        "help_i18n.notices",
+                        f"{locale}.items[{index}]",
+                        locale,
+                        "empty_value",
+                        "标题或正文为空",
+                    )
                 )
     return issues
 
@@ -305,7 +345,9 @@ def audit_data_surfaces() -> List[AuditIssue]:
         for key in sorted({str(key) for key in keys if str(key).strip()}):
             entry = i18n.CATALOG.get(key)
             if entry is None:
-                issues.append(AuditIssue(surface, key, "*", "missing_catalog_key", "数据面文案未入目录"))
+                issues.append(
+                    AuditIssue(surface, key, "*", "missing_catalog_key", "数据面文案未入目录")
+                )
                 continue
             for locale in TARGET_LOCALES:
                 if _is_empty(entry.get(locale)):

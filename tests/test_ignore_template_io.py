@@ -92,9 +92,7 @@ def test_audit_separates_missing_paths_from_names() -> None:
         r"path:c:\apps\python.exe",
         r"path:c:\gone\tool.exe",
     ]
-    audit = audit_entries(
-        entries, exists=lambda value: value.endswith(r"python.exe")
-    )
+    audit = audit_entries(entries, exists=lambda value: value.endswith(r"python.exe"))
     assert audit.total == 4
     assert (audit.names, audit.cmdlines, audit.paths) == (1, 1, 2)
     assert audit.stale_count == 1

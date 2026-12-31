@@ -55,15 +55,9 @@ def impact_row_text(item_text_note: str, impact: Optional[StartupImpact]) -> str
     headline = f"{verdict}：{_reason_text(impact)}"
     data = []
     if impact.memory_mb is not None:
-        data.append(
-            i18n.tr(
-                "内存占位 {memory} MB", memory=_fmt_number(impact.memory_mb)
-            )
-        )
+        data.append(i18n.tr("内存占位 {memory} MB", memory=_fmt_number(impact.memory_mb)))
     if impact.startup_ms is not None:
-        data.append(
-            i18n.tr("启动耗时 {ms} ms", ms=_fmt_number(impact.startup_ms))
-        )
+        data.append(i18n.tr("启动耗时 {ms} ms", ms=_fmt_number(impact.startup_ms)))
     elif impact.boot_delay_s is not None:
         data.append(
             i18n.tr(
@@ -76,9 +70,7 @@ def impact_row_text(item_text_note: str, impact: Optional[StartupImpact]) -> str
     return f"{headline} · {'；'.join(data)}"
 
 
-def impact_tooltip(
-    impact: Optional[StartupImpact], note_text: str = ""
-) -> str:
+def impact_tooltip(impact: Optional[StartupImpact], note_text: str = "") -> str:
     if impact is None:
         return note_text
     lines = [impact_row_text("", impact)]
@@ -91,17 +83,11 @@ def impact_tooltip(
         )
     if note_text:
         lines.append(i18n.tr("原备注：{note}", note=note_text))
-    lines.append(
-        i18n.tr(
-            "评估只读：不会自动修改启动项；禁用 / 恢复仍沿用现有安全校验。"
-        )
-    )
+    lines.append(i18n.tr("评估只读：不会自动修改启动项；禁用 / 恢复仍沿用现有安全校验。"))
     return "\n".join(lines)
 
 
-def impact_summary_text(
-    item_ids: Iterable[str], impacts: Dict[str, StartupImpact]
-) -> str:
+def impact_summary_text(item_ids: Iterable[str], impacts: Dict[str, StartupImpact]) -> str:
     """总览行：建议禁用 / 保留计数与已采样内存合计。"""
     if not impacts:
         return i18n.tr("影响评估：本次未采集到评估数据")

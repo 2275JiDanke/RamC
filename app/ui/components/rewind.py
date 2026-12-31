@@ -191,13 +191,11 @@ class RewindUndoBar(QWidget):
         # 底轨
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(token.border_strong))
-        painter.drawRoundedRect(
-            QRectF(track.left(), mid_y - 2.0, track.width(), 4.0), 2.0, 2.0
-        )
+        painter.drawRoundedRect(QRectF(track.left(), mid_y - 2.0, track.width(), 4.0), 2.0, 2.0)
         # 剩余可恢复部分：从左侧到滑块
         fill_w = max(0.0, self._knob_x() - track.left())
         if fill_w > 0.5:
-            fill = QColor(token.accent)
+            fill = QColor(token.spot)
             fill.setAlpha(92 if self._progress > 0.5 else 54)
             painter.setBrush(fill)
             painter.drawRoundedRect(QRectF(track.left(), mid_y - 2.0, fill_w, 4.0), 2.0, 2.0)
@@ -205,23 +203,23 @@ class RewindUndoBar(QWidget):
         # 滑块圆钮
         knob_x = self._knob_x()
         knob_r = token.sp(10)
-        painter.setPen(QPen(QColor(token.accent), 2.0))
+        painter.setPen(QPen(QColor(token.spot), 2.0))
         painter.setBrush(QColor(token.surface))
         painter.drawEllipse(QPointF(knob_x, mid_y), knob_r, knob_r)
         # 圆钮里的倒带箭头
-        arrow_pen = QPen(QColor(token.accent), 1.5)
+        arrow_pen = QPen(QColor(token.spot), 1.5)
         arrow_pen.setCapStyle(Qt.RoundCap)
         painter.setPen(arrow_pen)
         arc = QRectF(knob_x - 4.2, mid_y - 4.2, 8.4, 8.4)
         painter.drawArc(arc, 40 * 16, 250 * 16)
-        painter.setBrush(QColor(token.accent))
+        painter.setBrush(QColor(token.spot))
         painter.setPen(Qt.NoPen)
         tri = QPainterPath()
         tri.moveTo(knob_x - 4.6, mid_y - 3.9)
         tri.lineTo(knob_x - 1.2, mid_y - 5.2)
         tri.lineTo(knob_x - 1.8, mid_y - 1.6)
         tri.closeSubpath()
-        painter.fillPath(tri, QColor(token.accent))
+        painter.fillPath(tri, QColor(token.spot))
 
         # 右侧说明
         if self._progress > 0.5:

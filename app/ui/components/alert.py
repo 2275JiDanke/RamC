@@ -72,8 +72,10 @@ class AlertPopup(QFrame):
 
         column = QVBoxLayout(self)
         column.setContentsMargins(
-            token.sp(18) + self._shadow, token.sp(16) + self._shadow,
-            token.sp(18) + self._shadow, token.sp(16) + self._shadow,
+            token.sp(18) + self._shadow,
+            token.sp(16) + self._shadow,
+            token.sp(18) + self._shadow,
+            token.sp(16) + self._shadow,
         )
         column.setSpacing(token.sp(12))
 
@@ -82,7 +84,7 @@ class AlertPopup(QFrame):
         mark = icon_label("alert", token.warning, token.sp(18))
         head.addWidget(mark)
         if reason == "limit":
-            heading = "超过单 Agent 限值"
+            heading = "超过单个应用限值"
         elif reason == "baseline":
             heading = "偏离时段基线"
         else:
@@ -134,9 +136,7 @@ class AlertPopup(QFrame):
                 )
             )
             if auto_cleaned:
-                line2 = QLabel(
-                    i18n.tr("已按「超限自动回收」发起清理，可在记录页核对本次释放量。")
-                )
+                line2 = QLabel(i18n.tr("已按「超限自动回收」发起清理，可在记录页核对本次释放量。"))
             else:
                 line2 = QLabel(
                     i18n.tr("它可能正在干活；可回收闲置工作集，不影响对话上下文与任务进度。")
@@ -149,9 +149,7 @@ class AlertPopup(QFrame):
                     gb=f"{memory_mb / 1024:.2f}",
                 )
             )
-            line2 = QLabel(
-                i18n.tr("可回收其闲置工作集，不影响对话上下文与任务进度。")
-            )
+            line2 = QLabel(i18n.tr("可回收其闲置工作集，不影响对话上下文与任务进度。"))
         body_box = QVBoxLayout()
         body_box.setContentsMargins(0, 0, 0, 0)
         body_box.setSpacing(token.sp(4))
@@ -176,20 +174,20 @@ class AlertPopup(QFrame):
         snooze = QPushButton(i18n.tr("稍后 10 分钟"))
         snooze.setObjectName("Ghost")
         snooze.setCursor(Qt.PointingHandCursor)
-        snooze.setToolTip(i18n.tr("10 分钟后再提醒；期间不弹这个 Agent 的告警"))
-        snooze.setAccessibleName(i18n.tr("10 分钟后提醒此 Agent"))
+        snooze.setToolTip(i18n.tr("10 分钟后再提醒；期间不弹这个应用的告警"))
+        snooze.setAccessibleName(i18n.tr("10 分钟后提醒此应用"))
         snooze.clicked.connect(lambda: self.snoozeClicked.emit(self._rule_id))
         detail = QPushButton(i18n.tr("查看详情"))
         detail.setObjectName("Ghost")
         detail.setCursor(Qt.PointingHandCursor)
-        detail.setToolTip(i18n.tr("在控制台定位这个 Agent"))
+        detail.setToolTip(i18n.tr("在控制台定位这个应用"))
         detail.setAccessibleName(i18n.tr("在控制台查看详情"))
         detail.clicked.connect(lambda: self.openClicked.emit(self._rule_id))
         mute = QPushButton(i18n.tr("不再提醒"))
         mute.setObjectName("Ghost")
         mute.setCursor(Qt.PointingHandCursor)
-        mute.setToolTip(i18n.tr("本次运行期间不再为这个 Agent 弹提醒（托盘菜单可恢复）"))
-        mute.setAccessibleName(i18n.tr("本会话不再提醒此 Agent"))
+        mute.setToolTip(i18n.tr("本次运行期间不再为这个应用弹提醒（托盘菜单可恢复）"))
+        mute.setAccessibleName(i18n.tr("本会话不再提醒此应用"))
         mute.clicked.connect(lambda: self.muteClicked.emit(self._rule_id))
         for button in (clean, snooze, detail, mute):
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -316,4 +314,3 @@ class AlertPopup(QFrame):
         painter.setPen(QPen(QColor(token.border_strong), 1))
         painter.drawPath(card)
         painter.end()
-

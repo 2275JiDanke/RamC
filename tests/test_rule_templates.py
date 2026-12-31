@@ -26,9 +26,9 @@ def test_host_templates_never_match_on_bare_host_name():
     只靠更具体的命令行关键字命中。
     """
     for template in TEMPLATES:
-        assert not (
-            {"node.exe", "python.exe", "pythonw.exe"} & set(template.process_names)
-        ), f"{template.id} 不能把宿主进程名当匹配依据"
+        assert not ({"node.exe", "python.exe", "pythonw.exe"} & set(template.process_names)), (
+            f"{template.id} 不能把宿主进程名当匹配依据"
+        )
 
 
 def test_template_to_rule_is_matcher_compatible():

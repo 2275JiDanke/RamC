@@ -80,8 +80,9 @@ def test_sorted_by_wasted_mb() -> None:
 def test_summary_text_limits_lines() -> None:
     records = []
     for index, key in enumerate(("a", "b", "c")):
-        records.extend([_record(index * 2 + 1, 500, 500, 100, key),
-                        _record(index * 2 + 2, 500, 500, 120, key)])
+        records.extend(
+            [_record(index * 2 + 1, 500, 500, 100, key), _record(index * 2 + 2, 500, 500, 120, key)]
+        )
     items = build_advice(records)
     text = summary_text(items, limit=2)
     assert len(text.splitlines()) == 2

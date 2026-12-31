@@ -33,7 +33,12 @@ def _manager(window, monkeypatch):
         alerts,
         "_show",
         lambda status, reason="idle", limit_mb=0.0, auto_cleaned=False: calls.append(
-            {"rule_id": status.rule_id, "reason": reason, "limit": limit_mb, "auto_cleaned": auto_cleaned}
+            {
+                "rule_id": status.rule_id,
+                "reason": reason,
+                "limit": limit_mb,
+                "auto_cleaned": auto_cleaned,
+            }
         ),
     )
     return alerts, calls
@@ -125,7 +130,9 @@ def test_idle_redundancy_still_reported(main_window, monkeypatch):
     main_window.config.set("monitor.alert_threshold_mb", 800, autosave=False)
     main_window.config.set("monitor.alert_sustain_sec", 60, autosave=False)
 
-    alerts.check([_status(1200.0, cpu=1.0, idle=120.0)], snapshot=type("S", (), {"percent": 10.0})())
+    alerts.check(
+        [_status(1200.0, cpu=1.0, idle=120.0)], snapshot=type("S", (), {"percent": 10.0})()
+    )
     assert calls and calls[0]["reason"] == "idle"
 
 

@@ -45,9 +45,7 @@ from .startup_impact import (
 from .winpath import trusted_powershell_path
 
 WOW6432_RUN_KEY = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"
-APPROVED_RUN32_KEY = (
-    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32"
-)
+APPROVED_RUN32_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32"
 
 # 与 Windows 任务管理器一致的 StartupApproved 状态块：首字节 03 表示已禁用，
 # 02 表示启用；8 个时间字节这里写 0，系统只读取状态位。
@@ -335,9 +333,7 @@ def _file_signature(path: Path) -> Tuple[int, str]:
     """有界读取普通文件并返回 (size, sha256)；用于禁用清单完整性校验。"""
     digest = hashlib.sha256()
     size = 0
-    fd = safe_fs.open_no_follow(
-        path, os.O_RDONLY | getattr(os, "O_BINARY", 0)
-    )
+    fd = safe_fs.open_no_follow(path, os.O_RDONLY | getattr(os, "O_BINARY", 0))
     try:
         while True:
             chunk = os.read(fd, 1024 * 1024)
@@ -380,7 +376,9 @@ def parse_logon_tasks_json(text: str) -> List[Dict[str, str]]:
     if not raw:
         return []
     data, error = parse_json_text(
-        raw, max_bytes=2 * 1024 * 1024, max_depth=8,
+        raw,
+        max_bytes=2 * 1024 * 1024,
+        max_depth=8,
         prefix="登录任务 JSON 解析失败：",
     )
     if error:
@@ -453,9 +451,7 @@ class StartupManager:
         user_folder: Optional[Path] = None,
         common_folder: Optional[Path] = None,
         registry: Optional[RegistryBackend] = None,
-        task_provider: Optional[
-            Callable[[], Tuple[List[Dict[str, str]], Optional[str]]]
-        ] = None,
+        task_provider: Optional[Callable[[], Tuple[List[Dict[str, str]], Optional[str]]]] = None,
         process_provider: Optional[ProcessProvider] = None,
         boot_time_provider: Optional[BootTimeProvider] = None,
         startup_time_provider: Optional[StartupTimeProvider] = None,
@@ -501,14 +497,10 @@ class StartupManager:
                 continue
             for name, command in entries:
                 try:
-                    approved = self.registry.query_binary(
-                        loc.root, loc.approved_key, name
-                    )
+                    approved = self.registry.query_binary(loc.root, loc.approved_key, name)
                 except Exception:  # noqa: BLE001 - 状态读不到按启用处理
                     approved = None
-                protected = (
-                    loc.source == SOURCE_RUN_HKCU and name == VALUE_NAME
-                )
+                protected = loc.source == SOURCE_RUN_HKCU and name == VALUE_NAME
                 note = "请在「设置 → 运行 → 开机自启」中管理" if protected else ""
                 rows.append(
                     StartupItem(
@@ -665,9 +657,7 @@ class StartupManager:
             if enabled:
                 self.registry.delete_value(loc.root, loc.approved_key, item.name)
                 return True, f"已恢复启动项「{item.name}」"
-            self.registry.set_binary(
-                loc.root, loc.approved_key, item.name, DISABLED_BYTES
-            )
+            self.registry.set_binary(loc.root, loc.approved_key, item.name, DISABLED_BYTES)
             return True, f"已禁用启动项「{item.name}」（原 Run 项保留，可随时恢复）"
         except Exception as exc:  # noqa: BLE001 - 权限不足等把原因交给用户
             return False, f"切换「{item.name}」失败：{exc}"
@@ -685,7 +675,11 @@ class StartupManager:
         path = self._folder_path(item)
         if path is None:
             return False, "启动项路径校验失败，未做任何修改"
-        return self._restore_folder(path, item.name) if enabled else self._disable_folder(path, item.name)
+        return (
+            self._restore_folder(path, item.name)
+            if enabled
+            else self._disable_folder(path, item.name)
+        )
 
     def _disable_folder(self, path: Path, name: str) -> Tuple[bool, str]:
         try:
@@ -801,7 +795,7 @@ class StartupManager:
             return False, f"「{name}」的禁用记录与文件名不一致，已拒绝恢复"
         try:
             if record.get("size") is not None and int(record["size"]) != int(moved_info.st_size):
-                    return False, f"「{name}」的备份文件大小与记录不一致，已拒绝恢复"
+                return False, f"「{name}」的备份文件大小与记录不一致，已拒绝恢复"
             recorded_hash = record.get("sha256")
             if recorded_hash is not None:
                 _size, actual_hash = _file_signature(moved)
@@ -844,12 +838,25 @@ class StartupManager:
 
     # ---- 自管清单（启动文件夹禁用记录） ----
     def _load_manifest(self) -> Dict[str, Dict[str, Any]]:
+        """读取禁用清单；只有“确实不存在”才返回空。
+
+        AP136（L-3）：权限拒绝 / 路径不安全 / 内容损坏都显式抛 OSError，调用方
+        据此中止禁用或恢复，绝不把读失败当成空清单再覆盖写回丢掉旧记录。
+        """
         try:
             path = safe_fs.absolute_local_path(self.manifest_path)
+        except (ValueError, safe_fs.SafePathError) as exc:
+            raise OSError(f"启动项清单路径不安全：{exc}") from exc
+        try:
             data = safe_fs.read_bounded_no_follow(path, 512 * 1024)
-            text = data.decode("utf-8-sig")
-        except (FileNotFoundError, OSError, ValueError, safe_fs.SafePathError):
+        except FileNotFoundError:
             return {}
+        except (OSError, ValueError, safe_fs.SafePathError) as exc:
+            raise OSError(f"读取启动项清单失败：{exc}") from exc
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise OSError(f"启动项清单编码损坏：{exc}") from exc
         raw, error = parse_json_text(
             text,
             max_bytes=512 * 1024,
@@ -857,10 +864,10 @@ class StartupManager:
             prefix="启动项清单读取失败：",
         )
         if error or not isinstance(raw, dict):
-            return {}
+            raise OSError(f"启动项清单损坏，已拒绝覆盖：{error or '顶层不是对象'}")
         entries = raw.get("disabled")
         if not isinstance(entries, dict):
-            return {}
+            raise OSError("启动项清单损坏：缺少 disabled 对象")
         result: Dict[str, Dict[str, Any]] = {}
         for key, value in entries.items():
             if isinstance(key, str) and isinstance(value, dict):

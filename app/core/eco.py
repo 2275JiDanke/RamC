@@ -28,7 +28,7 @@ import sys
 import tempfile
 import time
 from ctypes import wintypes
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -349,26 +349,62 @@ class EcoEntry:
 
 
 class EcoStore:
-    """`eco.json` 读写（原子写、坏档按空账本处理）。"""
+    """`eco.json` 读写（原子写、坏档按空账本处理）。
+
+    AP114：带文件 mtime/size/inode 校验的内存缓存，避免仪表盘每轮扫描都把
+    eco.json 整份读一遍并重新解析。写入路径成功后主动更新缓存；文件在外部
+    被改写时下一次 load 会因为 key 变化回退到安全读取路径。
+    """
 
     def __init__(self, path: Optional[str] = None) -> None:
         self.path = Path(path) if path else datadir.eco_path()
+        self._cache_key: Optional[Tuple[str, int, int, int]] = None
+        self._cache_entries: List[EcoEntry] = []
+
+    def _file_cache_key(self) -> Optional[Tuple[str, int, int, int]]:
+        try:
+            candidate = safe_fs.absolute_local_path(self.path)
+            if not safe_fs.is_plain_file_no_reparse(candidate):
+                return None
+            st = os.stat(candidate)
+        except (OSError, ValueError):
+            return None
+        return (
+            str(candidate),
+            int(getattr(st, "st_mtime_ns", 0)),
+            int(getattr(st, "st_size", 0)),
+            int(getattr(st, "st_ino", 0)),
+        )
+
+    def _remember(self, entries: List[EcoEntry]) -> None:
+        self._cache_entries = [replace(entry) for entry in entries]
+        self._cache_key = self._file_cache_key()
+
+    def _invalidate_cache(self) -> None:
+        self._cache_key = None
+        self._cache_entries = []
 
     def load(self) -> List[EcoEntry]:
         # AP106：提权实例绝不读取 / 探测用户可写的 eco.json（避免 UNC/链接触发 SMB）。
         if is_elevated():
             return []
+        key = self._file_cache_key()
+        if key is not None and key == self._cache_key:
+            return [replace(entry) for entry in self._cache_entries]
         try:
             candidate = safe_fs.absolute_local_path(self.path)
             raw = safe_fs.read_bounded_no_follow(candidate, 1 * 1024 * 1024)
         except FileNotFoundError:
+            self._invalidate_cache()
             return []
         except (OSError, ValueError) as exc:
+            self._invalidate_cache()
             logger.warning("读取省内存账本失败，按空账本处理：%s", exc)
             return []
         try:
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError as exc:
+            self._invalidate_cache()
             logger.warning("读取省内存账本失败，按空账本处理：%s", exc)
             return []
         data, error = parse_json_text(
@@ -378,6 +414,7 @@ class EcoStore:
             prefix="读取省内存账本失败：",
         )
         if error:
+            self._invalidate_cache()
             logger.warning("省内存账本读取失败，按空账本处理：%s", error)
             return []
         records = data.get("records", []) if isinstance(data, dict) else []
@@ -389,7 +426,9 @@ class EcoStore:
                 continue
             seen.add(entry.pid)
             entries.append(entry)
-        return entries[-MAX_RECORDS:]
+        result = entries[-MAX_RECORDS:]
+        self._remember(result)
+        return [replace(entry) for entry in self._cache_entries]
 
     def save(self, entries: Iterable[EcoEntry]) -> bool:
         records = [entry.to_dict() for entry in list(entries)[-MAX_RECORDS:]]
@@ -397,13 +436,14 @@ class EcoStore:
         tmp_path: Optional[str] = None
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp_path = tempfile.mkstemp(
-                prefix="eco_", suffix=".tmp", dir=str(self.path.parent)
-            )
+            fd, tmp_path = tempfile.mkstemp(prefix="eco_", suffix=".tmp", dir=str(self.path.parent))
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 json.dump(payload, handle, ensure_ascii=False, indent=1)
             os.replace(tmp_path, str(self.path))
             tmp_path = None
+            # 写入后让下一次 load 走一次完整校验路径：save 允许调用方传入任意
+            # entries，不能把未校验的对象直接留在缓存里改变原有过滤语义。
+            self._invalidate_cache()
             return True
         except OSError as exc:
             logger.warning("写入省内存账本失败：%s", exc)
@@ -531,6 +571,11 @@ def apply_to_processes(
 ) -> EcoApplyResult:
     """对筛出来的进程降调度，并把生效项记账。调用方负责保证总开关已开。"""
     result = EcoApplyResult()
+    if is_elevated():
+        for item in items:
+            result.skipped.append((item, "管理员实例不应用省内存降级（请以普通权限运行）"))
+        logger.warning("当前为提权实例，拒绝按用户可写规则修改进程调度")
+        return result
     if not (use_qos or lower_priority or memory_priority):
         for item in items:
             result.skipped.append((item, "未选择任何省内存手段"))
@@ -562,12 +607,16 @@ def apply_to_processes(
             continue
         previous = existing.get(item.pid)
         same = previous is not None and _same_process(previous, ctime, item.name)
-        entry = previous if (same and previous is not None) else EcoEntry(
-            pid=item.pid,
-            name=item.name,
-            rule_id=item.rule_id,
-            create_time=ctime,
-            applied_ts=stamp,
+        entry = (
+            previous
+            if (same and previous is not None)
+            else EcoEntry(
+                pid=item.pid,
+                name=item.name,
+                rule_id=item.rule_id,
+                create_time=ctime,
+                applied_ts=stamp,
+            )
         )
         entry.name = item.name or entry.name
         if item.rule_id:
@@ -616,7 +665,9 @@ def _protected_names(extra: Optional[Iterable[str]] = None) -> Set[str]:
     try:
         from .memory import protected_names
 
-        names.update(str(name or "").strip().lower() for name in protected_names() if str(name or "").strip())
+        names.update(
+            str(name or "").strip().lower() for name in protected_names() if str(name or "").strip()
+        )
     except Exception:  # noqa: BLE001 - 保护名单源不可用时仍保留自身 PID / 身份校验
         logger.warning("读取系统保护名单失败，恢复时仅使用附加保护名单与自身 PID 过滤")
     return names
@@ -643,7 +694,9 @@ def _restore_entries(
             result.expired.append(entry)
             continue
         if entry.priority_changed and entry.original_priority not in ALLOWED_RESTORE_PRIORITIES:
-            logger.warning("拒绝恢复非法原优先级记录：pid=%s 原优先级=%s", entry.pid, entry.original_priority)
+            logger.warning(
+                "拒绝恢复非法原优先级记录：pid=%s 原优先级=%s", entry.pid, entry.original_priority
+            )
             result.expired.append(entry)
             continue
         current_name = process_name(entry.pid)
@@ -657,15 +710,11 @@ def _restore_entries(
             continue
         ok = True
         try:
-            if entry.priority_changed and not _set_priority(
-                handle, entry.original_priority
-            ):
+            if entry.priority_changed and not _set_priority(handle, entry.original_priority):
                 ok = False
             if entry.qos_changed and not _set_qos(handle, False):
                 ok = False
-            if entry.memory_changed and not _set_memory_priority(
-                handle, MEMORY_PRIORITY_NORMAL
-            ):
+            if entry.memory_changed and not _set_memory_priority(handle, MEMORY_PRIORITY_NORMAL):
                 ok = False
         finally:
             _close_handle(handle)
@@ -681,9 +730,7 @@ def _elevated_restore_refusal() -> EcoRestoreResult:
     return EcoRestoreResult()
 
 
-def restore_all(
-    store: EcoStore, *, protected: Optional[Iterable[str]] = None
-) -> EcoRestoreResult:
+def restore_all(store: EcoStore, *, protected: Optional[Iterable[str]] = None) -> EcoRestoreResult:
     """恢复所有仍在运行的已记账进程；进程已退出则直接销账。"""
     if is_elevated():
         return _elevated_restore_refusal()
@@ -723,9 +770,7 @@ def restore_by_rule(
     return result
 
 
-def apply_items_from_statuses(
-    statuses: Sequence[Any], rule_id: str
-) -> List[PlanItem]:
+def apply_items_from_statuses(statuses: Sequence[Any], rule_id: str) -> List[PlanItem]:
     """从控制台的 AgentStatus 里抽出某个 Agent 当前运行的进程。"""
     items: List[PlanItem] = []
     for status in statuses:

@@ -101,9 +101,13 @@ def test_ap85_last_clean_roundtrip_and_damage_guards(tmp_path):
     # 损坏 / 越界 / 超大 JSON 静默降级
     state.write_text("{bad json", encoding="utf-8")
     assert load_last_clean(state) is None
-    state.write_text(json.dumps({"last_clean": {"timestamp": -1, "freed_bytes": 1}}), encoding="utf-8")
+    state.write_text(
+        json.dumps({"last_clean": {"timestamp": -1, "freed_bytes": 1}}), encoding="utf-8"
+    )
     assert load_last_clean(state) is None
-    state.write_text(json.dumps({"last_clean": {"timestamp": 1, "freed_bytes": -5}}), encoding="utf-8")
+    state.write_text(
+        json.dumps({"last_clean": {"timestamp": 1, "freed_bytes": -5}}), encoding="utf-8"
+    )
     assert load_last_clean(state) is None
     state.write_text(" " * (70 * 1024), encoding="utf-8")
     assert load_last_clean(state) is None
@@ -275,7 +279,7 @@ def test_ap85_large_and_duplicate_summary_include_totals(tmp_path, qapp, monkeyp
     dup_b = _touch(root / "dup_b.bin", b"D" * 40, time.time() - 3600)
     scanner = DiskCleanScanner(root_overrides={"user_temp": [tmp_path / "user_temp"]})
     large = LargeFileScan(
-        files=[LargeFile(str(big), 2 * 1024 ** 3, time.time())],
+        files=[LargeFile(str(big), 2 * 1024**3, time.time())],
         total_large=3,
         total_scanned=120,
         roots=[str(root)],

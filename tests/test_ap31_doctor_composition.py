@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import types
 
+import psutil
 import pytest
 
 from app.core import doctor
@@ -61,14 +62,23 @@ def test_diagnose_covers_core_areas_in_order():
     checks = doctor.diagnose(doctor.Inputs())
     # 工作集 / 私有提交都为 0 时不产出 commit 段（无话可说就不占一行）
     assert [check.key for check in checks] == [
-        "admin", "scan", "reclaimable", "pressure", "rules", "schedule", "settle",
+        "admin",
+        "scan",
+        "reclaimable",
+        "pressure",
+        "rules",
+        "schedule",
+        "settle",
     ]
     assert "protected" not in _by_key(checks)
     assert "error" not in _by_key(checks)
     # 加进提交数据后 commit 段插回第 5 位
-    with_commit = doctor.diagnose(doctor.Inputs(
-        working_total_mb=1000.0, private_total_mb=500.0,
-    ))
+    with_commit = doctor.diagnose(
+        doctor.Inputs(
+            working_total_mb=1000.0,
+            private_total_mb=500.0,
+        )
+    )
     assert [check.key for check in with_commit][4] == "commit"
 
 
@@ -114,23 +124,38 @@ def test_low_reclaimable_says_already_clean():
 
 
 def test_private_dominates_working_set_warns():
-    check = _by_key(doctor.diagnose(doctor.Inputs(
-        working_total_mb=1000.0, private_total_mb=950.0,
-    )))["commit"]
+    check = _by_key(
+        doctor.diagnose(
+            doctor.Inputs(
+                working_total_mb=1000.0,
+                private_total_mb=950.0,
+            )
+        )
+    )["commit"]
     assert check.level == doctor.LEVEL_WARN
     assert "提交" in check.why
     assert "0.9 倍" in check.why
-    flat = _by_key(doctor.diagnose(doctor.Inputs(
-        working_total_mb=1000.0, private_total_mb=300.0,
-    )))["commit"]
+    flat = _by_key(
+        doctor.diagnose(
+            doctor.Inputs(
+                working_total_mb=1000.0,
+                private_total_mb=300.0,
+            )
+        )
+    )["commit"]
     assert flat.level == doctor.LEVEL_OK
 
 
 def test_private_far_above_working_set_explains_paging():
     # 真机见过私有提交 7.22 GB / 工作集 3.63 GB：不能写成「占 199%」
-    check = _by_key(doctor.diagnose(doctor.Inputs(
-        working_total_mb=3630.0, private_total_mb=7220.0,
-    )))["commit"]
+    check = _by_key(
+        doctor.diagnose(
+            doctor.Inputs(
+                working_total_mb=3630.0,
+                private_total_mb=7220.0,
+            )
+        )
+    )["commit"]
     assert check.level == doctor.LEVEL_WARN
     assert "2.0 倍" in check.why
     assert "倍" in check.title or "工作集" in check.title
@@ -140,9 +165,15 @@ def test_private_far_above_working_set_explains_paging():
 def test_rules_all_disabled_is_bad_and_skip_list_warns():
     bad = _by_key(doctor.diagnose(doctor.Inputs(rules_total=27, rules_enabled=0)))["rules"]
     assert bad.level == doctor.LEVEL_BAD
-    skip = _by_key(doctor.diagnose(doctor.Inputs(
-        rules_total=27, rules_enabled=27, skip_count=2,
-    )))["rules"]
+    skip = _by_key(
+        doctor.diagnose(
+            doctor.Inputs(
+                rules_total=27,
+                rules_enabled=27,
+                skip_count=2,
+            )
+        )
+    )["rules"]
     assert skip.level == doctor.LEVEL_WARN and "2" in skip.title
 
 
@@ -151,24 +182,45 @@ def test_settle_checks_use_median_not_average():
     assert none_yet.level == doctor.LEVEL_OK
     unread = _by_key(doctor.diagnose(doctor.Inputs(history_count=5)))["settle"]
     assert unread.level == doctor.LEVEL_OK
-    low = _by_key(doctor.diagnose(doctor.Inputs(
-        history_count=5, median_drop_pct=25.0,
-    )))["settle"]
+    low = _by_key(
+        doctor.diagnose(
+            doctor.Inputs(
+                history_count=5,
+                median_drop_pct=25.0,
+            )
+        )
+    )["settle"]
     assert low.level == doctor.LEVEL_WARN
-    good = _by_key(doctor.diagnose(doctor.Inputs(
-        history_count=5, median_drop_pct=72.0,
-    )))["settle"]
+    good = _by_key(
+        doctor.diagnose(
+            doctor.Inputs(
+                history_count=5,
+                median_drop_pct=72.0,
+            )
+        )
+    )["settle"]
     assert good.level == doctor.LEVEL_OK
 
 
 def test_schedule_backup_not_ready_is_the_only_schedule_problem():
-    warn = _by_key(doctor.diagnose(doctor.Inputs(
-        schedule_task_backup=True, schedule_task_ready=False,
-    )))["schedule"]
+    warn = _by_key(
+        doctor.diagnose(
+            doctor.Inputs(
+                schedule_task_backup=True,
+                schedule_task_ready=False,
+            )
+        )
+    )["schedule"]
     assert warn.level == doctor.LEVEL_WARN
-    ready = _by_key(doctor.diagnose(doctor.Inputs(
-        schedule_enabled=True, schedule_task_backup=True, schedule_task_ready=True,
-    )))["schedule"]
+    ready = _by_key(
+        doctor.diagnose(
+            doctor.Inputs(
+                schedule_enabled=True,
+                schedule_task_backup=True,
+                schedule_task_ready=True,
+            )
+        )
+    )["schedule"]
     assert ready.level == doctor.LEVEL_OK and "计划任务" in ready.why
 
 
@@ -185,18 +237,30 @@ def test_worst_level_and_summary_text():
     checks = doctor.diagnose(doctor.Inputs(is_admin=False, memory_percent=97.0))
     assert doctor.worst_level(checks) == doctor.LEVEL_BAD
     assert "异常" in doctor.summary_text(checks)
-    clean = doctor.diagnose(doctor.Inputs(
-        is_admin=True, agent_count=2, reclaimable_mb=800.0, memory_percent=40.0,
-        rules_total=27, rules_enabled=27,
-    ))
+    clean = doctor.diagnose(
+        doctor.Inputs(
+            is_admin=True,
+            agent_count=2,
+            reclaimable_mb=800.0,
+            memory_percent=40.0,
+            rules_total=27,
+            rules_enabled=27,
+        )
+    )
     assert doctor.worst_level(clean) == doctor.LEVEL_OK
     assert "全部正常" in doctor.summary_text(clean)
 
 
 def test_report_is_json_ready():
-    payload = doctor.report(doctor.diagnose(doctor.Inputs(
-        is_admin=False, rules_total=27, rules_enabled=27,
-    )))
+    payload = doctor.report(
+        doctor.diagnose(
+            doctor.Inputs(
+                is_admin=False,
+                rules_total=27,
+                rules_enabled=27,
+            )
+        )
+    )
     assert payload["worst"] == doctor.LEVEL_WARN
     assert isinstance(payload["summary"], str)
     first = payload["checks"][0]
@@ -213,9 +277,7 @@ def _record(freed: float, dropped: float) -> dict:
 def test_median_drop_pct_handles_odd_and_even_samples():
     assert doctor.median_drop_pct([_record(100, 80)]) == 80.0
     assert doctor.median_drop_pct([_record(100, 60), _record(100, 80)]) == 70.0
-    assert doctor.median_drop_pct(
-        [_record(100, 10), _record(100, 60), _record(100, 90)]
-    ) == 60.0
+    assert doctor.median_drop_pct([_record(100, 10), _record(100, 60), _record(100, 90)]) == 60.0
 
 
 def test_median_drop_pct_ignores_unmeasurable_records():
@@ -240,7 +302,10 @@ def test_settle_ratio_clamps_noise():
 # ---------------------------------------------------------------------------
 def _snapshot(percent=61.0, total=16000.0, available=6000.0, cached=4200.0):
     return types.SimpleNamespace(
-        percent=percent, total_mb=total, available_mb=available, cached_mb=cached,
+        percent=percent,
+        total_mb=total,
+        available_mb=available,
+        cached_mb=cached,
     )
 
 
@@ -318,7 +383,8 @@ def test_cleanup_skips_protected_process(monkeypatch):
         "system_cache_enabled": False,
         "protected_process_names": [os.path.basename(os.sys.executable), "python.exe"],
     }
-    result = cleanup([os.getpid()], options)
+    me = psutil.Process()
+    result = cleanup([(os.getpid(), me.create_time())], options)
     assert result.cleaned_processes == 0
     assert result.skipped_processes >= 1
     assert not result.errors
@@ -352,7 +418,9 @@ def test_commit_percent_handles_missing_limits():
 def test_format_checks_compacts_normal_items():
     checks = doctor.diagnose(doctor.Inputs(is_admin=False))
     text = doctor.summary_text(checks)
-    rendered = __import__("app.ui.settings_doctor", fromlist=["format_checks"]).format_checks(checks)
+    rendered = __import__("app.ui.settings_doctor", fromlist=["format_checks"]).format_checks(
+        checks
+    )
     assert text in rendered
     assert "下一步：" in rendered
     assert "· " in rendered  # 正常项被压成一行
@@ -460,8 +528,6 @@ def test_dashboard_has_composition_card(main_window):
 
 
 def test_dashboard_reclaim_respects_protect_list(main_window):
-    main_window.config.set(
-        "cleanup.protected_process_names", ["a.exe"], autosave=False
-    )
+    main_window.config.set("cleanup.protected_process_names", ["a.exe"], autosave=False)
     main_window.dashboard.set_statuses([_status("a", memory_mb=300.0, name="a.exe")])
     assert "300" not in main_window.dashboard.stat_reclaim.value.text()

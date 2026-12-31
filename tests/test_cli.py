@@ -70,13 +70,15 @@ def test_parse_template_commands() -> None:
 
 def test_cli_template_export_import_roundtrip(tmp_path, capsys) -> None:
     config = Config(str(tmp_path / "config.json"))
-    assert config.add_rule({
-        "id": "custom_local",
-        "name": "本地 Agent",
-        "process_names": ["local-agent.exe"],
-        "cmdline_keywords": ["--serve"],
-        "builtin": False,
-    })
+    assert config.add_rule(
+        {
+            "id": "custom_local",
+            "name": "本地 Agent",
+            "process_names": ["local-agent.exe"],
+            "cmdline_keywords": ["--serve"],
+            "builtin": False,
+        }
+    )
     template = tmp_path / "team.json"
     assert cli.run_export_template(config, str(template)) == 0
     payload = json.loads(template.read_text(encoding="utf-8"))
@@ -177,7 +179,7 @@ def test_cli_ignore_import_reports_and_skips_stale_paths(tmp_path, capsys) -> No
     assert cli.run_import_ignore(config, str(template)) == 0
     out = capsys.readouterr().out
     assert "1 条路径级条目在本机找不到文件" in out
-    assert r"d:\not-here\python.exe" in out          # 路径已 normcase
+    assert r"d:\not-here\python.exe" in out  # 路径已 normcase
     assert len(config.get("monitor.unmatched_ignore")) == 3
 
     skipped = Config(str(tmp_path / "skip.json"))
@@ -223,7 +225,9 @@ def test_export_scan_writes_csv(tmp_path, monkeypatch) -> None:
                     rule_id="doubao",
                     name="豆包",
                     running=True,
-                    processes=[ProcessMatch(pid=9, name="Doubao.exe", memory_mb=100.0, private_mb=60.0)],
+                    processes=[
+                        ProcessMatch(pid=9, name="Doubao.exe", memory_mb=100.0, private_mb=60.0)
+                    ],
                     total_memory_mb=100.0,
                     total_private_mb=60.0,
                 )
@@ -262,9 +266,12 @@ def test_cli_compare_scan_text_and_json(tmp_path, capsys) -> None:
             total_private_mb=mb,
         )
         idle = AgentStatus(
-            rule_id="idle", name="没变化的", running=True,
+            rule_id="idle",
+            name="没变化的",
+            running=True,
             processes=[ProcessMatch(pid=2, name="idle.exe", memory_mb=64.0, private_mb=32.0)],
-            total_memory_mb=64.0, total_private_mb=32.0,
+            total_memory_mb=64.0,
+            total_private_mb=32.0,
         )
         write_csv(rows_from_statuses([status, idle]), path)
 
@@ -454,7 +461,11 @@ def test_export_history_without_records_is_noop(tmp_path, capsys) -> None:
 def test_trim_json_dry_run_is_machine_readable(monkeypatch) -> None:
     """--trim --json 不清理，但要把计划和层级如实交出来。"""
     emitted = {}
-    monkeypatch.setattr(cli, "build_cleanup_plan", lambda *a, **k: ([11, 22], {"system_cache_enabled": True}, ["层级：L2 系统缓存"]))
+    monkeypatch.setattr(
+        cli,
+        "build_cleanup_plan",
+        lambda *a, **k: ([11, 22], {"system_cache_enabled": True}, ["层级：L2 系统缓存"]),
+    )
     monkeypatch.setattr(cli, "_emit_json", lambda payload: emitted.update(payload))
 
     code = cli.run_trim(Config.__new__(Config), {"layer": "l2"}, apply=False, json_out=True)
@@ -478,7 +489,9 @@ def test_trim_json_apply_reports_cache_and_errors(monkeypatch) -> None:
     result.errors = []
     result.duration_ms = 12.5
 
-    monkeypatch.setattr(cli, "build_cleanup_plan", lambda *a, **k: ([11], {"system_cache_enabled": True}, []))
+    monkeypatch.setattr(
+        cli, "build_cleanup_plan", lambda *a, **k: ([11], {"system_cache_enabled": True}, [])
+    )
     monkeypatch.setattr("app.core.memory.cleanup", lambda *a, **k: result)
     monkeypatch.setattr(cli, "_emit_json", lambda payload: emitted.update(payload))
 

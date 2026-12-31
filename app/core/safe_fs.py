@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import os
+import secrets
 import stat
 import tempfile
 from pathlib import Path
@@ -83,6 +84,13 @@ def _stat_is_reparse(info: os.stat_result) -> bool:
     )
 
 
+def _stat_link_count(info: os.stat_result) -> int:
+    try:
+        return max(1, int(getattr(info, "st_nlink", 1) or 1))
+    except (TypeError, ValueError):
+        return 1
+
+
 def _check_parent_chain_no_reparse(path: Path) -> None:
     """逐级检查父目录存在且不是链接 / 重解析点；缺失抛 FileNotFoundError。"""
     current = path.parent
@@ -115,7 +123,7 @@ def _is_plain_no_reparse(path: object, *, want_dir: bool) -> bool:
         return False
     if want_dir:
         return stat.S_ISDIR(info.st_mode)
-    return stat.S_ISREG(info.st_mode)
+    return stat.S_ISREG(info.st_mode) and _stat_link_count(info) <= 1
 
 
 def is_plain_file_no_reparse(path: object) -> bool:
@@ -238,6 +246,8 @@ def _windows_open_no_follow(candidate: Path, flags: int) -> int:
             raise SafePathError(f"目标在打开时是链接 / 重解析点：{candidate}")
         if attrs & file_attribute_directory:
             raise SafePathError(f"目标不是普通文件：{candidate}")
+        if int(getattr(info, "nNumberOfLinks", 1) or 1) > 1:
+            raise SafePathError(f"目标是硬链接，已拒绝打开：{candidate}")
         fd_flags = int(flags) | getattr(os, "O_BINARY", 0)
         os_flags = getattr(os, "O_NOINHERIT", 0)
         fd = msvcrt.open_osfhandle(int(handle), fd_flags | os_flags)
@@ -250,7 +260,7 @@ def _windows_open_no_follow(candidate: Path, flags: int) -> int:
 
 
 def open_no_follow(path: object, flags: int, mode: int = 0o600) -> int:
-    """安全打开本地文件并返回 fd；拒绝链接 / 重解析点与非普通文件。"""
+    """安全打开本地文件并返回 fd；拒绝链接 / 重解析点、硬链接与非普通文件。"""
     candidate = absolute_local_path(path)
     _check_parent_chain_no_reparse(candidate)
     try:
@@ -259,19 +269,19 @@ def open_no_follow(path: object, flags: int, mode: int = 0o600) -> int:
         info = None
     except OSError as exc:
         raise OSError(f"无法检查目标路径：{candidate}（{exc}）") from exc
-    if info is not None and (_stat_is_reparse(info) or not stat.S_ISREG(info.st_mode)):
-        raise SafePathError(f"目标不是可安全打开的普通文件：{candidate}")
+    if info is not None and (
+        _stat_is_reparse(info) or not stat.S_ISREG(info.st_mode) or _stat_link_count(info) > 1
+    ):
+        raise SafePathError(f"目标不是可安全打开的普通文件（或为链接 / 硬链接）：{candidate}")
     if os.name == "nt":
         fd = _windows_open_no_follow(candidate, flags)
     else:
-        safe_flags = (
-            int(flags) | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-        )
+        safe_flags = int(flags) | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
         fd = os.open(str(candidate), safe_flags, mode)
     try:
         opened = os.fstat(fd)
-        if not stat.S_ISREG(opened.st_mode):
-            raise SafePathError(f"打开结果不是普通文件：{candidate}")
+        if not stat.S_ISREG(opened.st_mode) or _stat_link_count(opened) > 1:
+            raise SafePathError(f"打开结果不是普通单链接文件：{candidate}")
     except Exception:
         os.close(fd)
         raise
@@ -288,7 +298,9 @@ def read_bounded_no_follow(path: object, max_bytes: int) -> bytes:
     try:
         info = os.fstat(fd)
         if info.st_size > max_bytes:
-            raise OSError(f"文件过大（上限 {max_bytes} B）：{candidate}")
+            raise OSError(
+                f"文件过大（超过 {max_bytes // 1024} KB 上限，上限 {max_bytes} B）：{candidate}"
+            )
         chunks: List[bytes] = []
         remaining = max_bytes + 1
         while remaining > 0:
@@ -330,13 +342,17 @@ def write_new_atomic_no_follow(
         existing = os.lstat(target)
     except FileNotFoundError:
         existing = None
-    if existing is not None and (_stat_is_reparse(existing) or not stat.S_ISREG(existing.st_mode)):
-        raise SafePathError(f"拒绝覆盖链接 / 重解析点或非普通文件：{target}")
+    if existing is not None and (
+        _stat_is_reparse(existing)
+        or not stat.S_ISREG(existing.st_mode)
+        or _stat_link_count(existing) > 1
+    ):
+        raise SafePathError(f"拒绝覆盖链接 / 重解析点、硬链接或非普通文件：{target}")
     payload = _to_bytes(data)
-    fd, temp_name = tempfile.mkstemp(
-        prefix=f".{target.name}.", suffix=".tmp", dir=str(parent)
-    )
+    fd, temp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=str(parent))
     temp_path = Path(temp_name)
+    backup_path: Optional[Path] = None
+    replaced = False
     try:
         with contextlib.suppress(OSError):
             os.chmod(temp_path, mode)
@@ -353,19 +369,110 @@ def write_new_atomic_no_follow(
             again = os.lstat(target)
         except FileNotFoundError:
             again = None
-        if again is not None and (_stat_is_reparse(again) or not stat.S_ISREG(again.st_mode)):
-            raise SafePathError(f"替换前目标变成链接 / 重解析点或非普通文件：{target}")
+        if again is not None and (
+            _stat_is_reparse(again)
+            or not stat.S_ISREG(again.st_mode)
+            or _stat_link_count(again) > 1
+        ):
+            raise SafePathError(f"替换前目标变成链接 / 重解析点、硬链接或非普通文件：{target}")
+        if again is not None:
+            backup_path = parent / f".{target.name}.{secrets.token_hex(6)}.bak"
+            try:
+                os.link(str(target), str(backup_path))
+            except OSError:
+                backup_path = None
         os.replace(str(temp_path), str(target))
-        if not is_plain_file_no_reparse(target):
-            raise SafePathError(f"替换后目标不是普通文件：{target}")
+        replaced = True
+        try:
+            _check_parent_chain_no_reparse(target)
+            post = os.lstat(target)
+            if (
+                _stat_is_reparse(post)
+                or not stat.S_ISREG(post.st_mode)
+                or _stat_link_count(post) > 1
+            ):
+                raise SafePathError(f"替换后目标不是普通单链接文件：{target}")
+        except BaseException:
+            # 后置校验失败：有备份则回滚旧文件，无备份则清理新写入目标，避免留下异常状态。
+            if backup_path is not None:
+                with contextlib.suppress(OSError):
+                    os.replace(str(backup_path), str(target))
+                    backup_path = None
+            else:
+                with contextlib.suppress(OSError):
+                    os.unlink(str(target))
+            raise
+        if backup_path is not None:
+            with contextlib.suppress(OSError):
+                os.unlink(str(backup_path))
         return target
     except BaseException:
         if fd >= 0:
             with contextlib.suppress(OSError):
                 os.close(fd)
-        with contextlib.suppress(OSError):
-            temp_path.unlink()
+        if not replaced:
+            with contextlib.suppress(OSError):
+                temp_path.unlink()
+        if backup_path is not None:
+            with contextlib.suppress(OSError):
+                backup_path.unlink()
         raise
+
+
+def owner_only_sddl() -> str:
+    """返回仅当前用户完全控制的受保护 DACL（SDDL）；非 Windows 返回空串。"""
+    if os.name != "nt":
+        return ""
+    try:
+        sid = current_user_sid()
+    except OSError:
+        return ""
+    if not sid:
+        return ""
+    return f"D:P(A;;FA;;;{sid})"
+
+
+def write_private_temp(
+    directory: str | os.PathLike[str],
+    prefix: str,
+    suffix: str,
+    data: bytes | bytearray | memoryview | str,
+) -> Path:
+    """在仅当前用户可访问的目录中独占创建随机临时文件并写入内容。"""
+    dir_path = Path(directory)
+    ensure_plain_dir(dir_path.parent, mode=0o700)
+    target_dir = ensure_private_dir(dir_path, sddl=owner_only_sddl())
+    payload = _to_bytes(data)
+    name = f"{prefix}{secrets.token_hex(12)}{suffix}"
+    path = target_dir / name
+    flags = (
+        os.O_WRONLY
+        | os.O_CREAT
+        | os.O_EXCL
+        | getattr(os, "O_BINARY", 0)
+        | getattr(os, "O_NOINHERIT", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+    )
+    fd = open_no_follow(path, flags, 0o600)
+    try:
+        view = memoryview(payload)
+        while view:
+            written = os.write(fd, view)
+            if written <= 0:
+                raise OSError(f"写入临时文件失败：{path}")
+            view = view[written:]
+        with contextlib.suppress(OSError):
+            os.fsync(fd)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.close(fd)
+        with contextlib.suppress(OSError):
+            path.unlink()
+        raise
+    else:
+        with contextlib.suppress(OSError):
+            os.close(fd)
+    return path
 
 
 def ensure_private_dir(path: object, sddl: str = "") -> Path:
@@ -574,7 +681,9 @@ def current_user_sid() -> str:
 
     token = wintypes.HANDLE()
     if not advapi32.OpenProcessToken(
-        kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)  # TOKEN_QUERY
+        kernel32.GetCurrentProcess(),
+        0x0008,
+        ctypes.byref(token),  # TOKEN_QUERY
     ):
         raise OSError(f"打开当前进程令牌失败（Windows 错误 {ctypes.get_last_error()}）")
     try:
@@ -583,9 +692,7 @@ def current_user_sid() -> str:
         if needed.value <= 0:
             raise OSError("无法获取当前用户令牌信息长度")
         buffer = ctypes.create_string_buffer(needed.value)
-        if not advapi32.GetTokenInformation(
-            token, 1, buffer, needed.value, ctypes.byref(needed)
-        ):
+        if not advapi32.GetTokenInformation(token, 1, buffer, needed.value, ctypes.byref(needed)):
             raise OSError(f"读取当前用户令牌失败（Windows 错误 {ctypes.get_last_error()}）")
         # TOKEN_USER 第一个字段就是 SID_AND_ATTRIBUTES.Sid 指针
         sid_ptr = ctypes.c_void_p.from_buffer(buffer).value

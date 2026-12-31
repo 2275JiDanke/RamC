@@ -6,13 +6,13 @@
     "component": {
       "type": "application",
       "name": "RamC",
-      "version": "beta0.0.1"
+      "version": "beta0.1.0"
     },
     "tools": [
       {
         "vendor": "RamC",
         "name": "release_sbom",
-        "version": "beta0.0.1"
+        "version": "beta0.1.0"
       }
     ],
     "properties": [

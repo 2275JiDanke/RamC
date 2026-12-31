@@ -43,7 +43,7 @@ class ThemeRegistry:
             return
         try:
             self._extras.append(weakref.ref(target))
-        except TypeError:      # 不支持弱引用（极少见）：直接忽略，避免拖住对象
+        except TypeError:  # 不支持弱引用（极少见）：直接忽略，避免拖住对象
             logger.debug("对象不支持弱引用，跳过主题登记: %r", type(target))
 
     def replay(self, root: Optional[QWidget] = None) -> int:

@@ -26,7 +26,10 @@ logger = get_logger("services.scan")
 
 
 class _ScanSignals(QObject):
-    done = Signal(object, object, float, object)   # statuses, unmatched, elapsed_ms, timings
+    done = Signal(
+        object, object, float, object, object
+    )  # statuses, unmatched, elapsed_ms, timings, context
+    samples = Signal(object)  # List[ProcessSample]，仅守护启用时采集
     failed = Signal(str)
 
 
@@ -38,13 +41,17 @@ class _ScanTask(QRunnable):
         idle_cpu_max: Optional[float],
         unmatched_ignore: List[str],
         signals: _ScanSignals,
+        context_provider: Optional[Callable[[], Any]] = None,
+        collect_all_processes: bool = False,
     ) -> None:
         super().__init__()
         self._scanner = scanner
-        self._rules = rules          # GUI 线程取的规则快照，工作线程只读
+        self._rules = rules  # GUI 线程取的规则快照，工作线程只读
         self._idle_cpu_max = idle_cpu_max
         self._unmatched_ignore = unmatched_ignore
         self._signals = signals
+        self._context_provider = context_provider
+        self._collect_all_processes = bool(collect_all_processes)
         self.setAutoDelete(True)
 
     def run(self) -> None:  # 在工作线程执行
@@ -54,26 +61,41 @@ class _ScanTask(QRunnable):
                 self._idle_cpu_max,
                 collect_unmatched=True,
                 unmatched_ignore=self._unmatched_ignore,
+                collect_all_processes=self._collect_all_processes,
             )
         except Exception as exc:  # noqa: BLE001 - 扫描失败不应终止后台循环
             with contextlib.suppress(RuntimeError):
                 self._signals.failed.emit(str(exc))
             return
+        # AP114：场景 / 内存 / 电池等只读快照顺手在扫描线程里取，随结果一并回传，
+        # 把 Win32 / 注册表 / 性能计数器探测从 GUI 线程移走。探测失败降级为
+        # None，由 GUI 侧按原有兜底路径处理，不能影响扫描结果本身。
+        context: Any = None
+        if self._context_provider is not None:
+            try:
+                context = self._context_provider()
+            except Exception as exc:  # noqa: BLE001 - 快照失败不影响扫描
+                logger.debug("扫描上下文采集失败：%s", exc)
+                context = None
         with contextlib.suppress(RuntimeError):
             self._signals.done.emit(
                 statuses,
                 list(self._scanner.last_unmatched),
                 self._scanner.last_scan_ms,
                 self._scanner.last_timings,
+                context,
             )
+            if self._collect_all_processes:
+                self._signals.samples.emit(list(self._scanner.last_process_samples))
 
 
 class ScanService(QObject):
     """按间隔驱动扫描，并把结果以信号形式交给 UI。"""
 
-    statusesReady = Signal(object, float)   # List[AgentStatus], 耗时 ms
-    timingsReady = Signal(object)           # ScanTimings：分阶段耗时诊断
-    unmatchedReady = Signal(object)          # List[ProcessMatch]：未识别的高内存进程
+    statusesReady = Signal(object, float, object)  # List[AgentStatus], 耗时 ms, 上下文快照
+    timingsReady = Signal(object)  # ScanTimings：分阶段耗时诊断
+    unmatchedReady = Signal(object)  # List[ProcessMatch]：未识别的高内存进程
+    processSamplesReady = Signal(object)  # List[ProcessSample]：守护用全进程快照
     failed = Signal(str)
     busyChanged = Signal(bool)
 
@@ -83,15 +105,21 @@ class ScanService(QObject):
         rules_provider: Callable[[], List[Dict[str, Any]]],
         monitor_provider: Optional[Callable[[], Dict[str, Any]]] = None,
         parent: Optional[QObject] = None,
+        *,
+        context_provider: Optional[Callable[[], Any]] = None,
+        guard_provider: Optional[Callable[[], bool]] = None,
     ) -> None:
         super().__init__(parent)
         self._scanner = scanner
-        self._rules_provider = rules_provider   # 必须只在 GUI 线程调用
+        self._rules_provider = rules_provider  # 必须只在 GUI 线程调用
         # 扫描要用的监控参数（目前只有「空闲 CPU 上限」）同样在 GUI 线程取快照，
         # 否则工作线程会在扫描途中直接读 Config —— 违反「Config 仅 GUI 线程读写」。
         self._monitor_provider = monitor_provider
+        self._context_provider = context_provider
+        self._guard_provider = guard_provider
         self._signals = _ScanSignals(self)
         self._signals.done.connect(self._on_done)
+        self._signals.samples.connect(self.processSamplesReady.emit)
         self._signals.failed.connect(self._on_failed)
 
         self._pool = QThreadPool(self)
@@ -137,7 +165,7 @@ class ScanService(QObject):
         self._busy = True
         self._pending = False
         self.busyChanged.emit(True)
-        rules = self._rules_provider()   # 在 GUI 线程取快照，交给工作线程只读
+        rules = self._rules_provider()  # 在 GUI 线程取快照，交给工作线程只读
         idle_cpu_max: Optional[float] = None
         unmatched_ignore: List[str] = []
         if self._monitor_provider is not None:
@@ -148,8 +176,22 @@ class ScanService(QObject):
             ignored = monitor.get("unmatched_ignore")
             if isinstance(ignored, list):
                 unmatched_ignore = [str(item) for item in ignored if str(item).strip()]
+        collect_all_processes = False
+        if self._guard_provider is not None:
+            try:
+                collect_all_processes = bool(self._guard_provider())
+            except Exception:  # noqa: BLE001 - 守护状态读取失败不影响普通扫描
+                collect_all_processes = False
         self._pool.start(
-            _ScanTask(self._scanner, rules, idle_cpu_max, unmatched_ignore, self._signals)
+            _ScanTask(
+                self._scanner,
+                rules,
+                idle_cpu_max,
+                unmatched_ignore,
+                self._signals,
+                self._context_provider,
+                collect_all_processes=collect_all_processes,
+            )
         )
 
     def shutdown(self, wait_ms: int = 2500) -> bool:
@@ -169,11 +211,12 @@ class ScanService(QObject):
         unmatched: object,
         elapsed_ms: float,
         timings: object,
+        context: object = None,
     ) -> None:
         if self._shutdown:
             return
         self._finish()
-        self.statusesReady.emit(statuses, elapsed_ms)
+        self.statusesReady.emit(statuses, elapsed_ms, context)
         self.timingsReady.emit(timings)
         self.unmatchedReady.emit(unmatched)
 

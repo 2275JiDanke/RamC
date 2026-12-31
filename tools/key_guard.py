@@ -65,9 +65,7 @@ def current_user_sid() -> str | None:
         kernel32.LocalFree.restype = wintypes.HLOCAL
 
         token = wintypes.HANDLE()
-        if not advapi32.OpenProcessToken(
-            kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)
-        ):
+        if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
             return None
         try:
             size = wintypes.DWORD(0)
@@ -75,9 +73,7 @@ def current_user_sid() -> str | None:
             if size.value <= 0:
                 return None
             buffer = ctypes.create_string_buffer(size.value)
-            if not advapi32.GetTokenInformation(
-                token, 1, buffer, size.value, ctypes.byref(size)
-            ):
+            if not advapi32.GetTokenInformation(token, 1, buffer, size.value, ctypes.byref(size)):
                 return None
             sid_ptr = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_void_p))[0]
             sid_text = wintypes.LPWSTR()
@@ -163,7 +159,11 @@ def restrict_private_file(path: Path) -> None:
             raise OSError(f"收紧私钥权限失败：{exc}") from exc
         if result.returncode != 0:
             raw = result.stderr or result.stdout or b""
-            detail = raw.decode("mbcs", "replace").strip() if os.name == "nt" else raw.decode("utf-8", "replace").strip()
+            detail = (
+                raw.decode("mbcs", "replace").strip()
+                if os.name == "nt"
+                else raw.decode("utf-8", "replace").strip()
+            )
             raise OSError(f"收紧私钥权限失败：{detail or result.returncode}")
         # 某些 Windows 配置（如标准用户配置目录）下 /inheritance:r 会把继承 ACE 复制为显式条目，
         # /grant:r 只替换当前用户那条，SYSTEM / Administrators 等仍会残留；逐条移除其它 SID 再复核。
@@ -191,7 +191,11 @@ def restrict_private_file(path: Path) -> None:
                 raise OSError(f"清理私钥文件多余 ACL 条目失败：{exc}") from exc
             if removed.returncode != 0:
                 raw = removed.stderr or removed.stdout or b""
-                detail = raw.decode("mbcs", "replace").strip() if os.name == "nt" else raw.decode("utf-8", "replace").strip()
+                detail = (
+                    raw.decode("mbcs", "replace").strip()
+                    if os.name == "nt"
+                    else raw.decode("utf-8", "replace").strip()
+                )
                 raise OSError(f"清理私钥文件多余 ACL 条目失败：{detail or removed.returncode}")
         _assert_private_acl(target, sid)
         return
@@ -203,9 +207,11 @@ def _reject_target_link(target: Path) -> None:
         info = safe_fs.lstat_no_follow(target)
     except FileNotFoundError:
         return
-    if stat.S_ISLNK(info.st_mode) or (
-        getattr(info, "st_file_attributes", 0) & 0x400
-    ) or not stat.S_ISREG(info.st_mode):
+    if (
+        stat.S_ISLNK(info.st_mode)
+        or (getattr(info, "st_file_attributes", 0) & 0x400)
+        or not stat.S_ISREG(info.st_mode)
+    ):
         raise OSError(f"拒绝覆盖符号链接 / 重解析点或非普通文件：{target}")
 
 
@@ -217,9 +223,7 @@ def write_private_bytes(path: Path, data: bytes) -> None:
     if not safe_fs.is_plain_dir_no_reparse(parent):
         raise OSError(f"私钥父目录不存在或是链接 / 重解析点：{parent}")
     _reject_target_link(target)
-    fd, temp_name = tempfile.mkstemp(
-        prefix=f".{target.name}.", suffix=".tmp", dir=str(parent)
-    )
+    fd, temp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=str(parent))
     temp_path = Path(temp_name)
     try:
         # 空临时文件先收紧 ACL，确认通过后才写入私钥明文

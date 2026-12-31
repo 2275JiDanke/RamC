@@ -41,7 +41,20 @@ BANNED_TOOLS = {
     "signtool.exe",
 }
 
-SUBPROCESS_FUNCS = {"run", "Popen", "call", "check_call", "check_output", "system"}
+SUBPROCESS_FUNCS = {
+    "run",
+    "Popen",
+    "call",
+    "check_call",
+    "check_output",
+    "system",
+    "start",
+    "popen",
+    "getoutput",
+    "getstatusoutput",
+    "create_subprocess_exec",
+    "create_subprocess_shell",
+}
 
 # 这些模块负责写持久化状态 / 策略 / 备份 / 配置，写入必须走临时文件 + os.replace
 # 或带 O_NOFOLLOW 的显式打开，不能直接跟随路径写入或拷贝。
@@ -58,10 +71,13 @@ SENSITIVE_WRITE_MODULES = (
     "app/core/notifications.py",
     "app/core/single_instance.py",
     "app/core/stability.py",
+    "app/core/diagnostic.py",
+    "app/core/scene_snapshot.py",
     "app/core/safe_fs.py",
     "tools/key_guard.py",
     "tools/policy_sign.py",
     "tools/update_sign.py",
+    "tools/rule_pack_sign.py",
 )
 
 
@@ -142,11 +158,11 @@ def _collect_constant_strings(tree: ast.AST) -> Dict[str, List[str]]:
                     env.setdefault(name, []).extend(values)
         elif isinstance(node, ast.AnnAssign) and node.value is not None:
             name = _target_root(node.target)
-            values = _literal_strings(node.value, env)
-            if name and values:
-                env.setdefault(name, []).extend(values)
-    # 两轮传播，处理 a = "cmd"; b = a
-    for _ in range(3):
+            ann_values = _literal_strings(node.value, env)
+            if name and ann_values:
+                env.setdefault(name, []).extend(ann_values)
+    # 多轮传播：a = "cmd"; b = a；args = ["cmd"]; args.append("x")；self.exe = "cmd"
+    for _ in range(4):
         changed = False
         for node in ast.walk(tree):
             if isinstance(node, ast.Assign):
@@ -158,6 +174,21 @@ def _collect_constant_strings(tree: ast.AST) -> Dict[str, List[str]]:
                     if name and not set(values).issubset(env.get(name, [])):
                         env.setdefault(name, []).extend(values)
                         changed = True
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                method = node.func.attr
+                if method not in {"append", "extend", "insert"}:
+                    continue
+                name = _target_root(node.func.value)
+                if not name:
+                    continue
+                extra_values: List[str] = []
+                if method == "append" and node.args or method == "extend" and node.args:
+                    extra_values = _literal_strings(node.args[0], env)
+                elif method == "insert" and len(node.args) >= 2:
+                    extra_values = _literal_strings(node.args[1], env)
+                if extra_values and not set(extra_values).issubset(env.get(name, [])):
+                    env.setdefault(name, []).extend(values[:32])
+                    changed = True
         if not changed:
             break
     return env
@@ -169,6 +200,8 @@ def _literal_strings(node: ast.AST, env: Dict[str, List[str]]) -> List[str]:
         return [node.value]
     if isinstance(node, ast.Name):
         return list(env.get(node.id, []))
+    if isinstance(node, ast.Attribute):
+        return list(env.get(_target_root(node), []))
     if isinstance(node, ast.JoinedStr):
         parts: List[str] = []
         for value in node.values:
@@ -223,9 +256,7 @@ def _first_token_predicates(strings: Sequence[str]) -> Tuple[List[str], List[str
             bare.append(raw)
             continue
         # 绝对路径（盘符 / 正斜杠 / 反斜杠）是安全的；否则纯字符串命令走 PATH
-        if " " in text and not (
-            len(text) >= 2 and text[1] == ":" or text.startswith(("/", "\\"))
-        ):
+        if " " in text and not (len(text) >= 2 and text[1] == ":" or text.startswith(("/", "\\"))):
             string_cmd.append(raw)
     return bare, string_cmd
 
@@ -233,6 +264,29 @@ def _first_token_predicates(strings: Sequence[str]) -> Tuple[List[str], List[str
 # ---------------------------------------------------------------------------
 # PATH
 # ---------------------------------------------------------------------------
+def _shell_value_enabled(node: ast.AST) -> bool:
+    """shell 参数是否可能为真：只接受字面量 False / None / 0。"""
+    if isinstance(node, ast.Constant):
+        value = node.value
+        if value is False or value is None:
+            return False
+        return not (isinstance(value, (int, float)) and not isinstance(value, bool) and value == 0)
+    return True
+
+
+def _command_head_expr(first: ast.AST) -> ast.AST:
+    if isinstance(first, ast.Starred):
+        first = first.value
+    if isinstance(first, (ast.List, ast.Tuple)) and first.elts:
+        head = first.elts[0]
+        if isinstance(head, ast.Starred):
+            head = head.value
+            if isinstance(head, (ast.List, ast.Tuple)) and head.elts:
+                return head.elts[0]
+        return head
+    return first
+
+
 def scan_path_tools(source: str, filename: str = "<memory>") -> List[GuardIssue]:
     try:
         tree = ast.parse(source)
@@ -247,10 +301,21 @@ def scan_path_tools(source: str, filename: str = "<memory>") -> List[GuardIssue]
         chain = _attr_chain(node.func)
         name = _call_name(node)
         module = chain.rsplit(".", 1)[0] if "." in chain else ""
+        allowed_module = module in {
+            "subprocess",
+            "os",
+            "asyncio",
+            "asyncio.subprocess",
+        } or module.endswith(".subprocess")
 
         if name == "system" and chain in {"os.system", "subprocess.system"}:
             issues.append(
-                GuardIssue("PATH_OS_SYSTEM", filename, node.lineno, "禁止 os.system，改用参数列表 + 绝对路径")
+                GuardIssue(
+                    "PATH_OS_SYSTEM",
+                    filename,
+                    node.lineno,
+                    "禁止 os.system，改用参数列表 + 绝对路径",
+                )
             )
             continue
 
@@ -267,22 +332,30 @@ def scan_path_tools(source: str, filename: str = "<memory>") -> List[GuardIssue]
                     )
                 )
 
-        if name in SUBPROCESS_FUNCS and module in {"subprocess", "os", ""}:
+        if name in SUBPROCESS_FUNCS and allowed_module:
+            if name == "create_subprocess_shell":
+                issues.append(
+                    GuardIssue(
+                        "PATH_SHELL_TRUE",
+                        filename,
+                        node.lineno,
+                        "禁止 asyncio.create_subprocess_shell（隐式 shell）",
+                    )
+                )
             for kw in node.keywords:
-                if kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
+                if kw.arg == "shell" and _shell_value_enabled(kw.value):
                     issues.append(
-                        GuardIssue("PATH_SHELL_TRUE", filename, node.lineno, "禁止 subprocess shell=True")
+                        GuardIssue(
+                            "PATH_SHELL_TRUE",
+                            filename,
+                            node.lineno,
+                            "禁止 subprocess/asyncio shell=True/shell=1",
+                        )
                     )
             if not node.args:
                 continue
             first = node.args[0]
-            # 只检查命令名（列表/元组的第一个元素），不能把脚本参数当命令名
-            if isinstance(first, (ast.List, ast.Tuple)):
-                if not first.elts:
-                    continue
-                command_expr = first.elts[0]
-            else:
-                command_expr = first
+            command_expr = _command_head_expr(first)
             strings = _literal_strings(command_expr, env)
             is_plain_string_command = not isinstance(first, (ast.List, ast.Tuple))
             bare, string_cmd = _first_token_predicates(strings)
@@ -304,10 +377,10 @@ def scan_path_tools(source: str, filename: str = "<memory>") -> List[GuardIssue]
                         f"字符串命令走 PATH：{string_cmd[0][:60]!r}",
                     )
                 )
-            elif not isinstance(first, (ast.List, ast.Tuple)) and isinstance(first, ast.Constant) and isinstance(first.value, str):
+            elif isinstance(command_expr, ast.Constant) and isinstance(command_expr.value, str):
                 # 字符串不是绝对路径也没有空格，例如 "cmd" 已由上面命中；其余如
                 # "tool" 同样应走显式路径，这里只记录不以盘符/斜杠开头的情况
-                text = first.value.strip()
+                text = command_expr.value.strip()
                 if text and not (len(text) >= 2 and text[1] == ":" or text.startswith(("/", "\\"))):
                     issues.append(
                         GuardIssue(
@@ -323,12 +396,14 @@ def scan_path_tools(source: str, filename: str = "<memory>") -> List[GuardIssue]
 # ---------------------------------------------------------------------------
 # AutoText
 # ---------------------------------------------------------------------------
-_SAFE_QT_WRAPPERS = {"escape_qt_text", "_html_escape", "escaped_next_step"}
+_SAFE_QT_WRAPPERS = {"escape_qt_text", "_html_escape", "escaped_next_step", "escape"}
 _MSGBOX_STATIC_METHODS = {"information", "warning", "critical", "question"}
 
 
 def _is_constant_scalar(node: ast.AST) -> bool:
-    return isinstance(node, ast.Constant) and isinstance(node.value, (str, int, float, bool, type(None)))
+    return isinstance(node, ast.Constant) and isinstance(
+        node.value, (str, int, float, bool, type(None))
+    )
 
 
 def _is_safe_autotext_expr(node: Optional[ast.AST]) -> bool:
@@ -343,15 +418,22 @@ def _is_safe_autotext_expr(node: Optional[ast.AST]) -> bool:
         if last in _SAFE_QT_WRAPPERS:
             return True
         if last in {"tr", "translate_text"}:
-            if not node.args or not isinstance(node.args[0], ast.Constant) or not isinstance(node.args[0].value, str):
+            if (
+                not node.args
+                or not isinstance(node.args[0], ast.Constant)
+                or not isinstance(node.args[0].value, str)
+            ):
                 return False
             return all(_is_constant_scalar(arg) for arg in node.args[1:]) and all(
                 _is_constant_scalar(kw.value) for kw in node.keywords
             )
         if last == "with_next_step":
-            return bool(node.args) and _is_safe_autotext_expr(node.args[0]) and all(
-                _is_constant_scalar(arg) for arg in node.args[1:]
-            ) and all(_is_constant_scalar(kw.value) for kw in node.keywords)
+            return (
+                bool(node.args)
+                and _is_safe_autotext_expr(node.args[0])
+                and all(_is_constant_scalar(arg) for arg in node.args[1:])
+                and all(_is_constant_scalar(kw.value) for kw in node.keywords)
+            )
         return False
     if isinstance(node, ast.BinOp):
         return _is_safe_autotext_expr(node.left) and _is_safe_autotext_expr(node.right)
@@ -365,6 +447,44 @@ def _is_safe_autotext_expr(node: Optional[ast.AST]) -> bool:
             or (isinstance(value, ast.FormattedValue) and _is_constant_scalar(value.value))
             for value in node.values
         )
+    return False
+
+
+def _is_safe_richtext_expr(node: Optional[ast.AST]) -> bool:
+    """显式 RichText 的动态内容必须逐段转义，不能把未转义外部文本拼入 HTML。"""
+    if node is None:
+        return True
+    if _is_constant_scalar(node):
+        return True
+    if isinstance(node, ast.Call):
+        last = (_attr_chain(node.func) or _call_name(node)).rsplit(".", 1)[-1]
+        if last in {"escape", "escape_qt_text", "_html_escape", "escaped_next_step"}:
+            return True
+        if last in {"tr", "translate_text"}:
+            return (
+                bool(node.args)
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+                and all(_is_constant_scalar(arg) for arg in node.args[1:])
+                and all(_is_constant_scalar(kw.value) for kw in node.keywords)
+            )
+        return False
+    if isinstance(node, ast.BinOp):
+        return _is_safe_richtext_expr(node.left) and _is_safe_richtext_expr(node.right)
+    if isinstance(node, ast.IfExp):
+        return _is_safe_richtext_expr(node.body) and _is_safe_richtext_expr(node.orelse)
+    if isinstance(node, ast.BoolOp):
+        return all(_is_safe_richtext_expr(value) for value in node.values)
+    if isinstance(node, ast.JoinedStr):
+        for value in node.values:
+            if isinstance(value, ast.Constant):
+                continue
+            if isinstance(value, ast.FormattedValue):
+                if _is_constant_scalar(value.value) or _is_safe_richtext_expr(value.value):
+                    continue
+                return False
+            return False
+        return True
     return False
 
 
@@ -392,7 +512,11 @@ def scan_autotext(source: str, filename: str = "<memory>") -> List[GuardIssue]:
             if isinstance(node, (ast.Assign, ast.AnnAssign)):
                 value = node.value
                 targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                if value is not None and isinstance(value, ast.Call) and _call_name(value) == "QLabel":
+                if (
+                    value is not None
+                    and isinstance(value, ast.Call)
+                    and _call_name(value) == "QLabel"
+                ):
                     first = value.args[0] if value.args else None
                     dynamic = first is not None and not (
                         isinstance(first, ast.Constant) and isinstance(first.value, str)
@@ -405,7 +529,11 @@ def scan_autotext(source: str, filename: str = "<memory>") -> List[GuardIssue]:
                         if dynamic:
                             dynamic_labels.setdefault(name, value.lineno)
                 # 常见变体：文本来自局部变量、返回值或表达式
-                if value is not None and isinstance(value, ast.Call) and _call_name(value) == "QLabel":
+                if (
+                    value is not None
+                    and isinstance(value, ast.Call)
+                    and _call_name(value) == "QLabel"
+                ):
                     continue
             if isinstance(node, ast.Call):
                 call_name = _call_name(node)
@@ -500,7 +628,7 @@ def scan_autotext(source: str, filename: str = "<memory>") -> List[GuardIssue]:
                     dynamic_labels.setdefault(receiver, node.lineno)
 
         for label, line in sorted(dynamic_labels.items(), key=lambda kv: kv[1]):
-            # 显式 RichText 是调用方有意使用富文本（内容自行转义），不属于 AutoText 风险
+            # 显式 RichText 是调用方有意使用富文本，仍需逐段转义动态内容
             if label not in plain_labels and label not in rich_labels:
                 issues.append(
                     GuardIssue(
@@ -508,6 +636,26 @@ def scan_autotext(source: str, filename: str = "<memory>") -> List[GuardIssue]:
                         filename,
                         line,
                         f"{label} 动态文本未显式 setTextFormat(Qt.PlainText)",
+                    )
+                )
+
+        for node in ast.walk(unit):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                continue
+            if node.func.attr != "setText" or not node.args:
+                continue
+            receiver = _attr_chain(node.func.value)
+            if receiver not in rich_labels:
+                continue
+            if isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                continue
+            if not _is_safe_richtext_expr(node.args[0]):
+                issues.append(
+                    GuardIssue(
+                        "AUTOTEXT_DYNAMIC_RICHTEXT",
+                        filename,
+                        node.lineno,
+                        f"{receiver} 显式 RichText 拼入未转义动态内容，请用 html.escape / escape_qt_text",
                     )
                 )
     return issues
@@ -547,11 +695,13 @@ def scan_unbounded_json(source: str, filename: str = "<memory>") -> List[GuardIs
             changed = False
             for node in ast.walk(unit):
                 if isinstance(node, ast.Assign):
-                    if _is_file_read_expr(node.value) or (
-                        isinstance(node.value, ast.Name) and node.value.id in tainted
-                    ) or any(
-                        isinstance(sub, ast.Name) and sub.id in tainted
-                        for sub in ast.walk(node.value)
+                    if (
+                        _is_file_read_expr(node.value)
+                        or (isinstance(node.value, ast.Name) and node.value.id in tainted)
+                        or any(
+                            isinstance(sub, ast.Name) and sub.id in tainted
+                            for sub in ast.walk(node.value)
+                        )
                     ):
                         for target in node.targets:
                             name = _target_root(target)
@@ -601,9 +751,7 @@ def scan_unbounded_json(source: str, filename: str = "<memory>") -> List[GuardIs
                 continue
             arg = node.args[0]
             direct = _is_file_read_expr(arg)
-            indirect = any(
-                isinstance(sub, ast.Name) and sub.id in tainted for sub in ast.walk(arg)
-            )
+            indirect = any(isinstance(sub, ast.Name) and sub.id in tainted for sub in ast.walk(arg))
             if direct or indirect:
                 issues.append(
                     GuardIssue(
@@ -676,8 +824,10 @@ def scan_following_writes(source: str, filename: str = "<memory>") -> List[Guard
                 )
             )
         elif name == "open" and chain in {"open", "io.open"}:
-            mode = node.args[1] if len(node.args) > 1 else next(
-                (kw.value for kw in node.keywords if kw.arg == "mode"), None
+            mode = (
+                node.args[1]
+                if len(node.args) > 1
+                else next((kw.value for kw in node.keywords if kw.arg == "mode"), None)
             )
             if _mode_is_write(mode):
                 issues.append(
@@ -688,10 +838,16 @@ def scan_following_writes(source: str, filename: str = "<memory>") -> List[Guard
                         "敏感模块直接 open(..., 写模式) 会跟随符号链接/重解析点",
                     )
                 )
-        elif name == "open" and isinstance(node.func, ast.Attribute) and chain.startswith("self.") is False:
+        elif (
+            name == "open"
+            and isinstance(node.func, ast.Attribute)
+            and chain.startswith("self.") is False
+        ):
             # Path.open(mode)
-            mode = node.args[0] if node.args else next(
-                (kw.value for kw in node.keywords if kw.arg == "mode"), None
+            mode = (
+                node.args[0]
+                if node.args
+                else next((kw.value for kw in node.keywords if kw.arg == "mode"), None)
             )
             if chain.endswith(".open") and _mode_is_write(mode):
                 issues.append(
@@ -755,10 +911,7 @@ def scan_resolved_writes(source: str, filename: str = "<memory>") -> List[GuardI
     def _is_resolved(expr: ast.AST) -> bool:
         if _contains_resolve(expr):
             return True
-        return any(
-            isinstance(sub, ast.Name) and sub.id in resolved_names
-            for sub in ast.walk(expr)
-        )
+        return any(isinstance(sub, ast.Name) and sub.id in resolved_names for sub in ast.walk(expr))
 
     issues: List[GuardIssue] = []
     for node in ast.walk(tree):
@@ -801,15 +954,19 @@ def _write_target_exprs(call: ast.Call) -> List[ast.AST]:
     if chain in {"shutil.copy", "shutil.copy2", "shutil.copyfile", "shutil.move"}:
         return list(call.args[1:2])
     if name == "open" and chain in {"open", "io.open"}:
-        mode = call.args[1] if len(call.args) > 1 else next(
-            (kw.value for kw in call.keywords if kw.arg == "mode"), None
+        mode = (
+            call.args[1]
+            if len(call.args) > 1
+            else next((kw.value for kw in call.keywords if kw.arg == "mode"), None)
         )
         return list(call.args[:1]) if _mode_is_write(mode) else []
     if isinstance(call.func, ast.Attribute) and name in {"write_text", "write_bytes"}:
         return [call.func.value]
     if isinstance(call.func, ast.Attribute) and name == "open" and chain.endswith(".open"):
-        mode = call.args[0] if call.args else next(
-            (kw.value for kw in call.keywords if kw.arg == "mode"), None
+        mode = (
+            call.args[0]
+            if call.args
+            else next((kw.value for kw in call.keywords if kw.arg == "mode"), None)
         )
         return [call.func.value] if _mode_is_write(mode) else []
     if chain.startswith(("safe_fs.", "key_guard.", "winpath.")) and name in {
@@ -855,8 +1012,7 @@ def scan_unresolvable_writes(source: str, filename: str = "<memory>") -> List[Gu
                 if value is None:
                     continue
                 bad = _unresolvable_path_expr(value) or any(
-                    isinstance(sub, ast.Name) and sub.id in tainted
-                    for sub in ast.walk(value)
+                    isinstance(sub, ast.Name) and sub.id in tainted for sub in ast.walk(value)
                 )
                 if not bad:
                     continue
@@ -874,8 +1030,7 @@ def scan_unresolvable_writes(source: str, filename: str = "<memory>") -> List[Gu
             continue
         for expr_target in _write_target_exprs(node):
             uses_tainted = any(
-                isinstance(sub, ast.Name) and sub.id in tainted
-                for sub in ast.walk(expr_target)
+                isinstance(sub, ast.Name) and sub.id in tainted for sub in ast.walk(expr_target)
             )
             if uses_tainted or _unresolvable_path_expr(expr_target):
                 issues.append(
@@ -891,34 +1046,372 @@ def scan_unresolvable_writes(source: str, filename: str = "<memory>") -> List[Gu
 
 
 # ---------------------------------------------------------------------------
+# 破坏性 sink（AP135 / L-1）
+# ---------------------------------------------------------------------------
+DESTRUCTIVE_FUNCS = {"unlink", "remove", "rmtree", "rename", "rmdir", "removedirs"}
+
+
+def _destructive_target_exprs(call: ast.Call) -> List[ast.AST]:
+    chain = _attr_chain(call.func)
+    name = _call_name(call)
+    if chain in {
+        "os.unlink",
+        "os.remove",
+        "os.rmdir",
+        "os.removedirs",
+        "shutil.rmtree",
+    }:
+        return list(call.args[:1])
+    if chain in {"os.rename", "os.renames", "shutil.move"}:
+        return list(call.args[:2])
+    if isinstance(call.func, ast.Attribute) and name in {"unlink", "rmdir"}:
+        if isinstance(call.func.value, ast.Name) and call.func.value.id in {"os", "shutil"}:
+            return []
+        return [call.func.value]
+    return []
+
+
+def scan_destructive_paths(source: str, filename: str = "<memory>") -> List[GuardIssue]:
+    """破坏性删除/重命名目标不得来自环境变量、非本地路径或 resolve()。"""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as exc:
+        return [GuardIssue("DESTRUCTIVE_SYNTAX", filename, exc.lineno or 0, str(exc))]
+    consts = _collect_constant_strings(tree)
+    issues: List[GuardIssue] = []
+    for unit in _function_units(tree):
+        env_aliases: Set[str] = set()
+        for _ in range(3):
+            changed_alias = False
+            for node in ast.walk(unit):
+                alias_value: Optional[ast.AST] = None
+                alias_targets: List[ast.AST] = []
+                if isinstance(node, ast.Assign):
+                    alias_value = node.value
+                    alias_targets = list(node.targets)
+                elif isinstance(node, ast.AnnAssign) and node.value is not None:
+                    alias_value = node.value
+                    alias_targets = [node.target]
+                if alias_value is None:
+                    continue
+                if _is_environ_alias_expr(alias_value) or (
+                    isinstance(alias_value, ast.Name) and alias_value.id in env_aliases
+                ):
+                    for target in alias_targets:
+                        name = _target_root(target)
+                        if name and name not in env_aliases:
+                            env_aliases.add(name)
+                            changed_alias = True
+            if not changed_alias:
+                break
+        tainted: Set[str] = set()
+        for _ in range(4):
+            changed = False
+            for node in ast.walk(unit):
+                value: Optional[ast.AST] = None
+                targets: List[ast.AST] = []
+                if isinstance(node, ast.Assign):
+                    value = node.value
+                    targets = list(node.targets)
+                elif isinstance(node, ast.AnnAssign) and node.value is not None:
+                    value = node.value
+                    targets = [node.target]
+                if value is None:
+                    continue
+                bad = (
+                    _unresolvable_path_expr(value)
+                    or _contains_resolve(value)
+                    or _expr_has_env_root(value, tainted, env_aliases, consts)
+                    or any(
+                        isinstance(sub, ast.Name) and sub.id in tainted for sub in ast.walk(value)
+                    )
+                )
+                if not bad:
+                    continue
+                for target in targets:
+                    name = _target_root(target)
+                    if name and name not in tainted:
+                        tainted.add(name)
+                        changed = True
+            if not changed:
+                break
+        seen_call_lines: Set[int] = set()
+        for node in ast.walk(unit):
+            if not isinstance(node, ast.Call):
+                continue
+            if _call_name(node) not in DESTRUCTIVE_FUNCS:
+                continue
+            exprs = _destructive_target_exprs(node)
+            if not exprs:
+                continue
+            unsafe = False
+            for expr in exprs:
+                if (
+                    _unresolvable_path_expr(expr)
+                    or _contains_resolve(expr)
+                    or _expr_has_env_root(expr, tainted, env_aliases, consts)
+                    or any(
+                        isinstance(sub, ast.Name) and sub.id in tainted for sub in ast.walk(expr)
+                    )
+                ):
+                    unsafe = True
+                    break
+            if unsafe and node.lineno not in seen_call_lines:
+                seen_call_lines.add(node.lineno)
+                issues.append(
+                    GuardIssue(
+                        "DESTRUCTIVE_UNSAFE_TARGET",
+                        filename,
+                        node.lineno,
+                        "破坏性删除/重命名目标来自环境变量、非本地路径或 resolve()，请改用 safe_fs 校验后的本地路径",
+                    )
+                )
+    return issues
+
+
+# ---------------------------------------------------------------------------
 # PowerShell 脚本：裸工具 / PATH 优先解析签名工具
 # ---------------------------------------------------------------------------
-_PS_BARE_TOOL = re.compile(r"(?i)&\s*(?:icacls|schtasks|signtool)(?:\.exe)?\b")
-_PS_GET_COMMAND_SIGNTOOL = re.compile(r"(?i)Get-Command\s+['\"]?signtool(?:\.exe)?\b")
+_PS_MANAGED = r"(?:icacls|schtasks|signtool|powershell|cmd|nvidia-smi)"
+_PS_BARE_TOOL = re.compile(r"(?i)&\s*" + _PS_MANAGED + r"(?:\.exe)?\b")
+_PS_BARE_COMMAND = re.compile(r"(?i)(?<![\w\\/.-])" + _PS_MANAGED + r"(?:\.exe)?\b")
+_PS_GET_COMMAND = re.compile(r"(?i)Get-Command\s+(?:-Name\s+)?['\"]?([A-Za-z0-9_.-]+)")
+_PS_START_PROCESS = re.compile(r"(?i)Start-Process\b")
+_PS_START_FILEPATH = re.compile(
+    r"(?i)-FilePath\s+(?:'([^']*)'|\"([^\"]*)\"|(\$[A-Za-z_]\w*)|([^\s]+))"
+)
+_PS_VAR_AMP = re.compile(r"(?i)&\s*\$([A-Za-z_]\w*)")
+_PS_ASSIGN = re.compile(r"(?m)^\s*\$([A-Za-z_]\w*)\s*=\s*(.+?)\s*$")
+_PS_CMD_SLASH_C = re.compile(r"(?i)(?<![\w\\/.-])cmd(?:\.exe)?\b[^\r\n]*?\s/c\b")
+
+
+def _strip_script_comments(source: str, is_batch: bool) -> str:
+    """保留行号的去注释；PowerShell 处理 <# #> 与 #，批处理处理 rem / ::。"""
+    if is_batch:
+        batch_out: List[str] = []
+        for line in source.splitlines(keepends=True):
+            stripped = line.lstrip()
+            if stripped.lower().startswith(("rem ", "rem\t", "::")):
+                batch_out.append("\n" if line.endswith("\n") else "")
+            else:
+                batch_out.append(line)
+        return "".join(batch_out)
+    out: List[str] = []
+    i = 0
+    n = len(source)
+    in_block = False
+    quote = ""
+    while i < n:
+        ch = source[i]
+        if in_block:
+            if ch == "\n":
+                out.append(ch)
+            elif ch == "#" and i + 1 < n and source[i + 1] == ">":
+                in_block = False
+                i += 2
+                continue
+            i += 1
+            continue
+        if quote:
+            out.append(ch)
+            if ch == quote:
+                if i + 1 < n and source[i + 1] == quote:
+                    out.append(source[i + 1])
+                    i += 2
+                    continue
+                quote = ""
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "<" and i + 1 < n and source[i + 1] == "#":
+            in_block = True
+            i += 2
+            continue
+        if ch == "#":
+            while i < n and source[i] != "\n":
+                i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _ps_trusted_assignments(cleaned: str) -> Tuple[Set[str], Set[str]]:
+    """返回 (受信工具变量, 可疑受管工具变量)。"""
+    trusted: Set[str] = set()
+    untrusted: Set[str] = set()
+    for match in _PS_ASSIGN.finditer(cleaned):
+        name = match.group(1)
+        value = match.group(2)
+        lower = value.lower()
+        if not re.search(_PS_MANAGED, lower):
+            continue
+        name_lower = name.lower()
+        if (
+            "resolve-" in lower
+            or "trusted" in lower
+            or "getfolderpath" in lower
+            or name_lower.startswith("trusted")
+            or "trusted_system_tool" in lower
+            or "trusted_powershell_path" in lower
+        ):
+            trusted.add(name)
+        else:
+            untrusted.add(name)
+    return trusted, untrusted
 
 
 def scan_script_tools(source: str, filename: str = "<memory>") -> List[GuardIssue]:
+    """扫描 PowerShell / cmd / bat 的裸工具、间接调用与 PATH 优先解析。
+
+    AP135：识别 `& $icacls` 变量间接调用、Start-Process、`cmd /c`、
+    任意受管工具 / python 的 Get-Command，并覆盖 installer/ 与 .cmd/.bat。
+    """
+    is_batch = filename.lower().endswith((".cmd", ".bat"))
+    cleaned = _strip_script_comments(source, is_batch)
+    trusted_vars, untrusted_vars = _ps_trusted_assignments(cleaned)
     issues: List[GuardIssue] = []
-    for lineno, line in enumerate(source.splitlines(), start=1):
-        stripped = line.strip()
-        if stripped.startswith("#"):
+    lines = cleaned.splitlines()
+
+    for lineno, line in enumerate(lines, start=1):
+        if not line.strip():
             continue
-        if _PS_BARE_TOOL.search(line):
+        if _PS_BARE_TOOL.search(line) or (
+            is_batch
+            and not re.search(r"(?i)(?:[A-Za-z]:[\\/]|\\(?:System32|Windows)[\\/])", line)
+            and _PS_BARE_COMMAND.search(line)
+        ):
             issues.append(
                 GuardIssue(
                     "SCRIPT_BARE_TOOL",
                     filename,
                     lineno,
-                    "脚本裸调用 icacls / schtasks / signtool，应解析受信 System32 或 Windows Kits 绝对路径",
+                    "脚本裸调用 icacls / schtasks / signtool / powershell / cmd，应使用受信绝对路径",
                 )
             )
-        if _PS_GET_COMMAND_SIGNTOOL.search(line):
+        for match in _PS_VAR_AMP.finditer(line):
+            var = match.group(1)
+            lower = var.lower()
+            if var in trusted_vars:
+                continue
+            if var in untrusted_vars or any(
+                tool in lower
+                for tool in ("icacls", "schtasks", "signtool", "powershell", "cmd", "nvidia")
+            ):
+                issues.append(
+                    GuardIssue(
+                        "SCRIPT_VARIABLE_TOOL",
+                        filename,
+                        lineno,
+                        f"脚本通过未受信变量 ${var} 间接调用受管工具，应使用 Resolve-TrustedSysTool 等受信解析器",
+                    )
+                )
+        for match in _PS_GET_COMMAND.finditer(line):
+            target = match.group(1).lower()
+            if target == "get-filehash":
+                continue
+            if (
+                target in BANNED_TOOLS
+                or target
+                in {
+                    "python",
+                    "pythonw",
+                    "py",
+                    "pip",
+                    "pip3",
+                }
+                or target
+                not in {
+                    "get-command",
+                    "get-item",
+                    "get-filehash",
+                }
+            ):
+                rule = (
+                    "SCRIPT_SIGNTOOL_PATH_FIRST"
+                    if "signtool" in target
+                    else "SCRIPT_GET_COMMAND_PATH"
+                )
+                issues.append(
+                    GuardIssue(
+                        rule,
+                        filename,
+                        lineno,
+                        f"禁止用 Get-Command 从 PATH 解析命令：{match.group(1)!r}",
+                    )
+                )
+        if _PS_START_PROCESS.search(line):
+            file_match = _PS_START_FILEPATH.search(line)
+            if not file_match:
+                # 同一行没有 -FilePath 时，向后查看少量续行
+                lookahead = " ".join(lines[lineno - 1 : lineno + 3])
+                file_match = _PS_START_FILEPATH.search(lookahead)
+            if file_match:
+                literal = file_match.group(1) or file_match.group(2) or ""
+                var = (file_match.group(3) or "").lstrip("$")
+                raw = literal or var
+                low = raw.lower().strip()
+                is_bare = bool(literal) and not re.match(
+                    r"^(?:[A-Za-z]:[\\/]|\\\\|/|\$env:|%[A-Za-z_]+%)", raw
+                )
+                if is_bare and (
+                    any(
+                        tool in low
+                        for tool in (
+                            "icacls",
+                            "schtasks",
+                            "signtool",
+                            "powershell",
+                            "cmd",
+                            "nvidia",
+                        )
+                    )
+                ):
+                    issues.append(
+                        GuardIssue(
+                            "SCRIPT_START_PROCESS_BARE",
+                            filename,
+                            lineno,
+                            f"Start-Process 使用裸工具名：{literal!r}",
+                        )
+                    )
+                if (
+                    var
+                    and (
+                        var in untrusted_vars
+                        or any(
+                            tool in low
+                            for tool in (
+                                "icacls",
+                                "schtasks",
+                                "signtool",
+                                "powershell",
+                                "cmd",
+                                "nvidia",
+                            )
+                        )
+                    )
+                    and var not in trusted_vars
+                ):
+                    issues.append(
+                        GuardIssue(
+                            "SCRIPT_START_PROCESS_VARIABLE",
+                            filename,
+                            lineno,
+                            f"Start-Process 通过未受信变量 ${var} 启动受管工具",
+                        )
+                    )
+        if _PS_CMD_SLASH_C.search(line):
             issues.append(
                 GuardIssue(
-                    "SCRIPT_SIGNTOOL_PATH_FIRST",
+                    "SCRIPT_CMD_SHELL",
                     filename,
                     lineno,
-                    "禁止用 Get-Command 从 PATH 解析 signtool.exe",
+                    "禁止 cmd /c 间接调用；改用受信绝对路径 + 参数列表",
                 )
             )
     return issues
@@ -940,6 +1433,8 @@ ROOT_ENV_NAMES = {
     "USERPROFILE",
     "HOME",
     "SYSTEMDRIVE",
+    "RAMC_DATA_DIR",
+    "RAMC_POLICY_FILE",
 }
 
 _ENV_ROOT_SANITIZERS = {
@@ -947,7 +1442,6 @@ _ENV_ROOT_SANITIZERS = {
     "_validated_env_root",
     "_env_path",
     "_safe_abspath",
-    "_normalize",
     "known_folder_path",
 }
 
@@ -994,58 +1488,115 @@ _PATH_SINK_METHODS = {
 }
 
 
-def _env_root_reference(node: ast.AST) -> bool:
-    """表达式是否直接读取受管根路径环境变量（字面量键名）。"""
-    if isinstance(node, ast.Subscript) and _attr_chain(node.value) in {"os.environ", "environ"}:
-        key = node.slice
-        if isinstance(key, ast.Constant) and isinstance(key.value, str):
-            return key.value.upper() in ROOT_ENV_NAMES
-        return False
+def _env_key_matches(key: ast.AST, consts: Optional[Dict[str, List[str]]] = None) -> bool:
+    """环境变量键是否属于受管根路径；无法静态解析的键按保守处理。"""
+    texts: List[str] = []
+    if isinstance(key, ast.Constant) and isinstance(key.value, str):
+        texts = [key.value]
+    elif isinstance(key, ast.Name) and consts is not None:
+        texts = list(consts.get(key.id, []))
+    elif isinstance(key, ast.Attribute) and consts is not None:
+        texts = list(consts.get(_target_root(key), []))
+    elif key is None:
+        return True
+    else:
+        # 循环变量 / 表达式键无法证明安全，保守视为可能读到根路径
+        return True
+    return any(text.upper() in ROOT_ENV_NAMES for text in texts)
+
+
+def _is_environ_alias_expr(node: ast.AST) -> bool:
+    if isinstance(node, ast.Attribute) and _attr_chain(node) in {"os.environ", "environ"}:
+        return True
     if isinstance(node, ast.Call):
         chain = _attr_chain(node.func)
-        if chain in {"os.environ.get", "environ.get", "os.getenv", "getenv"} and node.args:
-            key = node.args[0]
-            if isinstance(key, ast.Constant) and isinstance(key.value, str):
-                return key.value.upper() in ROOT_ENV_NAMES
+        if chain in {"os.environ.copy", "environ.copy"}:
+            return True
+        if _call_name(node) == "dict" and node.args:
+            arg = node.args[0]
+            if isinstance(arg, ast.Attribute) and _attr_chain(arg) in {"os.environ", "environ"}:
+                return True
     return False
 
 
-def _expr_has_env_root(node: ast.AST, tainted: Set[str]) -> bool:
+def _env_root_reference(
+    node: ast.AST,
+    env_aliases: Optional[Set[str]] = None,
+    consts: Optional[Dict[str, List[str]]] = None,
+) -> bool:
+    """表达式是否直接读取受管根路径环境变量（含 env.copy()/dict(os.environ) 别名）。"""
+    aliases = env_aliases or set()
+    if isinstance(node, ast.Call):
+        chain = _attr_chain(node.func)
+        if chain in {"os.environ.get", "environ.get", "os.getenv", "getenv"} and node.args:
+            return _env_key_matches(node.args[0], consts)
+        if isinstance(node.func, ast.Attribute) and node.func.attr == "get":
+            receiver = _target_root(node.func.value)
+            if receiver in aliases and node.args:
+                return _env_key_matches(node.args[0], consts)
+            if _is_environ_alias_expr(node.func.value) and node.args:
+                return _env_key_matches(node.args[0], consts)
+        return bool(_is_environ_alias_expr(node))
+    if isinstance(node, ast.Subscript):
+        key = node.slice
+        if _attr_chain(node.value) in {"os.environ", "environ"}:
+            return _env_key_matches(key, consts)
+        receiver = _target_root(node.value)
+        if receiver in aliases or _is_environ_alias_expr(node.value):
+            return _env_key_matches(key, consts)
+    return False
+
+
+def _expr_has_env_root(
+    node: ast.AST,
+    tainted: Set[str],
+    env_aliases: Optional[Set[str]] = None,
+    consts: Optional[Dict[str, List[str]]] = None,
+) -> bool:
     """表达式是否携带未校验的环境变量根；白名单校验函数包裹视为已净化。"""
+    aliases = env_aliases or set()
     if isinstance(node, ast.Call):
         last = _call_name(node)
-        if last in _ENV_ROOT_SANITIZERS or _attr_chain(node.func).rsplit(".", 1)[-1] in _ENV_ROOT_SANITIZERS:
+        if (
+            last in _ENV_ROOT_SANITIZERS
+            or _attr_chain(node.func).rsplit(".", 1)[-1] in _ENV_ROOT_SANITIZERS
+        ):
             return False
-        if _env_root_reference(node):
+        if _env_root_reference(node, aliases, consts):
             return True
-        return any(_expr_has_env_root(arg, tainted) for arg in node.args) or any(
-            _expr_has_env_root(kw.value, tainted) for kw in node.keywords
+        return any(_expr_has_env_root(arg, tainted, aliases, consts) for arg in node.args) or any(
+            _expr_has_env_root(kw.value, tainted, aliases, consts) for kw in node.keywords
         )
     if isinstance(node, ast.Name):
         return node.id in tainted
     if isinstance(node, ast.Subscript):
-        if _env_root_reference(node):
+        if _env_root_reference(node, aliases, consts):
             return True
-        return _expr_has_env_root(node.value, tainted) or _expr_has_env_root(node.slice, tainted)
+        return _expr_has_env_root(node.value, tainted, aliases, consts) or _expr_has_env_root(
+            node.slice, tainted, aliases, consts
+        )
     if isinstance(node, ast.Attribute):
-        return _expr_has_env_root(node.value, tainted)
+        return _expr_has_env_root(node.value, tainted, aliases, consts)
     if isinstance(node, ast.BinOp):
-        return _expr_has_env_root(node.left, tainted) or _expr_has_env_root(node.right, tainted)
+        return _expr_has_env_root(node.left, tainted, aliases, consts) or _expr_has_env_root(
+            node.right, tainted, aliases, consts
+        )
     if isinstance(node, ast.BoolOp):
-        return any(_expr_has_env_root(value, tainted) for value in node.values)
+        return any(_expr_has_env_root(value, tainted, aliases, consts) for value in node.values)
     if isinstance(node, ast.IfExp):
         return (
-            _expr_has_env_root(node.body, tainted)
-            or _expr_has_env_root(node.orelse, tainted)
-            or _expr_has_env_root(node.test, tainted)
+            _expr_has_env_root(node.body, tainted, aliases, consts)
+            or _expr_has_env_root(node.orelse, tainted, aliases, consts)
+            or _expr_has_env_root(node.test, tainted, aliases, consts)
         )
     if isinstance(node, ast.JoinedStr):
         return any(
-            isinstance(value, ast.FormattedValue) and _expr_has_env_root(value.value, tainted)
-            for value in node.values
+            isinstance(part, ast.FormattedValue)
+            and _expr_has_env_root(part.value, tainted, aliases, consts)
+            for part in node.values
         )
     if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
-        return any(_expr_has_env_root(elt, tainted) for elt in node.elts)
+        return any(_expr_has_env_root(elt, tainted, aliases, consts) for elt in node.elts)
     return False
 
 
@@ -1061,7 +1612,32 @@ def scan_env_roots(source: str, filename: str = "<memory>") -> List[GuardIssue]:
         return [GuardIssue("ENV_SYNTAX", filename, exc.lineno or 0, str(exc))]
     issues: List[GuardIssue] = []
     seen_lines: Set[int] = set()
+    consts = _collect_constant_strings(tree)
     for unit in _function_units(tree):
+        env_aliases: Set[str] = set()
+        for _ in range(3):
+            changed_alias = False
+            for node in ast.walk(unit):
+                alias_value: Optional[ast.AST] = None
+                alias_targets: List[ast.AST] = []
+                if isinstance(node, ast.Assign):
+                    alias_value = node.value
+                    alias_targets = list(node.targets)
+                elif isinstance(node, ast.AnnAssign) and node.value is not None:
+                    alias_value = node.value
+                    alias_targets = [node.target]
+                if alias_value is None:
+                    continue
+                if _is_environ_alias_expr(alias_value) or (
+                    isinstance(alias_value, ast.Name) and alias_value.id in env_aliases
+                ):
+                    for target in alias_targets:
+                        name = _target_root(target)
+                        if name and name not in env_aliases:
+                            env_aliases.add(name)
+                            changed_alias = True
+            if not changed_alias:
+                break
         tainted: Set[str] = set()
         for _ in range(3):
             changed = False
@@ -1074,7 +1650,7 @@ def scan_env_roots(source: str, filename: str = "<memory>") -> List[GuardIssue]:
                 elif isinstance(node, ast.AnnAssign) and node.value is not None:
                     value = node.value
                     targets = [node.target]
-                if value is None or not _expr_has_env_root(value, tainted):
+                if value is None or not _expr_has_env_root(value, tainted, env_aliases, consts):
                     continue
                 for target in targets:
                     name = _target_root(target)
@@ -1124,7 +1700,7 @@ def scan_env_roots(source: str, filename: str = "<memory>") -> List[GuardIssue]:
             args.extend(kw.value for kw in node.keywords)
             if receiver is not None:
                 args.append(receiver)
-            if not any(_expr_has_env_root(arg, tainted) for arg in args):
+            if not any(_expr_has_env_root(arg, tainted, env_aliases, consts) for arg in args):
                 continue
             if node.lineno not in seen_lines:
                 seen_lines.add(node.lineno)
@@ -1165,9 +1741,7 @@ def _handler_swallows_permission(handler: ast.ExceptHandler, func_name: str) -> 
             continue
         elif isinstance(stmt, ast.Return):
             value = stmt.value
-            if value is None or (
-                isinstance(value, ast.Constant) and value.value in (None, "")
-            ):
+            if value is None or (isinstance(value, ast.Constant) and value.value in (None, "")):
                 continue
             if isinstance(value, (ast.List, ast.Set, ast.Tuple)) and not value.elts:
                 continue
@@ -1186,20 +1760,43 @@ def _handler_swallows_permission(handler: ast.ExceptHandler, func_name: str) -> 
 
 
 def scan_swallowed_permission(source: str, filename: str = "<memory>") -> List[GuardIssue]:
-    """检测 `try: path.is_file()/exists() except OSError: pass/return None` 模式。"""
+    """检测 `try: path.is_file()/exists() except OSError: pass/return None` 模式。
+
+    AP135：支持同模块存在性辅助函数（跨方法）和 `check = os.path.exists` 别名。
+    """
     try:
         tree = ast.parse(source)
     except SyntaxError as exc:
         return [GuardIssue("PERM_SYNTAX", filename, exc.lineno or 0, str(exc))]
     issues: List[GuardIssue] = []
     exists_names = {"is_file", "is_dir", "exists", "is_symlink", "isfile", "isdir", "lexists"}
+    helper_names: Set[str] = set()
+    for fn in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+        returns_bool = any(isinstance(n, ast.Return) and n.value is not None for n in ast.walk(fn))
+        if not returns_bool:
+            continue
+        for sub in ast.walk(fn):
+            if isinstance(sub, ast.Call) and _call_name(sub) in exists_names:
+                helper_names.add(fn.name)
+                break
+    alias_names: Set[str] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Attribute)
+            and node.value.attr in exists_names
+        ):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    alias_names.add(target.id)
+    known_existence = exists_names | helper_names | alias_names
     for fn in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
         for node in ast.walk(fn):
             if not isinstance(node, ast.Try):
                 continue
             checks_existence = False
             for sub in ast.walk(node):
-                if isinstance(sub, ast.Call) and _call_name(sub) in exists_names:
+                if isinstance(sub, ast.Call) and _call_name(sub) in known_existence:
                     checks_existence = True
                     break
             if not checks_existence:
@@ -1239,6 +1836,7 @@ def scan_tree(root: Path = ROOT) -> List[GuardIssue]:
         issues.extend(scan_path_tools(source, rel))
         issues.extend(scan_env_roots(source, rel))
         issues.extend(scan_swallowed_permission(source, rel))
+        issues.extend(scan_destructive_paths(source, rel))
         if rel.startswith("app/ui/"):
             issues.extend(scan_autotext(source, rel))
         issues.extend(scan_unbounded_json(source, rel))
@@ -1246,11 +1844,15 @@ def scan_tree(root: Path = ROOT) -> List[GuardIssue]:
             issues.extend(scan_following_writes(source, rel))
             issues.extend(scan_resolved_writes(source, rel))
             issues.extend(scan_unresolvable_writes(source, rel))
-    tools_dir = root / "tools"
-    if tools_dir.is_dir():
-        for script in sorted(tools_dir.glob("*.ps1")):
-            rel = script.relative_to(root).as_posix()
-            issues.extend(
-                scan_script_tools(script.read_text(encoding="utf-8"), rel)
-            )
+    for base in ("tools", "installer"):
+        directory = root / base
+        if not directory.is_dir():
+            continue
+        for pattern in ("*.ps1", "*.cmd", "*.bat"):
+            for script in sorted(directory.rglob(pattern)):
+                rel = script.relative_to(root).as_posix()
+                issues.extend(scan_script_tools(script.read_text(encoding="utf-8"), rel))
+    for script in sorted(root.glob("*.cmd")) + sorted(root.glob("*.bat")):
+        rel = script.relative_to(root).as_posix()
+        issues.extend(scan_script_tools(script.read_text(encoding="utf-8"), rel))
     return issues

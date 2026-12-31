@@ -12,15 +12,12 @@
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import io
 import json
 import math
 import os
-import shutil
 import stat
-import tempfile
 import time
 import zipfile
 from dataclasses import dataclass
@@ -28,6 +25,7 @@ from pathlib import Path
 from typing import Any, List, Optional, Tuple
 
 from ..log import get_logger
+from . import safe_fs
 from .safe_json import parse_json_text, read_bounded_text
 
 logger = get_logger("backup")
@@ -88,46 +86,24 @@ def _parse_rules_text(text: str, context: str = "rules.json") -> List[Any]:
         raise BackupError(error)
     entries = _rules_entries(raw)
     if entries is None:
-        raise BackupError(
-            f"{context} 结构不正确：需要 {{\"rules\": [...]}} 或规则数组，拒绝操作"
-        )
+        raise BackupError(f'{context} 结构不正确：需要 {{"rules": [...]}} 或规则数组，拒绝操作')
     return entries
 
 
 def _copy_file_atomic(source: Path, target: Path) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
-    )
-    temp = Path(tmp_name)
-    try:
-        with source.open("rb") as src, os.fdopen(fd, "wb") as dst:
-            shutil.copyfileobj(src, dst, 1024 * 1024)
-            dst.flush()
-            os.fsync(dst.fileno())
-        os.replace(temp, target)
-    except OSError:
-        with contextlib.suppress(OSError):
-            temp.unlink(missing_ok=True)
-        raise
+    """AP136：复用 safe_fs 有界不跟随读取 + 原子不跟随写入。"""
+    from . import safe_fs
+
+    data = safe_fs.read_bounded_no_follow(source, MAX_UNCOMPRESSED)
+    parent = safe_fs.ensure_plain_dir(target.parent, mode=0o700)
+    safe_fs.write_new_atomic_no_follow(parent / target.name, data, mode=0o600)
 
 
 def _write_atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
-    )
-    temp = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
-            stream.write(text)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temp, path)
-    except OSError:
-        with contextlib.suppress(OSError):
-            temp.unlink(missing_ok=True)
-        raise
+    from . import safe_fs
+
+    parent = safe_fs.ensure_plain_dir(path.parent, mode=0o700)
+    safe_fs.write_new_atomic_no_follow(parent / path.name, text, mode=0o600)
 
 
 def _display_version(value: Any) -> str:
@@ -208,28 +184,18 @@ def create_backup(
         "rules_count": rules_count,
         "has_rules": has_rules,
     }
-    temp: Optional[Path] = None
     try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_name = tempfile.mkstemp(
-            prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
-        )
-        temp = Path(tmp_name)
-        with os.fdopen(fd, "wb") as stream:
-            with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
-                archive.writestr(
-                    MANIFEST_NAME, json.dumps(manifest, ensure_ascii=False, indent=2)
-                )
-                archive.writestr(CONFIG_NAME, config_text)
-                if rules_text is not None:
-                    archive.writestr(RULES_NAME, rules_text)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temp, target)
-    except (OSError, ValueError) as exc:
-        if temp is not None:
-            with contextlib.suppress(OSError):
-                temp.unlink(missing_ok=True)
+        from . import safe_fs
+
+        parent = safe_fs.ensure_plain_dir(target.parent, mode=0o700)
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(MANIFEST_NAME, json.dumps(manifest, ensure_ascii=False, indent=2))
+            archive.writestr(CONFIG_NAME, config_text)
+            if rules_text is not None:
+                archive.writestr(RULES_NAME, rules_text)
+        safe_fs.write_new_atomic_no_follow(parent / target.name, buffer.getvalue(), mode=0o600)
+    except (OSError, ValueError, safe_fs.SafePathError) as exc:
         raise BackupError(f"写入备份失败：{exc}") from exc
     return _summary(manifest)
 
@@ -253,9 +219,7 @@ def _read_archive_bytes(path: Path) -> bytes:
     except OSError as exc:
         raise BackupError(f"读取备份失败：{exc}") from exc
     if len(data) > MAX_ARCHIVE_BYTES:
-        raise BackupError(
-            f"备份文件过大（上限 {MAX_ARCHIVE_BYTES // (1024 * 1024)} MB），已拒绝"
-        )
+        raise BackupError(f"备份文件过大（上限 {MAX_ARCHIVE_BYTES // (1024 * 1024)} MB），已拒绝")
     return data
 
 
@@ -401,7 +365,7 @@ def restore_backup_snapshot(
         if source.is_file():
             try:
                 _copy_file_atomic(source, backup_dir / source.name)
-            except OSError as exc:
+            except (OSError, ValueError, safe_fs.SafePathError) as exc:
                 raise BackupError(f"备份当前文件失败：{exc}") from exc
 
     try:
@@ -411,7 +375,7 @@ def restore_backup_snapshot(
         elif rules_path.is_file():
             # 备份里没有覆盖层，就必须把现有 rules.json 移走，否则旧覆盖会改回新配置
             rules_path.unlink()
-    except OSError as exc:
+    except (OSError, ValueError, safe_fs.SafePathError) as exc:
         _rollback_restore(backup_dir, config_path, rules_path)
         raise BackupError(f"写入恢复文件失败（已尝试回滚原文件）：{exc}") from exc
     return info, backup_dir

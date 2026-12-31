@@ -56,7 +56,7 @@ def test_switch_page_updates_stack(main_window):
     window = main_window
 
     window._switch_page(2)
-    QTest.qWait(220)      # 等淡入动画结束
+    QTest.qWait(220)  # 等淡入动画结束
 
     assert window.stack.currentIndex() == 2
     assert window.nav_group.button(2).isChecked()
@@ -69,6 +69,10 @@ def test_accent_hex_takes_effect(main_window):
     page.edt_accent.setText("8B5CF6")
     page._on_accent_hex()
 
+    # AP-171：输入只进草稿，点击「应用」才写盘并触发换肤
+    assert str(window.config.get("ui.accent")).upper() != "#8B5CF6"
+    assert str(page._app_value("ui.accent")).upper() == "#8B5CF6"
+    assert page._apply_appearance_draft() is True
     assert str(window.config.get("ui.accent")).upper() == "#8B5CF6"
     # 外观重建走 60ms 合并（防止输入框/滑块连发把界面冻住），测试里直接落地
     window._flush_theme()
@@ -109,6 +113,8 @@ def test_animation_toggle_reaches_tokens(main_window):
 
     page.seg_motion.setCurrentIndex(2, animate=False)
     page._on_motion_changed(2)
+    assert window.config.get("ui.motion_level") == "full"
+    assert page._apply_appearance_draft() is True
     assert window.config.get("ui.motion_level") == "off"
     assert window.config.get("ui.show_animations") is False
     window._flush_theme()
@@ -117,6 +123,7 @@ def test_animation_toggle_reaches_tokens(main_window):
 
     page.seg_motion.setCurrentIndex(1, animate=False)
     page._on_motion_changed(1)
+    assert page._apply_appearance_draft() is True
     assert window.config.get("ui.motion_level") == "low"
     assert window.config.get("ui.show_animations") is True
     window._flush_theme()
@@ -125,6 +132,7 @@ def test_animation_toggle_reaches_tokens(main_window):
 
     page.seg_motion.setCurrentIndex(0, animate=False)
     page._on_motion_changed(0)
+    assert page._apply_appearance_draft() is True
     window._flush_theme()
     assert tk.current().animations is True
     assert tk.current().motion_level == "full"
@@ -139,31 +147,32 @@ def test_theme_rebuild_skips_identical_stylesheet(main_window):
     assert window._theme_applied == applied, "同串又刷了一遍样式表"
 
     window.settings_page._apply_accent("#F97316")
+    assert window.settings_page._apply_appearance_draft() is True
     window._flush_theme()
     assert window._theme_applied == applied + 1, "主色变了却没重建"
 
     window.settings_page._apply_accent("#22D3EE")
+    assert window.settings_page._apply_appearance_draft() is True
     window._flush_theme()
 
 
 def test_scale_slider_defers_commit(main_window):
-    """拖字号滑块只在停手后落地一次，但不是不落地。"""
-    from PySide6.QtTest import QTest
-
+    """AP-171：拖字号滑块只改草稿，点「应用」才一次性落盘并换肤。"""
     window = main_window
     page = window.settings_page
 
     page.sld_scale.setValue(130)
     assert str(window.config.get("ui.font_scale")) != "130", "拖动中途就写盘了"
     assert page.lbl_scale.text() == "130%"
+    assert page._appearance_draft.value("ui.font_scale", 100) == 130
 
-    QTest.qWait(260)
+    assert page._apply_appearance_draft() is True
     assert int(window.config.get("ui.font_scale")) == 130
     window._flush_theme()
     assert tk.current().font_scale == 1.3
 
     page.sld_scale.setValue(100)
-    QTest.qWait(260)
+    assert page._apply_appearance_draft() is True
     window._flush_theme()
 
 
@@ -182,21 +191,25 @@ def test_dashboard_lists_unmatched_and_emits_rule_request(main_window):
     page = main_window.dashboard
     requested = []
     ignored = []
-    # 主窗口默认把按钮接到「打开建规则对话框 / 写忽略名单」；测试只验证信号，先断开入口
+    # 主窗口默认把按钮接到「一键受管 / 写忽略名单」；测试只验证信号，先断开入口
     page.unmatchedRuleRequested.disconnect()
     page.unmatchedRuleRequested.connect(requested.append)
+    page.unmatchedQuickAddRequested.disconnect()
+    page.unmatchedQuickAddRequested.connect(requested.append)
     page.unmatchedIgnoreRequested.disconnect()
     page.unmatchedIgnoreRequested.connect(lambda proc, scope: ignored.append((proc.pid, scope)))
-    page.set_unmatched([
-        ProcessMatch(
-            pid=4321,
-            name="NewAgent.exe",
-            memory_mb=912.4,
-            private_mb=1200.0,
-            cmdline=r"c:\apps\newagent\newagent.exe --serve",
-            exe_path=r"c:\apps\newagent\newagent.exe",
-        )
-    ])
+    page.set_unmatched(
+        [
+            ProcessMatch(
+                pid=4321,
+                name="NewAgent.exe",
+                memory_mb=912.4,
+                private_mb=1200.0,
+                cmdline=r"c:\apps\newagent\newagent.exe --serve",
+                exe_path=r"c:\apps\newagent\newagent.exe",
+            )
+        ]
+    )
 
     assert not page.unmatched_card.isHidden()
     assert page.chip_unmatched.text() == "未收录 1 个"
@@ -204,7 +217,7 @@ def test_dashboard_lists_unmatched_and_emits_rule_request(main_window):
     assert len(page._unmatched_ignore_buttons) == 1
     page._unmatched_buttons[0].click()
     page._unmatched_ignore_buttons[0].menu().actions()[0].trigger()
-    assert requested == ["NewAgent.exe"]
+    assert len(requested) == 1 and requested[0].name == "NewAgent.exe"
     assert ignored == [(4321, "path")]
 
     page.set_unmatched([])
@@ -300,14 +313,22 @@ def test_add_rule_from_template_prefills_and_saves(main_window, monkeypatch):
                 "include_children": rule["include_children"],
             }
 
+    from PySide6.QtWidgets import QMessageBox
+
     monkeypatch.setattr(rules_module, "RuleTemplateDialog", FakePicker)
     monkeypatch.setattr(rules_module, "RuleDialog", FakeDialog)
+    # beta0.0.13 起 Ollama 已成为内置档案，模板保存会先弹出重叠确认；测试显式确认继续
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
     page = main_window.settings_page
     page._add_rule_from_template()
 
     assert captured["rule"]["process_names"] == ["ollama.exe", "ollama app.exe"]
     assert "alert_mb" not in captured["rule"], "限值是本机偏好，模板不应携带"
-    added = next(rule for rule in main_window.config.rules if rule["name"] == "Ollama")
+    added = next(
+        rule
+        for rule in main_window.config.rules
+        if rule["name"] == "Ollama" and not rule.get("builtin")
+    )
     assert added["process_names"] == ["ollama.exe", "ollama app.exe"]
 
 
@@ -482,7 +503,7 @@ def test_settings_cleanup_skip_summary_and_reset(main_window):
     page._clear_cleanup_skips()
 
     assert window.config.cleanup_skip_ids() == []
-    assert page.lbl_cleanup_skip.text() == "当前没有跳过任何 Agent"
+    assert page.lbl_cleanup_skip.text() == "当前没有跳过任何应用"
     assert not page.btn_clear_cleanup_skip.isEnabled()
     assert signals
 
@@ -554,9 +575,7 @@ def test_rule_drag_moves_row_and_persists(main_window):
         [table.model().index(1, col) for col in range(table.columnCount())]
     )
     rect = table.visualRect(table.model().index(0, 0))
-    event = QDropEvent(
-        QPointF(rect.center()), Qt.MoveAction, mime, Qt.LeftButton, Qt.NoModifier
-    )
+    event = QDropEvent(QPointF(rect.center()), Qt.MoveAction, mime, Qt.LeftButton, Qt.NoModifier)
     table.dropEvent(event)
     QApplication.processEvents()
 
@@ -701,13 +720,9 @@ def test_unmatched_ignore_persists_by_path_and_can_be_restored(main_window, monk
 
     window._on_unmatched_ignore(first, "path")
 
-    assert window.config.get("monitor.unmatched_ignore") == [
-        r"path:c:\apps\a\newagent.exe"
-    ]
+    assert window.config.get("monitor.unmatched_ignore") == [r"path:c:\apps\a\newagent.exe"]
     assert [p.pid for p in window.unmatched] == [2], "只移除当前路径，同名另一份仍保留"
-    assert window.settings_page.lbl_unmatched_ignore.text() == (
-        "1 个：newagent.exe（仅此路径）"
-    )
+    assert window.settings_page.lbl_unmatched_ignore.text() == ("1 个：newagent.exe（仅此路径）")
     assert window.settings_page.btn_restore_unmatched.isEnabled()
 
     window.settings_page.btn_restore_unmatched.click()
@@ -721,9 +736,7 @@ def test_rule_template_dialog_filters_rows(qapp):
     dialog = RuleTemplateDialog()
     assert dialog.table.rowCount() >= 10
     dialog.edt_search.setText("ollama app")
-    visible = [
-        row for row in range(dialog.table.rowCount()) if not dialog.table.isRowHidden(row)
-    ]
+    visible = [row for row in range(dialog.table.rowCount()) if not dialog.table.isRowHidden(row)]
     assert visible == [0]
     assert dialog.selected_template() is not None
     dialog.close()
@@ -1027,7 +1040,7 @@ def test_include_children_toggle_from_rules_table(main_window):
 
     rescan = []
     page.rulesChanged.connect(lambda: rescan.append(True))
-    item.setCheckState(Qt.Unchecked)   # 触发 itemChanged → 写回配置
+    item.setCheckState(Qt.Unchecked)  # 触发 itemChanged → 写回配置
 
     doubao = next(rule for rule in window.config.rules if rule["id"] == "doubao")
     assert doubao["include_children"] is False
@@ -1048,7 +1061,9 @@ def test_refresh_reuses_row_styles(main_window, monkeypatch):
             vendor="V",
             running=True,
             processes=[
-                ProcessMatch(pid=900 + index, name=f"a{index}.exe", memory_mb=100.0, private_mb=200.0)
+                ProcessMatch(
+                    pid=900 + index, name=f"a{index}.exe", memory_mb=100.0, private_mb=200.0
+                )
             ],
             total_memory_mb=100.0,
             total_private_mb=200.0,
@@ -1056,7 +1071,7 @@ def test_refresh_reuses_row_styles(main_window, monkeypatch):
         for index in range(3)
     ]
 
-    page.set_statuses(statuses)   # 首次：建行 + 上样式
+    page.set_statuses(statuses)  # 首次：建行 + 上样式
 
     calls = {"icon": 0}
     real = dash.vector.bar_pixmap
@@ -1066,10 +1081,10 @@ def test_refresh_reuses_row_styles(main_window, monkeypatch):
         return real(*args, **kwargs)
 
     monkeypatch.setattr(dash.vector, "bar_pixmap", counting)
-    page.set_statuses(statuses)          # 数据没变：不应重设图标
+    page.set_statuses(statuses)  # 数据没变：不应重设图标
     assert calls["icon"] == 0
 
-    page.apply_theme()                   # 换肤：必须重刷样式
+    page.apply_theme()  # 换肤：必须重刷样式
     assert calls["icon"] == 3, "换肤后每行图标要重建一次"
 
 
@@ -1098,7 +1113,7 @@ def test_sort_switch_reorders_rows_and_keeps_expansion(main_window):
         )
     ]
     page.set_statuses(statuses)
-    page.tree.topLevelItem(0).setExpanded(True)   # 「小」展开
+    page.tree.topLevelItem(0).setExpanded(True)  # 「小」展开
 
     index = page.sort.findData("reclaim")
     page.sort.setCurrentIndex(index)
@@ -1142,17 +1157,14 @@ def test_sort_applies_on_every_scan(main_window):
     assert page.tree.topLevelItem(0).text(1) == "B", "每次扫描都要按当前数值重排"
 
 
-def test_reorder_rows_does_not_reuse_deleted_buttons(main_window):
-    """v0.40.0：排序重排不能把已 deleteLater 的旧按钮再挂回树里。
+def test_reorder_rows_uses_delegate_without_editor_lifecycle_crash(main_window, qtbot):
+    """AP115：排序重排不再创建/摘除行内按钮控件，点击与键盘触发仍指向正确行。
 
     旧实现：removeItemWidget（旧按钮被 deleteLater）→ takeChild/insertChild →
-    setItemWidget(同一个按钮)。真实事件循环把旧按钮析构后，视图的 editor 表里
-    还留着它的指针，下一次 updateGeometries → updateEditorGeometries → editor->show()
-    直接访问违例（0xC0000005，栈顶 Qt6Widgets!QWidget::show）。
-    这里显式投递 DeferredDelete 模拟真实事件循环，再让视图刷新一次几何。
+    setItemWidget(同一个按钮)。现在「清理」由列 7 的 delegate 按需绘制，重排只搬
+    节点；这里用真实事件循环验证点击命中、Enter 快捷键与几何刷新都不会崩溃。
     """
     from PySide6.QtCore import QCoreApplication, QEvent
-    from shiboken6 import isValid
 
     from app.core.scanner import AgentStatus, ProcessMatch
 
@@ -1178,24 +1190,37 @@ def test_reorder_rows_does_not_reuse_deleted_buttons(main_window):
 
     page.set_statuses(build(900.0, 100.0))
     assert [page.tree.topLevelItem(i).text(1) for i in range(2)] == ["A", "B"]
-    old = [page.tree.itemWidget(page.tree.topLevelItem(i), 7) for i in range(2)]
-    assert all(widget is not None for widget in old)
+    assert page.tree.itemWidget(page.tree.topLevelItem(0), 7) is None
 
-    page.set_statuses(build(50.0, 700.0))   # 顺序翻转 → 触发重排
+    page.set_statuses(build(50.0, 700.0))  # 顺序翻转 → 触发重排
     assert [page.tree.topLevelItem(i).text(1) for i in range(2)] == ["B", "A"]
 
-    # 真实事件循环里 deleteLater 会在本轮事件处理中落地
+    # 真实事件循环里处理任何延迟删除/布局刷新都不应出问题
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    new = [page.tree.itemWidget(page.tree.topLevelItem(i), 7) for i in range(2)]
-    assert all(widget is not None and isValid(widget) for widget in new), "重排后每行应有有效按钮"
-    assert all(not isValid(widget) for widget in old), "旧按钮应被 Qt 销毁，不能被复用"
+
+    window.show()
+    qtbot.wait(20)
+    page.tree.resize(900, 320)
+    qtbot.wait(10)
+    first = page.tree.topLevelItem(0)
+    assert first is not None and first.text(1) == "B"
+    assert page.tree.itemWidget(first, 7) is None
 
     collected: list = []
     page.cleanupPids.connect(collected.append)
-    new[0].click()                          # 第一行是「B」
-    assert collected == [[612]], "重排后的按钮仍要能请求清理对应行"
+    page.tree.scrollToItem(first)
+    index = page.tree.indexFromItem(first, 7)
+    rect = page.tree.visualRect(index)
+    assert rect.isValid() and rect.width() > 0
+    QTest.mouseClick(page.tree.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+    assert collected == [[612]], "重排后点击第一行按钮仍要请求清理对应行"
 
-    page.tree.updateGeometries()            # 旧实现会在这里踩已释放的 editor
+    collected.clear()
+    page.tree.setCurrentItem(first)
+    QTest.keyClick(page.tree, Qt.Key.Key_Return)
+    assert collected == [[612]], "选中 Agent 行按 Enter 也要触发该行清理"
+
+    page.tree.updateGeometries()
     QCoreApplication.processEvents()
 
 
@@ -1227,8 +1252,8 @@ def test_peak_sort_keeps_history_high_watermark(main_window):
             for rule_id, name, pid, mb in (("a", "A", 811, current_a), ("b", "B", 812, current_b))
         ]
 
-    page.set_statuses(build(900.0, 200.0))      # A 峰值 900
-    page.set_statuses(build(80.0, 300.0))       # A 被清理到 80，峰值仍是 900
+    page.set_statuses(build(900.0, 200.0))  # A 峰值 900
+    page.set_statuses(build(80.0, 300.0))  # A 被清理到 80，峰值仍是 900
     page.sort.setCurrentIndex(page.sort.findData("peak"))
 
     assert page.tree.topLevelItem(0).text(1) == "A", "应按历史峰值排序而不是当前值"
@@ -1456,8 +1481,11 @@ def test_tray_summary_tracks_scan(main_window):
                 processes=[
                     ProcessMatch(pid=7, name="Doubao.exe", memory_mb=880.0, private_mb=520.0),
                     ProcessMatch(
-                        pid=8, name="DoubaoHelper.exe", memory_mb=120.0,
-                        private_mb=80.0, can_clean=False,
+                        pid=8,
+                        name="DoubaoHelper.exe",
+                        memory_mb=120.0,
+                        private_mb=80.0,
+                        can_clean=False,
                     ),
                 ],
                 total_memory_mb=1000.0,
@@ -1468,12 +1496,12 @@ def test_tray_summary_tracks_scan(main_window):
     )
     text = tray.act_summary.text()
     assert "1000 MB" in text
-    assert "1 个 Agent" in text
+    assert "1 个受管应用" in text
     # 可回收只算能清理的进程：880 MB，不含标记为保留的 120 MB
     assert "可回收 880 MB" in text
 
     window._on_statuses([], 5.0)
-    assert tray.act_summary.text() == "暂无 Agent 运行"
+    assert tray.act_summary.text() == "暂无受管应用运行"
 
 
 def test_dashboard_export_button_enables_after_scan(main_window, monkeypatch, tmp_path):
@@ -1500,9 +1528,7 @@ def test_dashboard_export_button_enables_after_scan(main_window, monkeypatch, tm
     assert page.btn_export.isEnabled() is True
 
     target = tmp_path / "scan.csv"
-    monkeypatch.setattr(
-        dash.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), "*.csv")
-    )
+    monkeypatch.setattr(dash.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), "*.csv"))
     monkeypatch.setattr(dash.QMessageBox, "information", lambda *a, **k: None)
     page._export_scan()
     text = target.read_text(encoding="utf-8-sig")
@@ -1521,28 +1547,47 @@ def test_scan_compare_dialog_lists_deltas(main_window) -> None:
     before = tmp_root / "cmp_before.csv"
     after = tmp_root / "cmp_after.csv"
     write_csv(
-        rows_from_statuses([
-            AgentStatus(
-                rule_id="ide", name="IDE", running=True,
-                processes=[ProcessMatch(pid=1, name="ide.exe", memory_mb=500.0, private_mb=300.0)],
-                total_memory_mb=500.0, total_private_mb=300.0,
-            )
-        ]),
+        rows_from_statuses(
+            [
+                AgentStatus(
+                    rule_id="ide",
+                    name="IDE",
+                    running=True,
+                    processes=[
+                        ProcessMatch(pid=1, name="ide.exe", memory_mb=500.0, private_mb=300.0)
+                    ],
+                    total_memory_mb=500.0,
+                    total_private_mb=300.0,
+                )
+            ]
+        ),
         before,
     )
     write_csv(
-        rows_from_statuses([
-            AgentStatus(
-                rule_id="ide", name="IDE", running=True,
-                processes=[ProcessMatch(pid=2, name="ide.exe", memory_mb=1200.0, private_mb=900.0)],
-                total_memory_mb=1200.0, total_private_mb=900.0,
-            ),
-            AgentStatus(
-                rule_id="video", name="剪辑", running=True,
-                processes=[ProcessMatch(pid=3, name="video.exe", memory_mb=40.0, private_mb=20.0)],
-                total_memory_mb=40.0, total_private_mb=20.0,
-            ),
-        ]),
+        rows_from_statuses(
+            [
+                AgentStatus(
+                    rule_id="ide",
+                    name="IDE",
+                    running=True,
+                    processes=[
+                        ProcessMatch(pid=2, name="ide.exe", memory_mb=1200.0, private_mb=900.0)
+                    ],
+                    total_memory_mb=1200.0,
+                    total_private_mb=900.0,
+                ),
+                AgentStatus(
+                    rule_id="video",
+                    name="剪辑",
+                    running=True,
+                    processes=[
+                        ProcessMatch(pid=3, name="video.exe", memory_mb=40.0, private_mb=20.0)
+                    ],
+                    total_memory_mb=40.0,
+                    total_private_mb=20.0,
+                ),
+            ]
+        ),
         after,
     )
 
@@ -1567,9 +1612,7 @@ def test_cleanup_settle_records_actual_drop(main_window):
     ref_ts = 1_700_000_000.0
     window.config.add_history({"ts": ref_ts, "scope": "一键优化", "freed": 400.0})
     window.statuses = [
-        AgentStatus(
-            rule_id="doubao", name="豆包", running=True, total_memory_mb=200.0
-        )
+        AgentStatus(rule_id="doubao", name="豆包", running=True, total_memory_mb=200.0)
     ]
     window._complete_settle(
         {
@@ -1611,8 +1654,9 @@ def test_dashboard_seeds_cross_session_peak(main_window, tmp_path):
     dash.seed_peaks({"doubao": (9999.0, 1_700_000_000)})
     assert dash.session_peaks()["doubao"][0] == 9999.0
 
-    dash.set_statuses([AgentStatus(rule_id="doubao", name="豆包", running=True,
-                                   total_memory_mb=120.0)])
+    dash.set_statuses(
+        [AgentStatus(rule_id="doubao", name="豆包", running=True, total_memory_mb=120.0)]
+    )
     assert dash.session_peaks()["doubao"][0] == 9999.0, "本次更低，不应把峰值改小"
 
     main_window._save_session_peaks()
@@ -1625,10 +1669,16 @@ def test_last_cleanup_text_includes_cost(main_window):
     window = main_window
     window.config.set("meta.last_cleanup_ts", 1_700_000_000, autosave=False)
     window.config.set("meta.last_cleanup_freed_mb", 812.0, autosave=False)
-    window.config.add_history({
-        "ts": 1_700_000_000, "scope": "一键优化", "freed": 812.0,
-        "refaults": 18432, "io_read": 3.2, "io_write": 0.4,
-    })
+    window.config.add_history(
+        {
+            "ts": 1_700_000_000,
+            "scope": "一键优化",
+            "freed": 812.0,
+            "refaults": 18432,
+            "io_read": 3.2,
+            "io_write": 0.4,
+        }
+    )
 
     text, tip = window._last_cleanup_text()
 
@@ -1774,8 +1824,9 @@ def test_crash_info_param_wires_banner(main_window) -> None:
 
 
 def test_onboarding_shows_for_fresh_install(main_window) -> None:
-    """新装、没清理过：三步提示要自己出现，不靠用户发现帮助页。"""
-    assert not main_window.dashboard.onboarding_card.isHidden()
+    """新装默认简单模式：控制台用简单卡片，旧的三步上手卡不再重复出现。"""
+    assert main_window.dashboard.onboarding_card.isHidden()
+    assert not main_window.dashboard.simple_panel.isHidden()
 
 
 def test_onboarding_dismiss_persists_to_config(main_window) -> None:
@@ -1814,14 +1865,16 @@ def test_history_range_filters_stats_and_rows(main_window) -> None:
     window = main_window
     now = time.time()
     for days, freed in ((1, 100.0), (10, 200.0), (40, 300.0)):
-        window.config.add_history({
-            "ts": now - days * 86400,
-            "scope": "一键优化",
-            "freed": freed,
-            "cleaned": 1,
-            "refaults": 1,
-            "agents": [{"id": "doubao", "name": "豆包", "mb": freed, "procs": 1}],
-        })
+        window.config.add_history(
+            {
+                "ts": now - days * 86400,
+                "scope": "一键优化",
+                "freed": freed,
+                "cleaned": 1,
+                "refaults": 1,
+                "agents": [{"id": "doubao", "name": "豆包", "mb": freed, "procs": 1}],
+            }
+        )
     page = window.history_page
     page.refresh()
     assert page.tree.topLevelItemCount() == 3
@@ -1856,23 +1909,36 @@ def test_process_rows_show_match_reason(main_window) -> None:
     from app.core.scanner import AgentStatus, ProcessMatch
 
     page = main_window.dashboard
-    page.set_statuses([
-        AgentStatus(
-            rule_id="doubao",
-            name="豆包",
-            vendor="字节跳动",
-            running=True,
-            processes=[
-                ProcessMatch(pid=1001, name="Doubao.exe", memory_mb=120.0, private_mb=200.0,
-                             match_reason="进程名 doubao"),
-                ProcessMatch(pid=1002, name="msedgewebview2.exe", memory_mb=80.0,
-                             private_mb=90.0, can_clean=False, keep_hint="WebView 宿主",
-                             match_reason="子进程 +1"),
-            ],
-            total_memory_mb=200.0,
-            total_private_mb=290.0,
-        )
-    ])
+    page.set_statuses(
+        [
+            AgentStatus(
+                rule_id="doubao",
+                name="豆包",
+                vendor="字节跳动",
+                running=True,
+                processes=[
+                    ProcessMatch(
+                        pid=1001,
+                        name="Doubao.exe",
+                        memory_mb=120.0,
+                        private_mb=200.0,
+                        match_reason="进程名 doubao",
+                    ),
+                    ProcessMatch(
+                        pid=1002,
+                        name="msedgewebview2.exe",
+                        memory_mb=80.0,
+                        private_mb=90.0,
+                        can_clean=False,
+                        keep_hint="WebView 宿主",
+                        match_reason="子进程 +1",
+                    ),
+                ],
+                total_memory_mb=200.0,
+                total_private_mb=290.0,
+            )
+        ]
+    )
     top = page.tree.topLevelItem(0)
     assert top.text(3) == "2", "Agent 行的「进程」列仍是进程数"
     top.setExpanded(True)
@@ -1888,18 +1954,30 @@ def test_cleanup_estimate_uses_one_click_threshold(main_window) -> None:
     from app.core.scanner import AgentStatus, ProcessMatch
 
     page = main_window.dashboard
-    page.set_statuses([
-        AgentStatus(
-            rule_id="doubao", name="豆包", vendor="字节跳动", running=True,
-            processes=[
-                ProcessMatch(pid=1, name="Doubao.exe", memory_mb=612.4, private_mb=900.0),
-                ProcessMatch(pid=2, name="Doubao.exe", memory_mb=388.1, private_mb=500.0),
-                ProcessMatch(pid=3, name="msedgewebview2.exe", memory_mb=246.7,
-                             private_mb=300.0, can_clean=False, keep_hint="WebView 宿主"),
-            ],
-            total_memory_mb=1000.5, total_private_mb=1700.0,
-        )
-    ])
+    page.set_statuses(
+        [
+            AgentStatus(
+                rule_id="doubao",
+                name="豆包",
+                vendor="字节跳动",
+                running=True,
+                processes=[
+                    ProcessMatch(pid=1, name="Doubao.exe", memory_mb=612.4, private_mb=900.0),
+                    ProcessMatch(pid=2, name="Doubao.exe", memory_mb=388.1, private_mb=500.0),
+                    ProcessMatch(
+                        pid=3,
+                        name="msedgewebview2.exe",
+                        memory_mb=246.7,
+                        private_mb=300.0,
+                        can_clean=False,
+                        keep_hint="WebView 宿主",
+                    ),
+                ],
+                total_memory_mb=1000.5,
+                total_private_mb=1700.0,
+            )
+        ]
+    )
     assert "预计可释放 1000 MB" in page.lbl_estimate.text()
     assert "2 个进程" in page.lbl_estimate.text()
 
@@ -1925,14 +2003,22 @@ def test_cleanup_estimate_respects_skip_ids(main_window) -> None:
     window = main_window
     page = window.dashboard
     statuses = [
-        AgentStatus(rule_id="doubao", name="豆包", running=True,
-                    processes=[ProcessMatch(pid=1, name="Doubao.exe", memory_mb=612.0,
-                                            private_mb=800.0)],
-                    total_memory_mb=612.0, total_private_mb=800.0),
-        AgentStatus(rule_id="cursor", name="Cursor", running=True,
-                    processes=[ProcessMatch(pid=2, name="Cursor.exe", memory_mb=400.0,
-                                            private_mb=520.0)],
-                    total_memory_mb=400.0, total_private_mb=520.0),
+        AgentStatus(
+            rule_id="doubao",
+            name="豆包",
+            running=True,
+            processes=[ProcessMatch(pid=1, name="Doubao.exe", memory_mb=612.0, private_mb=800.0)],
+            total_memory_mb=612.0,
+            total_private_mb=800.0,
+        ),
+        AgentStatus(
+            rule_id="cursor",
+            name="Cursor",
+            running=True,
+            processes=[ProcessMatch(pid=2, name="Cursor.exe", memory_mb=400.0, private_mb=520.0)],
+            total_memory_mb=400.0,
+            total_private_mb=520.0,
+        ),
     ]
     page.set_statuses(statuses)
     assert "预计可释放 1012 MB" in page.lbl_estimate.text()
@@ -1940,16 +2026,18 @@ def test_cleanup_estimate_respects_skip_ids(main_window) -> None:
     window.config.set("cleanup.skip_rule_ids", ["doubao"])
     page.refresh_cleanup_estimate()
     assert "预计可释放 400 MB" in page.lbl_estimate.text()
-    assert "已跳过 1 个 Agent" in page.lbl_estimate.text()
+    assert "已跳过 1 个应用" in page.lbl_estimate.text()
     assert "已跳过：豆包" in page.lbl_estimate.toolTip()
 
     window.statuses = statuses
     calls: list = []
-    window._run_cleanup = lambda pids, scope="清理", respect_min_size=True: calls.append(
-        (list(pids), scope, respect_min_size)
+    window._run_cleanup = (
+        lambda pids, scope="清理", respect_min_size=True, respect_skip_list=False: calls.append(
+            (list(pids), scope, respect_min_size)
+        )
     )  # type: ignore[method-assign]
     window._clean_all()
-    assert calls == [([2], "一键优化", True)]
+    assert calls == [([(2, 0.0)], "一键优化", True)]
 
 
 def test_cleanup_estimate_explains_disabled_working_set(main_window) -> None:
@@ -1957,25 +2045,36 @@ def test_cleanup_estimate_explains_disabled_working_set(main_window) -> None:
 
     main_window.config.set("cleanup.process_working_set", False)
     page = main_window.dashboard
-    page.set_statuses([
-        AgentStatus(rule_id="doubao", name="豆包", running=True,
-                    processes=[ProcessMatch(pid=1, name="Doubao.exe", memory_mb=600.0,
-                                            private_mb=800.0)])
-    ])
+    page.set_statuses(
+        [
+            AgentStatus(
+                rule_id="doubao",
+                name="豆包",
+                running=True,
+                processes=[
+                    ProcessMatch(pid=1, name="Doubao.exe", memory_mb=600.0, private_mb=800.0)
+                ],
+            )
+        ]
+    )
     assert "进程工作集清理已关闭" in page.lbl_estimate.text()
 
 
 def test_cleanup_digest_names_top_agents(main_window) -> None:
-    digest = main_window._cleanup_digest([
-        {"name": "豆包", "mb": 552.4},
-        {"name": "Cursor", "mb": 260.0},
-    ])
+    digest = main_window._cleanup_digest(
+        [
+            {"name": "豆包", "mb": 552.4},
+            {"name": "Cursor", "mb": 260.0},
+        ]
+    )
     assert digest == "豆包 552 MB、Cursor 260 MB"
-    digest = main_window._cleanup_digest([
-        {"name": "豆包", "mb": 552.4},
-        {"name": "Cursor", "mb": 260.0},
-        {"name": "Claude Code", "mb": 88.0},
-    ])
+    digest = main_window._cleanup_digest(
+        [
+            {"name": "豆包", "mb": 552.4},
+            {"name": "Cursor", "mb": 260.0},
+            {"name": "Claude Code", "mb": 88.0},
+        ]
+    )
     assert digest.endswith("等 3 个")
 
 
@@ -1984,10 +2083,13 @@ def test_rule_tester_dialog_explains_hit_and_keep(main_window) -> None:
 
     dialog = RuleTesterDialog(
         [
-            {"id": "doubao", "name": "豆包", "enabled": True,
-             "process_names": ["Doubao.exe", "msedgewebview2.exe"]},
-            {"id": "off", "name": "停用的工具", "enabled": False,
-             "process_names": ["off.exe"]},
+            {
+                "id": "doubao",
+                "name": "豆包",
+                "enabled": True,
+                "process_names": ["Doubao.exe", "msedgewebview2.exe"],
+            },
+            {"id": "off", "name": "停用的工具", "enabled": False, "process_names": ["off.exe"]},
         ],
         parent=main_window,
     )
@@ -2064,6 +2166,7 @@ def test_restore_backup_lets_go_of_instance_and_skips_save(main_window, monkeypa
     assert server.closed is True
     assert "quit" in scheduled, "成功重启后应安排退出"
 
+
 def test_restore_backup_restart_failure_keeps_save_blocked(main_window, monkeypatch):
     """重启失败时不能解锁保存：旧内存配置绝不能覆盖磁盘上刚恢复的新配置。"""
     from app.ui import main_window as mw
@@ -2108,7 +2211,9 @@ def test_schedule_due_without_statuses_does_not_consume_slot(main_window, monkey
     assert float(main_window.config.get("meta.schedule_last_ts", 0) or 0) == 0
 
 
-def test_schedule_due_without_cleanable_agents_non_admin_does_not_consume_slot(main_window, monkeypatch):
+def test_schedule_due_without_cleanable_agents_non_admin_does_not_consume_slot(
+    main_window, monkeypatch
+):
     from types import SimpleNamespace
 
     calls = []
@@ -2128,7 +2233,7 @@ def test_schedule_due_without_cleanable_agents_non_admin_does_not_consume_slot(m
     monkeypatch.setattr(
         main_window.cleanup_service,
         "run",
-        lambda pids, options, scope, respect: ran.append((pids, scope)) or True,
+        lambda pids, options, scope, respect, **_kwargs: ran.append((pids, scope)) or True,
     )
     main_window._on_schedule_due("time")
     assert ran == [([], "定时清理")]
@@ -2164,9 +2269,7 @@ def test_settle_uses_process_freed_not_cache_freed(main_window, monkeypatch):
     result = main_window._settle_pending.pop(pending[0]["ref_ts"])
     from types import SimpleNamespace
 
-    main_window.statuses = [
-        SimpleNamespace(rule_id="doubao", running=True, total_memory_mb=500.0)
-    ]
+    main_window.statuses = [SimpleNamespace(rule_id="doubao", running=True, total_memory_mb=500.0)]
     settled = main_window._complete_settle(result)
     assert settled is True
     record = main_window.config.history()[0]
@@ -2176,7 +2279,10 @@ def test_settle_uses_process_freed_not_cache_freed(main_window, monkeypatch):
 
     # 纯 L2 清理（没有任何进程工作集释放）：不安排回读，避免虚假的 100% 回弹
     pure_l2 = CleanupResult(
-        success=True, reclaimed_mb=0.0, cache_freed_mb=1500.0, freed_mb=1500.0,
+        success=True,
+        reclaimed_mb=0.0,
+        cache_freed_mb=1500.0,
+        freed_mb=1500.0,
         system_actions=["Standby列表"],
     )
     main_window._on_cleanup_finished(pure_l2, [], "一键优化")
@@ -2205,7 +2311,7 @@ def test_appearance_reset_restores_defaults(main_window, monkeypatch):
     cfg.set("ui.font_scale", 130)
     cfg.set("ui.density", "compact")
     cfg.set("ui.motion_level", "off")
-    cfg.set("cleanup.low_active_only", False)   # 外观之外的设置，不该被动
+    cfg.set("cleanup.low_active_only", False)  # 外观之外的设置，不该被动
 
     page._reset_appearance()
 

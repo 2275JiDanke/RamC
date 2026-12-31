@@ -104,7 +104,11 @@ def _detect(force: bool = False) -> SystemPreferences:
     probed_high, probed_reduce = _win_probe()
 
     high = env_high if env_high is not None else (probed_high if probed_high is not None else False)
-    reduce = env_reduce if env_reduce is not None else (probed_reduce if probed_reduce is not None else False)
+    reduce = (
+        env_reduce
+        if env_reduce is not None
+        else (probed_reduce if probed_reduce is not None else False)
+    )
 
     if env_high is not None or env_reduce is not None:
         source = "env"

@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from ..core import i18n
+from . import tokens as tk
 
 if TYPE_CHECKING:
     from .settings import SettingsPage
@@ -20,12 +21,14 @@ class SettingsRetranslateMixin:
         if not hasattr(page, "lbl_section_hint"):
             return
         hints = (
-            "主题、语言、字体与动效实时生效",
-            "常规、监控、清理、维护四个运行子页",
-            "内置与自定义 Agent 规则、规则包与试算",
+            "主题、字体与动效先暂存后应用，语言切换即时生效",
+            "基本、告警、清理、维护四个运行子页",
+            "内置与自定义受管应用规则、规则包与试算",
         )
         if 0 <= index < len(hints):
             page.lbl_section_hint.setText(i18n.tr(hints[index]))
+        # 大字号下隐藏重复的分区提示，把纵向空间留给设置内容（文本仍保留可访问）
+        page.lbl_section_hint.setVisible(tk.current().font_scale < 1.3)
 
     def retranslate_dynamic(self) -> None:
         """语言切换后重算设置页所有子卡片的动态状态文案。"""
@@ -40,6 +43,7 @@ class SettingsRetranslateMixin:
         page._refresh_startup_state()
         page._refresh_protocol_state()
         page.refresh_eco_status()
+        page.refresh_own_usage()
         page.refresh_llm_status()
         page.refresh_cleanup_skip()
         page.refresh_protect_list()
@@ -51,7 +55,17 @@ class SettingsRetranslateMixin:
         page._refresh_schedule_hint()
         page._refresh_task_hint(force=True)
         page._load_rules()
+        refresh_boot = getattr(page, "refresh_boot_delay_labels", None)
+        if callable(refresh_boot):
+            refresh_boot()
         page.retranslate_doctor()
         page._refresh_appearance_preview()
+        refresh_bar = getattr(page, "_update_appearance_apply_bar", None)
+        if callable(refresh_bar):
+            refresh_bar()
+        retranslate_search = getattr(page, "retranslate_search_texts", None)
+        if callable(retranslate_search):
+            retranslate_search()
         page._refresh_runtime_hint()
         page._retranslate_update_card()
+        page._refresh_trust_center()

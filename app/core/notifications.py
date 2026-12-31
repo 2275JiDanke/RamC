@@ -127,7 +127,9 @@ class NotificationStore:
         if not self.path.exists():
             return []
         raw, error = load_json_file(
-            self.path, max_bytes=2 * 1024 * 1024, max_depth=8,
+            self.path,
+            max_bytes=2 * 1024 * 1024,
+            max_depth=8,
             prefix="notifications.json 读取失败：",
         )
         if error:

@@ -114,7 +114,7 @@ class Toast(QFrame):
         old_h = self.height()
         if was_visible:
             self._items.insert(0, (text, level, duration))
-            del self._items[self.MAX_STACK:]
+            del self._items[self.MAX_STACK :]
         else:
             self._items = [(text, level, duration)]
             self._effect.setOpacity(0.0)
@@ -160,17 +160,15 @@ class Toast(QFrame):
         # 宽度按内容估算，限制在 240–420 之间；超长自动换行
         metrics = self._text.fontMetrics()
         text_w = max(metrics.horizontalAdvance(line) for line in text.splitlines()) if text else 0
-        desired = token.sp(16) + token.sp(16) + token.sp(10) + min(text_w, token.sp(350)) + token.sp(18)
+        desired = (
+            token.sp(16) + token.sp(16) + token.sp(10) + min(text_w, token.sp(350)) + token.sp(18)
+        )
         self._content_w = max(token.sp(220), min(token.sp(420), desired))
         self.setFixedWidth(self._content_w)
         self._row.activate()
         inner_w = max(
             80,
-            self._content_w
-            - token.sp(16)
-            - token.sp(18)
-            - token.sp(16)
-            - token.sp(10),
+            self._content_w - token.sp(16) - token.sp(18) - token.sp(16) - token.sp(10),
         )
         self._text.setFixedWidth(inner_w)
         wrapped_h = self._text.heightForWidth(inner_w)
@@ -282,18 +280,24 @@ class Toast(QFrame):
             painter.setBrush(Qt.NoBrush)
             painter.drawPath(path)
 
-        # 2) 最前面的卡片：纯白纸面 + 发丝边 + 极淡投影
+        # 2) 最前面的卡片：经典微光带投影和浅渐变，简约风为纯色表面 + 细边
         front = QRectF(0.5, 0.5, w - 1, base_h - 1)
         front_path = QPainterPath()
         front_path.addRoundedRect(front, radius, radius)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(0, 0, 0, 18 if not token.is_dark else 46))
-        painter.drawRoundedRect(front.adjusted(1.5, 2.0, -1.5, 2.0), radius, radius)
+        if token.flat:
+            painter.fillPath(front_path, QColor(token.surface))
+            painter.setPen(QPen(QColor(tk.mix(token.border, token.text, 0.10)), 1.0))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawPath(front_path)
+        else:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(0, 0, 0, 18 if not token.is_dark else 46))
+            painter.drawRoundedRect(front.adjusted(1.5, 2.0, -1.5, 2.0), radius, radius)
 
-        grad = QLinearGradient(front.topLeft(), front.bottomLeft())
-        grad.setColorAt(0.0, QColor(token.surface))
-        grad.setColorAt(1.0, QColor(tk.mix(token.surface, token.surface_alt, 0.28)))
-        painter.fillPath(front_path, grad)
-        painter.setPen(QPen(QColor(tk.mix(token.border, token.text, 0.10)), 1.0))
-        painter.setBrush(Qt.NoBrush)
-        painter.drawPath(front_path)
+            grad = QLinearGradient(front.topLeft(), front.bottomLeft())
+            grad.setColorAt(0.0, QColor(token.surface))
+            grad.setColorAt(1.0, QColor(tk.mix(token.surface, token.surface_alt, 0.28)))
+            painter.fillPath(front_path, grad)
+            painter.setPen(QPen(QColor(tk.mix(token.border, token.text, 0.10)), 1.0))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawPath(front_path)

@@ -68,8 +68,16 @@ def test_outcome_empty_and_pending():
 
 def test_outcome_good_partial_rebound_verdicts():
     good = build_outcome(
-        _record(100.0, 1000.0, {"freed_mb": 1000.0, "dropped_mb": 800.0, "rebound_mb": 200.0,
-                                "agents": [{"name": "豆包", "dropped_mb": 800.0}]})
+        _record(
+            100.0,
+            1000.0,
+            {
+                "freed_mb": 1000.0,
+                "dropped_mb": 800.0,
+                "rebound_mb": 200.0,
+                "agents": [{"name": "豆包", "dropped_mb": 800.0}],
+            },
+        )
     )
     assert good.verdict == VERDICT_GOOD and good.drop_pct == 80.0
     assert good.rebound_mb == 200.0 and good.top_agent == "豆包"

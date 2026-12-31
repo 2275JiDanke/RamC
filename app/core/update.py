@@ -95,9 +95,7 @@ def _normalize_local_abs(value: Any, *, exe: bool = False) -> str:
         raw = str(Path(value).expanduser()) if value is not None else ""
     except (TypeError, ValueError):
         return ""
-    normalized = (
-        normalize_local_exe_path(raw) if exe else normalize_local_file_path(raw)
-    )
+    normalized = normalize_local_exe_path(raw) if exe else normalize_local_file_path(raw)
     if normalized:
         return normalized
     if os.name != "nt":
@@ -188,8 +186,7 @@ def _trust_path_safety_error(target: Path) -> str:
     expected = datadir.machine_update_trust_path()
     if not _same_path(target, expected):
         return (
-            f"提权实例拒绝使用用户可写更新信任表：{target}；"
-            f"仅允许受保护的机器级信任表 {expected}"
+            f"提权实例拒绝使用用户可写更新信任表：{target}；仅允许受保护的机器级信任表 {expected}"
         )
     error = _machine_path_safety_error(
         expected, is_dir=False, allow_missing=True, label="机器级更新信任表"
@@ -246,8 +243,7 @@ def _resolve_updates_root(
         candidate = Path(updates_dir).expanduser() if updates_dir is not None else expected
         if not _same_path(candidate, expected):
             return None, (
-                f"提权实例拒绝使用用户可写{label}：{candidate}；"
-                f"仅允许受保护的机器级目录 {expected}"
+                f"提权实例拒绝使用用户可写{label}：{candidate}；仅允许受保护的机器级目录 {expected}"
             )
         error = _validate_elevated_update_root(expected, allow_missing=allow_missing)
         if error:
@@ -315,9 +311,7 @@ def canonical_bytes(payload: Dict[str, Any]) -> bytes:
     """
     core = {key: value for key, value in payload.items() if key != "signature"}
     try:
-        text = json.dumps(
-            core, ensure_ascii=False, sort_keys=True, separators=(",", ":")
-        )
+        text = json.dumps(core, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         return text.encode("utf-8")
     except (UnicodeEncodeError, ValueError) as exc:
         raise UpdateError("更新清单包含无法编码的字符（孤立代理项或非法文本）") from exc
@@ -536,9 +530,7 @@ def trust_key(
 def import_public_key_file(path: Path) -> Dict[str, Any]:
     """读取公钥 JSON（支持裸 {n,e} 或 {public_key:{n,e}}）。"""
     try:
-        raw = _read_bounded_json(
-            Path(path), max_bytes=MAX_PUBLIC_KEY_BYTES, label="公钥文件"
-        )
+        raw = _read_bounded_json(Path(path), max_bytes=MAX_PUBLIC_KEY_BYTES, label="公钥文件")
     except UpdateError as exc:
         raise UpdateError(f"读取公钥文件失败：{exc}") from exc
     if not isinstance(raw, dict):
@@ -603,15 +595,15 @@ def build_manifest(
         "format_version": MANIFEST_VERSION,
         "version": str(version).strip(),
         "channel": str(channel or "stable").strip()[:32] or "stable",
-        "published_at": str(published_at or datetime.now().astimezone().isoformat(timespec="seconds"))[:64],
+        "published_at": str(
+            published_at or datetime.now().astimezone().isoformat(timespec="seconds")
+        )[:64],
         "notes": str(notes or "")[:4000],
         "assets": clean_assets,
     }
 
 
-def assets_from_paths(
-    paths: List[Path], kinds: Optional[List[str]] = None
-) -> List[Dict[str, Any]]:
+def assets_from_paths(paths: List[Path], kinds: Optional[List[str]] = None) -> List[Dict[str, Any]]:
     result: List[Dict[str, Any]] = []
     for index, raw in enumerate(paths):
         path = Path(raw)
@@ -692,7 +684,12 @@ def _normalize_assets(raw_assets: Any) -> List[Dict[str, Any]]:
         if not _SHA256_RE.match(sha):
             raise UpdateError(f"资产 {name} 的 sha256 不合法")
         size = item.get("size")
-        if isinstance(size, bool) or not isinstance(size, int) or size <= 0 or size > MAX_ASSET_BYTES:
+        if (
+            isinstance(size, bool)
+            or not isinstance(size, int)
+            or size <= 0
+            or size > MAX_ASSET_BYTES
+        ):
             raise UpdateError(f"资产 {name} 的 size 必须是 1 到 {MAX_ASSET_BYTES} 的整数")
         kind = str(item.get("kind") or "exe").strip().lower()
         if kind not in ASSET_KINDS:
@@ -745,9 +742,7 @@ def load_manifest(path: Path, trust_path: Optional[Path] = None) -> UpdatePrevie
         preview.error = f"更新清单不存在：{target}"
         return preview
     try:
-        raw = _read_bounded_json(
-            target, max_bytes=MAX_MANIFEST_BYTES, label="更新清单"
-        )
+        raw = _read_bounded_json(target, max_bytes=MAX_MANIFEST_BYTES, label="更新清单")
     except UpdateError as exc:
         preview.error = str(exc)
         return preview
@@ -805,7 +800,9 @@ def load_manifest(path: Path, trust_path: Optional[Path] = None) -> UpdatePrevie
         preview.signature_detail = detail
         preview.error = "更新清单未签名，拒绝用于更新"
         return preview
-    effective_trust = Path(trust_path).expanduser() if trust_path is not None else trusted_keys_path()
+    effective_trust = (
+        Path(trust_path).expanduser() if trust_path is not None else trusted_keys_path()
+    )
     trust_error = _trust_path_safety_error(effective_trust)
     if trust_error:
         preview.signature_status = "invalid"
@@ -818,7 +815,9 @@ def load_manifest(path: Path, trust_path: Optional[Path] = None) -> UpdatePrevie
     else:
         preview.signature_status = "valid_untrusted"
         preview.signature_detail = f"签名有效，但公钥未受信任（{key_id}）"
-        preview.warnings.append("签名公钥未在本机信任表中：请先核实指纹并用 --trust-update-key 信任")
+        preview.warnings.append(
+            "签名公钥未在本机信任表中：请先核实指纹并用 --trust-update-key 信任"
+        )
     preview.ok = True
     if not preview.is_newer:
         preview.warnings.append(f"清单版本 {version} 不高于当前版本 {APP_VERSION}，无需更新")
@@ -838,9 +837,7 @@ class AssetCheck:
     budget_exceeded: bool = False
 
 
-_VERIFY_DEADLINE: ContextVar[Optional[float]] = ContextVar(
-    "ramc_verify_deadline", default=None
-)
+_VERIFY_DEADLINE: ContextVar[Optional[float]] = ContextVar("ramc_verify_deadline", default=None)
 
 
 @contextlib.contextmanager
@@ -1088,9 +1085,7 @@ def _copy_asset_verified(
                         break
                     written += len(chunk)
                     if written > expected_size:
-                        return False, (
-                            f"资产大小不一致：期望 {expected_size} B，实际超过上限"
-                        )
+                        return False, (f"资产大小不一致：期望 {expected_size} B，实际超过上限")
                     digest.update(chunk)
                     dst.write(chunk)
                 dst.flush()
@@ -1277,9 +1272,7 @@ def _replace_file_verified(
                 dst.flush()
                 os.fsync(dst.fileno())
         if written != int(expected_size):
-            raise OSError(
-                f"备份大小与元数据不一致：期望 {expected_size} B，实际 {written} B"
-            )
+            raise OSError(f"备份大小与元数据不一致：期望 {expected_size} B，实际 {written} B")
         if digest.hexdigest() != str(expected_sha256).lower():
             raise OSError("备份 SHA-256 与元数据不一致，已拒绝回滚")
         if _is_link_or_reparse(target):
@@ -1307,7 +1300,10 @@ def stage_update(
         return None, f"清单版本 {preview.version} 不高于当前版本 {APP_VERSION}，拒绝更新"
     source_text = _normalize_local_abs(asset_path)
     if not source_text:
-        return None, "资产必须是本地绝对路径的普通文件（拒绝 UNC、设备路径、相对路径、ADS 或重解析点）"
+        return (
+            None,
+            "资产必须是本地绝对路径的普通文件（拒绝 UNC、设备路径、相对路径、ADS 或重解析点）",
+        )
     source = Path(source_text)
     name = asset_name or source.name
     if not preview.ok:
@@ -1327,7 +1323,10 @@ def stage_update(
         return None, f"资产不是本地普通文件或路径包含重解析点：{source}"
     target_text = _normalize_local_abs(target_exe, exe=True)
     if not target_text:
-        return None, "更新目标必须是本地绝对路径的 .exe（拒绝 UNC、设备路径、相对路径、ADS 或重解析点）"
+        return (
+            None,
+            "更新目标必须是本地绝对路径的 .exe（拒绝 UNC、设备路径、相对路径、ADS 或重解析点）",
+        )
     target = Path(target_text)
     if _is_link_or_reparse(target):
         return None, f"目标程序是链接或重解析点，已拒绝：{target}"
@@ -1420,8 +1419,12 @@ def stage_update(
         channel = str(getattr(preview, "channel", "") or "")
         signer_key_id = str(getattr(preview, "signer_key_id", "") or "")
         # 兼容真实 Dict 资产与测试用的轻量对象（SimpleNamespace）
-        asset_sha = str(asset.get("sha256", "") if isinstance(asset, dict) else getattr(asset, "sha256", ""))
-        asset_size = int(asset.get("size", 0) if isinstance(asset, dict) else getattr(asset, "size", 0))
+        asset_sha = str(
+            asset.get("sha256", "") if isinstance(asset, dict) else getattr(asset, "sha256", "")
+        )
+        asset_size = int(
+            asset.get("size", 0) if isinstance(asset, dict) else getattr(asset, "size", 0)
+        )
         meta = {
             "schema": "ramc/update-stage",
             "schema_version": 1,
@@ -1527,8 +1530,10 @@ def _load_staged_update_checked(
         if not _same_path(meta.get("target"), target):
             continue
         asset_name = str(meta.get("asset_name") or target.name)
-        if not asset_name or Path(asset_name).name != asset_name or not _same_path(
-            stage_dir / asset_name, stage_dir / target.name
+        if (
+            not asset_name
+            or Path(asset_name).name != asset_name
+            or not _same_path(stage_dir / asset_name, stage_dir / target.name)
         ):
             continue
         manifest_path = stage_dir / "manifest.json"
@@ -1560,7 +1565,10 @@ def _load_staged_update_checked(
                 manifest_asset_name = str(asset.get("name") or "")
         if asset is None:
             continue
-        if meta.get("sha256") and str(meta.get("sha256")).lower() != str(asset.get("sha256") or "").lower():
+        if (
+            meta.get("sha256")
+            and str(meta.get("sha256")).lower() != str(asset.get("sha256") or "").lower()
+        ):
             continue
         if meta.get("size") is not None and str(meta.get("size")) != str(asset.get("size")):
             continue
@@ -1764,9 +1772,7 @@ def _validate_backup_metadata(
     except OSError as exc:
         return None, f"无法读取备份元数据：{exc}"
     try:
-        raw = _read_bounded_json(
-            meta_path, max_bytes=MAX_BACKUP_META_BYTES, label="备份元数据"
-        )
+        raw = _read_bounded_json(meta_path, max_bytes=MAX_BACKUP_META_BYTES, label="备份元数据")
     except (UpdateError, OSError) as exc:
         return None, f"备份元数据无效：{exc}"
     if not isinstance(raw, dict) or raw.get("schema") != BACKUP_META_SCHEMA:
@@ -1793,7 +1799,10 @@ def _validate_backup_metadata(
         return None, "备份元数据缺少来源目标路径"
     if expected_target is not None and not _same_path(target_value, expected_target):
         return None, "备份元数据来源目标与当前程序不一致，已拒绝回滚"
-    if target_name is not None and Path(target_value).name.lower() != Path(target_name).name.lower():
+    if (
+        target_name is not None
+        and Path(target_value).name.lower() != Path(target_name).name.lower()
+    ):
         return None, "备份元数据来源目标文件名不匹配，已拒绝回滚"
     if not str(raw.get("created_at") or "").strip():
         return None, "备份元数据缺少创建时间"
@@ -1849,7 +1858,10 @@ def rollback_update(
     """把备份复制回目标 exe；不改动备份文件。返回 (使用的备份, 错误说明)。"""
     target_text = _normalize_local_abs(target_exe, exe=True)
     if not target_text:
-        return None, "更新目标必须是本地绝对路径的 .exe（拒绝 UNC、设备路径、相对路径、ADS 或重解析点）"
+        return (
+            None,
+            "更新目标必须是本地绝对路径的 .exe（拒绝 UNC、设备路径、相对路径、ADS 或重解析点）",
+        )
     target = Path(target_text)
     if _is_link_or_reparse(target):
         return None, f"目标文件是链接或重解析点，已拒绝：{target}"
@@ -1890,9 +1902,7 @@ def rollback_update(
         if elevated:
             expected_root = datadir.machine_update_root() / "backups"
             if not _same_path(root, expected_root):
-                return None, (
-                    f"提权实例拒绝使用用户可写备份目录：{root}；仅允许 {expected_root}"
-                )
+                return None, (f"提权实例拒绝使用用户可写备份目录：{root}；仅允许 {expected_root}")
             root_safety = _machine_path_safety_error(
                 root, is_dir=True, allow_missing=False, label="机器级备份目录"
             )

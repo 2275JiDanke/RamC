@@ -150,9 +150,7 @@ def _set_text(
     changed.append(label)
 
 
-def _translate_tree_item(
-    item: QTreeWidgetItem, columns: int, changed: list[str]
-) -> None:
+def _translate_tree_item(item: QTreeWidgetItem, columns: int, changed: list[str]) -> None:
     for column in range(columns):
         old = item.text(column) or ""
         if old:
@@ -165,9 +163,7 @@ def _translate_tree_item(
                     changed.append("tree-item")
         old_tip = item.toolTip(column) or ""
         if old_tip:
-            source_tip = _item_static_source(
-                item, _SRC_TIP_ROLE, _LAST_TIP_ROLE, old_tip, column
-            )
+            source_tip = _item_static_source(item, _SRC_TIP_ROLE, _LAST_TIP_ROLE, old_tip, column)
             if source_tip is not None:
                 new_tip = _translated(source_tip)
                 item.setData(column, _LAST_TIP_ROLE, new_tip)
@@ -192,18 +188,27 @@ def translate_widget_tree(root: QWidget) -> int:
                 changed.append("custom")
             except Exception:  # noqa: BLE001 - 单个自绘控件刷新失败不影响其余文案
                 pass
-        _set_text(widget, "windowTitle", "setWindowTitle", changed, "window-title", _ATTR_TEXT + "_win")
+        _set_text(
+            widget, "windowTitle", "setWindowTitle", changed, "window-title", _ATTR_TEXT + "_win"
+        )
         if isinstance(widget, QLabel):
             _set_text(widget, "text", "setText", changed, "label", _ATTR_TEXT)
         elif isinstance(widget, QAbstractButton):
             _set_text(
-                widget, "text", "setText", changed, "button", _ATTR_TEXT,
+                widget,
+                "text",
+                "setText",
+                changed,
+                "button",
+                _ATTR_TEXT,
                 i18n.translate_button_text,
             )
         elif isinstance(widget, QGroupBox):
             _set_text(widget, "title", "setTitle", changed, "group", _ATTR_TEXT)
         elif isinstance(widget, QLineEdit):
-            _set_text(widget, "placeholderText", "setPlaceholderText", changed, "placeholder", _ATTR_TEXT)
+            _set_text(
+                widget, "placeholderText", "setPlaceholderText", changed, "placeholder", _ATTR_TEXT
+            )
         elif isinstance(widget, QComboBox):
             for index in range(widget.count()):
                 old = widget.itemText(index) or ""
@@ -237,7 +242,14 @@ def translate_widget_tree(root: QWidget) -> int:
                         widget.setSpecialValueText(new_special)
                         changed.append("spin-special")
         if isinstance(widget, QMessageBox):
-            _set_text(widget, "informativeText", "setInformativeText", changed, "msg-info", _ATTR_TEXT + "_info")
+            _set_text(
+                widget,
+                "informativeText",
+                "setInformativeText",
+                changed,
+                "msg-info",
+                _ATTR_TEXT + "_info",
+            )
         # tooltip 所有控件都可能带（标题栏窗口按钮、图标按钮、状态标签）
         _set_text(widget, "toolTip", "setToolTip", changed, "tooltip", _ATTR_TIP)
         old_name = widget.accessibleName() or ""
@@ -287,9 +299,7 @@ def translate_widget_tree(root: QWidget) -> int:
                             continue
                         old_cell = cell.text() or ""
                         if old_cell:
-                            source_cell = _item_static_source(
-                                cell, _SRC_ROLE, _LAST_ROLE, old_cell
-                            )
+                            source_cell = _item_static_source(cell, _SRC_ROLE, _LAST_ROLE, old_cell)
                             if source_cell is not None:
                                 new_cell = _translated(source_cell)
                                 cell.setData(_LAST_ROLE, new_cell)

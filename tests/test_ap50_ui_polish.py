@@ -278,7 +278,9 @@ def test_dynamic_dialogs_four_locale_probe(qtbot, config, locale):
         texts = [dialog.windowTitle()]
         texts.extend(w.text() for w in dialog.findChildren(QLabel) if w.text())
         texts.extend(w.text() for w in dialog.findChildren(QAbstractButton) if w.text())
-        texts.extend(w.placeholderText() for w in dialog.findChildren(QLineEdit) if w.placeholderText())
+        texts.extend(
+            w.placeholderText() for w in dialog.findChildren(QLineEdit) if w.placeholderText()
+        )
         assert all(text.strip() for text in texts if text is not None)
         if locale == "en":
             for text in texts:
@@ -289,8 +291,7 @@ def test_dynamic_dialogs_four_locale_probe(qtbot, config, locale):
         if index == len(factories) - 1:
             # 磁盘清理确认框的动态标题 / 摘要 / 说明必须跟随语言
             title = next(
-                w.text() for w in dialog.findChildren(QLabel)
-                if w.objectName() == "CardTitle"
+                w.text() for w in dialog.findChildren(QLabel) if w.objectName() == "CardTitle"
             )
             if locale == "en":
                 assert title == "Clean up the 2 selected files?"

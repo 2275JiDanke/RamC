@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import subprocess
 import sys
@@ -30,11 +31,15 @@ ensure_utf8_stdio()
 SETUP_NAME = "RamC-Setup"
 
 
+_SAFE_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$")
+
+
 def write_version_module() -> Path:
+    # AP138（L-6）：版本号写入 Python 源前严格校验字符集，禁止引号 / 换行注入
+    if not _SAFE_VERSION_RE.fullmatch(str(APP_VERSION)):
+        raise SystemExit(f"APP_VERSION 格式不合法，拒绝写入构建版本模块：{APP_VERSION!r}")
     path = ROOT / "installer" / "_build_version.py"
-    path.write_text(
-        f'"""构建期生成，勿手改。"""\n\nVERSION = "{APP_VERSION}"\n', encoding="utf-8"
-    )
+    path.write_text(f'"""构建期生成，勿手改。"""\n\nVERSION = "{APP_VERSION}"\n', encoding="utf-8")
     return path
 
 
@@ -106,9 +111,7 @@ def verify(setup_exe: Path) -> None:
         if not required.is_file():
             raise SystemExit(f"安装结果缺少 {required.name}")
 
-    version = subprocess.run(
-        [str(exe), "--version"], capture_output=True, text=True, timeout=60
-    )
+    version = subprocess.run([str(exe), "--version"], capture_output=True, text=True, timeout=60)
     print(f"安装后的程序版本：{version.stdout.strip()}（退出码 {version.returncode}）")
     if APP_VERSION not in version.stdout:
         raise SystemExit("安装后的 exe 版本与预期不一致")

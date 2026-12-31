@@ -113,7 +113,9 @@ def test_presence_monitor_caches_and_degrades():
         raise RuntimeError("Win32 挂了")
 
     broken = PresenceMonitor(probe=boom)
-    assert broken.read() == Presence()
+    degraded = broken.read()
+    # AP137：探测失败必须显式标记 probe_failed，供性能守护 fail-closed
+    assert degraded == Presence(probe_failed=True)
     monitor.invalidate()
     assert calls["n"] == 3  # invalidate 只清缓存，不主动探测
 
@@ -227,7 +229,13 @@ def test_schedule_due_defers_in_scene_without_marking_run(main_window, monkeypat
     window.statuses = [status]
     window._presence_now = Presence(scene=SCENE_FULLSCREEN, foreground_pid=100)
     runs: list[tuple] = []
-    monkeypatch.setattr(window, "_run_cleanup", lambda pids, scope="", respect=True: runs.append((pids, scope)) or True)
+    monkeypatch.setattr(
+        window,
+        "_run_cleanup",
+        lambda pids, scope="", respect=True, respect_skip_list=False: (
+            runs.append((pids, scope)) or True
+        ),
+    )
 
     window._on_schedule_due("time")
     assert runs == []
@@ -271,7 +279,9 @@ def test_sidebar_shows_scene_avoid_and_recovers(main_window, monkeypatch):
     # 场景结束：一句恢复提示，侧栏回到后台监控
     window.presence = PresenceMonitor(probe=lambda: Presence())
     shown: list[str] = []
-    monkeypatch.setattr(window.status_strip, "show_message", lambda text, timeout=4000: shown.append(text))
+    monkeypatch.setattr(
+        window.status_strip, "show_message", lambda text, timeout=4000: shown.append(text)
+    )
     window._refresh_presence()
     window._refresh_sidebar_footer()
     assert "避让" not in window._footer_state.text()
@@ -281,7 +291,9 @@ def test_sidebar_shows_scene_avoid_and_recovers(main_window, monkeypatch):
 def test_scene_notice_is_throttled(main_window, monkeypatch):
     window = main_window
     shown: list[str] = []
-    monkeypatch.setattr(window.status_strip, "show_message", lambda text, timeout=4000: shown.append(text))
+    monkeypatch.setattr(
+        window.status_strip, "show_message", lambda text, timeout=4000: shown.append(text)
+    )
     window._on_scene_avoided("会议中（摄像头占用）")
     window._on_scene_avoided("会议中（摄像头占用）")
     assert len(shown) == 1 and "已避让" in shown[0]

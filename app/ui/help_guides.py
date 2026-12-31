@@ -1,4 +1,3 @@
-
 """help_guides.py - 帮助页「关键流程 · 一步一图」面板（纯 Qt 控件）。"""
 
 from __future__ import annotations

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from app.core.config import Config
+from app.core.config.rules import DEFAULT_RULES
 from app.core.history_store import HistoryStore
 from app.core.ignore_template_io import load_entries
 from app.core.rule_template_io import load_rules
@@ -18,7 +19,7 @@ def test_gbk_rules_json_does_not_crash_config_startup(tmp_path: Path) -> None:
 
     cfg = Config(str(config_path))
     # 坏文件整份忽略，回落内置规则，程序照常启动
-    assert len(cfg.rules) == 27
+    assert len(cfg.rules) == len(DEFAULT_RULES)
     error = cfg.reload_rules_file()
     assert isinstance(error, str) and error
 
