@@ -78,13 +78,40 @@ python main.py --mcp
 
 ## 从源码运行
 
-要求 Windows 10 22H2 及以上 / Windows 11（x64），Python 3.11+（推荐 3.13）。依赖为 PySide6-Essentials、psutil、Pillow、pywin32。
+安装版、便携版和单文件版已经包含 Python 运行时，普通用户不需要安装 Python 或依赖；本节只用于从源码运行、开发和打包。
+
+**环境要求**
+
+- Windows 10 22H2 及以上 / Windows 11（x64）
+- 64 位 Python 3.11 及以上，推荐 3.13 x64（与发布构建一致）；下载：<https://www.python.org/downloads/windows/>
+- 运行时依赖（`requirements.txt`）：`PySide6-Essentials`、`psutil`、`Pillow`、`pywin32`；只在安装依赖时需要网络
+- 开发与打包依赖（`requirements-dev.txt`）：`pytest`、`pytest-qt`、`ruff`、`mypy`、`types-psutil`、`pyinstaller`
+- `requirements.lock` 是带 SHA-256 校验的完整锁定清单，适用于 Windows x64 + CPython 3.13；Python 3.11 / 3.12 使用 `requirements.txt` 或 `requirements-dev.txt`
+
+**方式一：一键创建环境并安装依赖（推荐）**
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\setup_dev_env.ps1 -Dev
+.\start.bat
+```
+
+脚本会自动查找 Python、创建 `.venv` 并安装依赖；不加 `-Dev` 只安装运行依赖。需要指定解释器位置时加 `-PythonExe "C:\Path\python.exe"`；只想查看安装计划可加 `-CheckOnly`。
+
+**方式二：手动安装**
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --require-hashes -r requirements.lock
+python -m pip install --require-hashes -r requirements.lock   # Python 3.13 x64
+# Python 3.11 / 3.12 改用: python -m pip install -r requirements.txt
 python main.py
+```
+
+安装后可运行以下命令确认环境：
+
+```powershell
+python main.py --version
+python -c "import PySide6, psutil, PIL, win32api; print('ok')"
 ```
 
 ### 开发与测试
@@ -97,7 +124,7 @@ python -m pytest -q
 python tools\i18n_audit.py
 ```
 
-打包发布：
+打包发布（可用 `-PythonExe` 指定解释器；未指定时会按虚拟环境、常见安装目录、PATH 依次查找）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\release_all.ps1

@@ -59,14 +59,46 @@ function Write-Head([string]$text, [string]$color = 'Cyan') {
     Write-Host $text -ForegroundColor $color
 }
 
+function Resolve-PythonSpec([string]$Spec) {
+    if (-not $Spec) { return $null }
+    if (Test-Path -LiteralPath $Spec) { return (Resolve-Path -LiteralPath $Spec).Path }
+    # 允许 -PythonExe python 这类命令名（例如 setup-python 注入 PATH 的
+    # C:\hostedtoolcache\...\python.exe），不能只按字面路径判断。
+    $command = Get-Command $Spec -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $command) {
+        $command = Get-Command $Spec -ErrorAction SilentlyContinue | Select-Object -First 1
+    }
+    if ($command) {
+        $candidate = $null
+        if ($command.PSObject.Properties['Path'] -and $command.Path) { $candidate = $command.Path }
+        elseif ($command.PSObject.Properties['Source'] -and $command.Source) { $candidate = $command.Source }
+        if ($candidate -and (Test-Path -LiteralPath $candidate)) {
+            return (Resolve-Path -LiteralPath $candidate).Path
+        }
+        if ($command.CommandType -eq 'Alias' -and $command.Definition -and $command.Definition -ne $Spec) {
+            $viaAlias = Resolve-PythonSpec $command.Definition
+            if ($viaAlias) { return $viaAlias }
+        }
+    }
+    return $null
+}
+
 function Get-PythonExe {
     if ($PythonExe -ne "") {
-        if (-not (Test-Path -LiteralPath $PythonExe)) {
-            throw "指定的 Python 不存在：$PythonExe"
+        $resolved = Resolve-PythonSpec $PythonExe
+        if (-not $resolved) {
+            throw "指定的 Python 不存在或不在 PATH：$PythonExe"
         }
-        return (Resolve-Path -LiteralPath $PythonExe).Path
+        return $resolved
     }
-    # 先认项目一贯使用的解释器：本机 PATH 上可能还有别的 python（例如
+    # 已激活虚拟环境时优先用当前环境，避免误选系统里另一个 Python。
+    if ($env:VIRTUAL_ENV) {
+        $venvPython = Join-Path $env:VIRTUAL_ENV 'Scripts\python.exe'
+        if (Test-Path -LiteralPath $venvPython) {
+            return (Resolve-Path -LiteralPath $venvPython).Path
+        }
+    }
+    # 再认项目一贯使用的解释器：本机 PATH 上可能还有别的 python（例如
     # 沙箱自带、没装 PySide6），按 PATH 优先会挑错人。
     $known = @(
         'C:\Python313\python.exe',
@@ -81,7 +113,10 @@ function Get-PythonExe {
     foreach ($candidate in $known) {
         if (Test-Path -LiteralPath $candidate) { return $candidate }
     }
-    throw "找不到 python：请用 -PythonExe 指定解释器路径"
+    # 其他电脑或 CI（setup-python）通常只把 python 放进 PATH，最后回退到 PATH。
+    $fromPath = Resolve-PythonSpec 'python'
+    if ($fromPath) { return $fromPath }
+    throw "找不到 python：请安装 Python 3.11+ 并加入 PATH，或激活虚拟环境，或用 -PythonExe 指定解释器路径"
 }
 
 function Invoke-Step {

@@ -10,17 +10,25 @@
 
 ## 开发环境
 
+要求 Windows 10 22H2+ / Windows 11（x64）与 64 位 Python 3.11+（推荐 3.13 x64）。
+
+一键创建 `.venv` 并安装依赖与开发工具：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\setup_dev_env.ps1 -Dev
+.\start.bat
+```
+
+也可以手动创建环境。Python 3.13 x64 使用带哈希校验的锁定依赖，Python 3.11 / 3.12 使用 `requirements-dev.txt`：
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements-dev.txt
+python -m pip install --require-hashes -r requirements.lock   # Python 3.13 x64
+# Python 3.11 / 3.12: python -m pip install -r requirements-dev.txt
 ```
 
-如果仓库没有单独的 `requirements-dev.txt`，请按 `requirements.txt` 安装运行时依赖，再安装开发工具：
-
-```powershell
-python -m pip install pytest pytest-qt ruff mypy types-psutil
-```
+`requirements-dev.txt` 已包含运行依赖与 pytest、pytest-qt、ruff、mypy、types-psutil、pyinstaller。
 
 ## 提交前检查
 

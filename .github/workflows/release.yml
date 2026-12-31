@@ -77,7 +77,11 @@ jobs:
       - name: Run release chain
         shell: pwsh
         run: |
-          $psArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\release_all.ps1')
+          $pythonExe = (& python -c "import sys; print(sys.executable)").Trim()
+          if (-not $pythonExe -or -not (Test-Path -LiteralPath $pythonExe)) {
+            throw "无法获取 setup-python 注入的解释器路径：$pythonExe"
+          }
+          $psArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\release_all.ps1', '-PythonExe', $pythonExe)
           if ('${{ inputs.skip_tests }}' -eq 'true') { $psArgs += '-SkipTests' }
           if ('${{ inputs.skip_acceptance }}' -eq 'true') { $psArgs += '-SkipAcceptance' }
           & powershell.exe @psArgs

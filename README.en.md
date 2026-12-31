@@ -66,13 +66,40 @@ See [Release Notes](docs/RELEASE_NOTES.md) for changes since `beta0.0.1` and [Ch
 
 ## Run from source
 
-Windows 10 22H2 or later / Windows 11 (x64), Python 3.11+ (3.13 recommended). Dependencies: PySide6-Essentials, psutil, Pillow, pywin32.
+The installer, portable and single-file builds already bundle the Python runtime; end users do not need to install Python or any dependency. This section is only for running from source, development and packaging.
+
+**Requirements**
+
+- Windows 10 22H2 or later / Windows 11 (x64)
+- 64-bit Python 3.11 or later; 3.13 x64 is recommended and matches the release build. Download: <https://www.python.org/downloads/windows/>
+- Runtime dependencies (`requirements.txt`): `PySide6-Essentials`, `psutil`, `Pillow`, `pywin32`. Network access is only needed while installing dependencies.
+- Development and build dependencies (`requirements-dev.txt`): `pytest`, `pytest-qt`, `ruff`, `mypy`, `types-psutil`, `pyinstaller`
+- `requirements.lock` is a fully hashed lockfile for Windows x64 + CPython 3.13. Python 3.11 / 3.12 should use `requirements.txt` or `requirements-dev.txt`.
+
+**Option 1: create the environment and install dependencies (recommended)**
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\setup_dev_env.ps1 -Dev
+.\start.bat
+```
+
+The script locates Python, creates `.venv` and installs dependencies. Omit `-Dev` to install runtime dependencies only. Use `-PythonExe "C:\Path\python.exe"` to select a specific interpreter, or `-CheckOnly` to preview the install plan.
+
+**Option 2: manual setup**
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --require-hashes -r requirements.lock
+python -m pip install --require-hashes -r requirements.lock   # Python 3.13 x64
+# On Python 3.11 / 3.12 use instead: python -m pip install -r requirements.txt
 python main.py
+```
+
+Verify the environment:
+
+```powershell
+python main.py --version
+python -c "import PySide6, psutil, PIL, win32api; print('ok')"
 ```
 
 Common commands:
@@ -98,7 +125,7 @@ python -m pytest -q
 python tools\i18n_audit.py
 ```
 
-Release build:
+Release build (pass `-PythonExe` to choose an interpreter; otherwise the script checks the active virtual environment, common install locations, then PATH):
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\release_all.ps1

@@ -4,9 +4,11 @@
 
 ## 1. 环境准备
 
-- 目标运行环境：Windows 10 / 11，Python 3.11+（发布构建使用 Python 3.13）。
-- 安装运行时依赖：`python -m pip install -r requirements.txt`。
-- 安装开发工具：`python -m pip install pytest pytest-qt ruff mypy types-psutil`。
+- 目标运行环境：Windows 10 22H2 及以上 / Windows 11（x64），64 位 Python 3.11+（发布构建使用 3.13 x64）。
+- 一键创建 `.venv` 并安装依赖（推荐）：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\setup_dev_env.ps1 -Dev`；不加 `-Dev` 只安装运行依赖，`-PythonExe` 可指定解释器，`-CheckOnly` 只显示安装计划。
+- 运行依赖：`python -m pip install -r requirements.txt`（PySide6-Essentials、psutil、Pillow、pywin32）。
+- 开发与打包依赖：`python -m pip install -r requirements-dev.txt`（含 pytest、pytest-qt、ruff、mypy、types-psutil、pyinstaller）。
+- 锁定安装：Windows x64 + CPython 3.13 使用 `python -m pip install --require-hashes -r requirements.lock`；`requirements.lock` 的 wheel 哈希对应 CPython 3.13，3.11 / 3.12 请使用 `requirements.txt` 或 `requirements-dev.txt`。
 - 无桌面跑 UI 测试时设置 `QT_QPA_PLATFORM=offscreen`，建议同时设置 `PYTHONUTF8=1` 与 `PYTHONDONTWRITEBYTECODE=1`。
 
 ## 2. 统一预检（preflight）

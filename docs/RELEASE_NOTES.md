@@ -56,6 +56,8 @@
 - 帮助卡片英文长标题按最长单词自适应字号，不再在单词中间断行。
 - 历史代价图和清理结果空态补齐四语翻译。
 - 英文磁盘清理页中的 Windows 错误信息改为对应语言，不再出现中文系统提示。
+- 修复 GitHub Actions Release 工作流在 `setup-python` 环境中调用发布脚本时找不到 `python` 的问题，发布脚本现支持显式传入解释器路径以及从激活虚拟环境、常见安装目录和 PATH 自动查找。
+- 补充源码运行的依赖获取方式：新增 `requirements-dev.txt`、`tools/setup_dev_env.ps1` 一键环境脚本，`start.bat` 优先使用 `.venv`；中英文 README 与开发文档写明 Python 版本、依赖清单以及锁定清单的适用环境。
 
 ## 升级说明
 
